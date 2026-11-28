@@ -1,15 +1,15 @@
 {
   "name": "w-knowledge-summarize",
-  "version": "1.0.52",
+  "version": "1.0.53",
   "main": "dist/w-knowledge-summarize.umd.js",
   "dependencies": {
-    "w-knowledge-capture": "^1.0.57",
-    "wsemi": "^1.9.83"
+    "w-knowledge-capture": "^1.0.58",
+    "wsemi": "^1.9.84"
   },
   "devDependencies": {
-    "w-data-pipeline": "^1.0.61",
-    "w-dispatch-ai": "^1.0.122",
-    "w-orm-lmdb": "^1.0.90",
+    "w-data-pipeline": "^1.0.62",
+    "w-dispatch-ai": "^1.0.123",
+    "w-orm-lmdb": "^1.0.91",
     "w-package-tools": "^1.1.32"
   },
   "scripts": {
