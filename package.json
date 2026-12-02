@@ -1,14 +1,14 @@
 {
   "name": "w-knowledge-summarize",
-  "version": "1.0.62",
+  "version": "1.0.63",
   "main": "dist/w-knowledge-summarize.umd.js",
   "dependencies": {
-    "w-knowledge-capture": "^1.0.68",
+    "w-knowledge-capture": "^1.0.69",
     "wsemi": "^1.9.94"
   },
   "devDependencies": {
     "w-data-pipeline": "^1.0.71",
-    "w-dispatch-ai": "^1.0.133",
+    "w-dispatch-ai": "^1.0.134",
     "w-orm-lmdb": "^1.0.101",
     "w-package-tools": "^1.1.33"
   },
