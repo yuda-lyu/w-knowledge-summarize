@@ -1016,7 +1016,7 @@
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="ops_notesByProvenance.mjs.html">ops/notesByProvenance.mjs</a>, <a href="ops_notesByProvenance.mjs.html#line20">line 20</a>
+        <a href="ops_notesByProvenance.mjs.html">ops/notesByProvenance.mjs</a>, <a href="ops_notesByProvenance.mjs.html#line22">line 22</a>
     </li></ul></dd>
     
 
@@ -5965,7 +5965,7 @@ note 版型之內部件(normalizeQuality、renderNoteBody)——自備產物契�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="stores_noteHolds.mjs.html">stores/noteHolds.mjs</a>, <a href="stores_noteHolds.mjs.html#line239">line 239</a>
+        <a href="stores_noteHolds.mjs.html">stores/noteHolds.mjs</a>, <a href="stores_noteHolds.mjs.html#line249">line 249</a>
     </li></ul></dd>
     
 
@@ -6043,7 +6043,7 @@ note 版型之內部件(normalizeQuality、renderNoteBody)——自備產物契�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="stores_noteHolds.mjs.html">stores/noteHolds.mjs</a>, <a href="stores_noteHolds.mjs.html#line233">line 233</a>
+        <a href="stores_noteHolds.mjs.html">stores/noteHolds.mjs</a>, <a href="stores_noteHolds.mjs.html#line243">line 243</a>
     </li></ul></dd>
     
 
@@ -6110,7 +6110,7 @@ note 版型之內部件(normalizeQuality、renderNoteBody)——自備產物契�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="stores_noteHolds.mjs.html">stores/noteHolds.mjs</a>, <a href="stores_noteHolds.mjs.html#line242">line 242</a>
+        <a href="stores_noteHolds.mjs.html">stores/noteHolds.mjs</a>, <a href="stores_noteHolds.mjs.html#line252">line 252</a>
     </li></ul></dd>
     
 
@@ -11895,7 +11895,7 @@ console.log(row.status, row.skipKind, row.skipReason, msg.stats, r.halts)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="standards_stockFix.mjs.html">standards/stockFix.mjs</a>, <a href="standards_stockFix.mjs.html#line303">line 303</a>
+        <a href="standards_stockFix.mjs.html">standards/stockFix.mjs</a>, <a href="standards_stockFix.mjs.html#line306">line 306</a>
     </li></ul></dd>
     
 
@@ -12140,7 +12140,8 @@ vocab?(同預演), dirs?:{ state }(處置帳之預設位置), clock? }</p></td>
 
             
 
-            <td class="description last"><p>輸入處置時刻 ISO(帳列之 at、待判之登錄時刻;預設 clock.iso8() 或現在)</p></td>
+            <td class="description last"><p>輸入處置時刻(帶時差:YYYY-MM-DDTHH:mm:ss[.sss] 加 Z 或 ±hh:mm;帳列之 at、待判之登錄時刻與期限起點;
+未給〔undefined、null、空字串〕取 deps.clock.iso8()——回空值者取現在,其餘同判準——無時鐘亦取現在)</p></td>
         </tr>
 
     
@@ -12242,7 +12243,9 @@ vocab?(同預演), dirs?:{ state }(處置帳之預設位置), clock? }</p></td>
 <dl>
     <dt>
         <div class="param-desc usertext">
-        <p>deps.stores.notes 缺 select／get／patch 方法、deps.vocab 給了而非本套件解析後之詞彙表、或處置帳之路徑皆未給時拋出</p>
+        <p>deps.stores.notes 缺 select／get／patch 方法、deps.vocab 給了而非本套件解析後之詞彙表、處置帳之路徑皆未給時拋出;
+opt.at(或未給時 deps.clock.iso8())非帶時差之時刻字串時拋出(invalid opt.at: …／invalid deps.clock.iso8(): …),
+待判期限超出年份 9999 時拋 RangeError;皆於任何讀寫之前</p>
         </div>
     </dt>
     <dd></dd>
@@ -24437,7 +24440,7 @@ console.log(dropUngrounded({ ...k, title: '轉速 250 公里每秒' }, material)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="stores_noteHolds.mjs.html">stores/noteHolds.mjs</a>, <a href="stores_noteHolds.mjs.html#line130">line 130</a>
+        <a href="stores_noteHolds.mjs.html">stores/noteHolds.mjs</a>, <a href="stores_noteHolds.mjs.html#line135">line 135</a>
     </li></ul></dd>
     
 
@@ -24587,7 +24590,7 @@ console.log(await escalateDocHolds(holds, doc, { why: '重試耗盡', nowIso }))
 
             
 
-            <td class="description last"><p>輸入 { why:終態原因, nowIso, except:不處理之標準(已由呼叫端登錄者) }</p></td>
+            <td class="description last"><p>輸入 { why:終態原因, nowIso(帶時差之時刻字串), except:不處理之標準(已由呼叫端登錄者) }</p></td>
         </tr>
 
     
@@ -24607,6 +24610,36 @@ console.log(await escalateDocHolds(holds, doc, { why: '重試耗盡', nowIso }))
 
 
 
+<h5 class="h5-throws">Throws:</h5>
+
+        
+
+<dl>
+    <dt>
+        <div class="param-desc usertext">
+        <p>需轉使用者而 o.nowIso 非帶時差之時刻字串時拋出(invalid nowIso: …;任何寫入之前)</p>
+        </div>
+    </dt>
+    <dd></dd>
+    <dt>
+        <dl class="param-type">
+            <dt>
+                Type
+            </dt>
+            <dd>
+                
+<span class="param-type">RangeError</span>
+
+
+
+            </dd>
+        </dl>
+    </dt>
+    <dd></dd>
+</dl>
+
+
+    
 
 
 <h5 class="h5-returns">Returns:</h5>
@@ -27185,7 +27218,7 @@ console.log(guideDefaultOf('').faith.scope)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="ops_noteRestoreGate.mjs.html">ops/noteRestoreGate.mjs</a>, <a href="ops_noteRestoreGate.mjs.html#line96">line 96</a>
+        <a href="ops_noteRestoreGate.mjs.html">ops/noteRestoreGate.mjs</a>, <a href="ops_noteRestoreGate.mjs.html#line97">line 97</a>
     </li></ul></dd>
     
 
@@ -27318,6 +27351,36 @@ console.log(guideDefaultOf('').faith.scope)
 
 
 
+<h5 class="h5-throws">Throws:</h5>
+
+        
+
+<dl>
+    <dt>
+        <div class="param-desc usertext">
+        <p>有須登錄之結果而 deps.clock.iso8()(待判期限起點)非帶時差之時刻字串時拋出(任何寫入之前)</p>
+        </div>
+    </dt>
+    <dd></dd>
+    <dt>
+        <dl class="param-type">
+            <dt>
+                Type
+            </dt>
+            <dd>
+                
+<span class="param-type">RangeError</span>
+
+
+
+            </dd>
+        </dl>
+    </dt>
+    <dd></dd>
+</dl>
+
+
+    
 
 
 <h5 class="h5-returns">Returns:</h5>
@@ -31464,13 +31527,13 @@ console.log(mergeExactOf([{ x: 1 }], [{ x: 1 }, { x: 2 }]), mergeExactOf([{ x: 1
 <dl class="details">
     
     <dt class="tag-description">Description:</dt>
-    <dd class="tag-description"><ul class="dummy"><li><p>時刻條件轉毫秒(ISO 字串;無法解析即拋)</p></li></ul></dd>
+    <dd class="tag-description"><ul class="dummy"><li><p>時刻條件轉毫秒(帶時差之時刻字串;省略偏移、只給日期、寬鬆寫法、非字串即拋——依主機時區解讀會使同一條件選出不同集合)</p></li></ul></dd>
     
 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="ops_notesByProvenance.mjs.html">ops/notesByProvenance.mjs</a>, <a href="ops_notesByProvenance.mjs.html#line30">line 30</a>
+        <a href="ops_notesByProvenance.mjs.html">ops/notesByProvenance.mjs</a>, <a href="ops_notesByProvenance.mjs.html#line32">line 32</a>
     </li></ul></dd>
     
 
@@ -31610,7 +31673,7 @@ console.log(mergeExactOf([{ x: 1 }], [{ x: 1 }, { x: 2 }]), mergeExactOf([{ x: 1
 <dl>
     <dt>
         <div class="param-desc usertext">
-        <p>非字串或無法解析時拋出</p>
+        <p>非帶時差之時刻字串時拋出</p>
         </div>
     </dt>
     <dd></dd>
@@ -33738,7 +33801,7 @@ titleChanged, contentChanged, conceptsChanged, evidenceChanged, recordPatch:Obje
 
             
 
-            <td class="description last"><p>輸入登錄時刻</p></td>
+            <td class="description last"><p>輸入登錄時刻(帶時差之時刻字串:YYYY-MM-DDTHH:mm:ss[.sss] 加 Z 或 ±hh:mm)</p></td>
         </tr>
 
     
@@ -33765,7 +33828,7 @@ titleChanged, contentChanged, conceptsChanged, evidenceChanged, recordPatch:Obje
 <dl>
     <dt>
         <div class="param-desc usertext">
-        <p>nowIso 不可解析時拋出</p>
+        <p>nowIso 未給或非帶時差之時刻字串時拋出(invalid nowIso: …)</p>
         </div>
     </dt>
     <dd></dd>
@@ -35750,7 +35813,7 @@ console.log(noteProducedOf({}, { stage: 'summarize', ai: { seat: 'summarize.ai',
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="ops_notesByProvenance.mjs.html">ops/notesByProvenance.mjs</a>, <a href="ops_notesByProvenance.mjs.html#line81">line 81</a>
+        <a href="ops_notesByProvenance.mjs.html">ops/notesByProvenance.mjs</a>, <a href="ops_notesByProvenance.mjs.html#line83">line 83</a>
     </li></ul></dd>
     
 
@@ -36185,7 +36248,7 @@ console.log((await notesByProvenance(deps)).map((x) => x.slug))
                 </td>
             
 
-            <td class="description last"><p>輸入起始時刻(含;比對 produced.at;ISO 字串)</p></td>
+            <td class="description last"><p>輸入起始時刻(含;比對 produced.at;帶時差之時刻字串:YYYY-MM-DDTHH:mm:ss[.sss] 加 Z 或 ±hh:mm)</p></td>
         </tr>
 
     
@@ -36223,7 +36286,7 @@ console.log((await notesByProvenance(deps)).map((x) => x.slug))
                 </td>
             
 
-            <td class="description last"><p>輸入結束時刻(含;比對 produced.at;ISO 字串)</p></td>
+            <td class="description last"><p>輸入結束時刻(含;比對 produced.at;格式同 since)</p></td>
         </tr>
 
     
@@ -36297,7 +36360,7 @@ console.log((await notesByProvenance(deps)).map((x) => x.slug))
 <dl>
     <dt>
         <div class="param-desc usertext">
-        <p>deps.stores.notes 缺 select 方法、cond 非物件、含不認得之鍵、或條件之型別不合(文字須非空字串或 null、since／until 須可解析之時刻、history 須布林)時拋出</p>
+        <p>deps.stores.notes 缺 select 方法、cond 非物件、含不認得之鍵、或條件之型別不合(文字須非空字串或 null、since／until 須帶時差之時刻字串、history 須布林)時拋出</p>
         </div>
     </dt>
     <dd></dd>
@@ -41416,7 +41479,7 @@ console.log(JSON.stringify(publishedOf('## 來源\n\n- 發布時間：（未提�
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="stores_noteHolds.mjs.html">stores/noteHolds.mjs</a>, <a href="stores_noteHolds.mjs.html#line87">line 87</a>
+        <a href="stores_noteHolds.mjs.html">stores/noteHolds.mjs</a>, <a href="stores_noteHolds.mjs.html#line88">line 88</a>
     </li></ul></dd>
     
 
@@ -41565,7 +41628,7 @@ console.log(await putDocHold(holds, doc, { std: 'SS2', why: '缺標題', termina
 
             
 
-            <td class="description last"><p>輸入 { std:不納入之主要標準, why:原因, terminal:Boolean(已轉 summarize-failed), tries:Integer, nowIso }</p></td>
+            <td class="description last"><p>輸入 { std:不納入之主要標準, why:原因, terminal:Boolean(已轉 summarize-failed), tries:Integer, nowIso(帶時差之時刻字串) }</p></td>
         </tr>
 
     
@@ -41585,6 +41648,36 @@ console.log(await putDocHold(holds, doc, { std: 'SS2', why: '缺標題', termina
 
 
 
+<h5 class="h5-throws">Throws:</h5>
+
+        
+
+<dl>
+    <dt>
+        <div class="param-desc usertext">
+        <p>需登錄或轉使用者而 o.nowIso 非帶時差之時刻字串時拋出(invalid nowIso: …;任何寫入之前)</p>
+        </div>
+    </dt>
+    <dd></dd>
+    <dt>
+        <dl class="param-type">
+            <dt>
+                Type
+            </dt>
+            <dd>
+                
+<span class="param-type">RangeError</span>
+
+
+
+            </dd>
+        </dl>
+    </dt>
+    <dd></dd>
+</dl>
+
+
+    
 
 
 <h5 class="h5-returns">Returns:</h5>
@@ -41634,7 +41727,7 @@ console.log(await putDocHold(holds, doc, { std: 'SS2', why: '缺標題', termina
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="stores_noteHolds.mjs.html">stores/noteHolds.mjs</a>, <a href="stores_noteHolds.mjs.html#line261">line 261</a>
+        <a href="stores_noteHolds.mjs.html">stores/noteHolds.mjs</a>, <a href="stores_noteHolds.mjs.html#line272">line 272</a>
     </li></ul></dd>
     
 
@@ -41783,7 +41876,7 @@ console.log(rows.get('note:n1:SS9').owner, rows.get('note:n1:SS9').next === RETA
 
             
 
-            <td class="description last"><p>輸入 { category:退役之類別, why:未成原因, fails:Integer, nowIso }</p></td>
+            <td class="description last"><p>輸入 { category:退役之類別, why:未成原因, fails:Integer, nowIso(帶時差之時刻字串) }</p></td>
         </tr>
 
     
@@ -41803,6 +41896,36 @@ console.log(rows.get('note:n1:SS9').owner, rows.get('note:n1:SS9').next === RETA
 
 
 
+<h5 class="h5-throws">Throws:</h5>
+
+        
+
+<dl>
+    <dt>
+        <div class="param-desc usertext">
+        <p>o.nowIso 非帶時差之時刻字串時拋出(invalid nowIso: …;任何寫入之前)</p>
+        </div>
+    </dt>
+    <dd></dd>
+    <dt>
+        <dl class="param-type">
+            <dt>
+                Type
+            </dt>
+            <dd>
+                
+<span class="param-type">RangeError</span>
+
+
+
+            </dd>
+        </dl>
+    </dt>
+    <dd></dd>
+</dl>
+
+
+    
 
 
 <h5 class="h5-returns">Returns:</h5>
@@ -42836,7 +42959,7 @@ console.log(readMd('./not-exist.md'))
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="standards_stockFix.mjs.html">standards/stockFix.mjs</a>, <a href="standards_stockFix.mjs.html#line459">line 459</a>
+        <a href="standards_stockFix.mjs.html">standards/stockFix.mjs</a>, <a href="standards_stockFix.mjs.html#line469">line 469</a>
     </li></ul></dd>
     
 
@@ -43049,7 +43172,8 @@ const rows = readNoteStockLedger(path.join(dirs.state, STOCK_LEDGER_FILE), { at:
                 </td>
             
 
-            <td class="description last"><p>輸入只取此時刻起之列(以時刻比較)</p></td>
+            <td class="description last"><p>輸入只取此時刻起之列(帶時差之時刻字串:YYYY-MM-DDTHH:mm:ss[.sss] 加 Z 或 ±hh:mm;以時刻比較,列之 at 非帶時差者依字面;
+未給〔undefined、null、空字串〕不篩)</p></td>
         </tr>
 
     
@@ -43087,7 +43211,7 @@ const rows = readNoteStockLedger(path.join(dirs.state, STOCK_LEDGER_FILE), { at:
                 </td>
             
 
-            <td class="description last"><p>輸入只取此時刻之列(某次套用之列;連鎖斷言用)</p></td>
+            <td class="description last"><p>輸入只取此時刻之列(某次套用之列;字面相等;連鎖斷言用)</p></td>
         </tr>
 
     
@@ -43161,7 +43285,7 @@ const rows = readNoteStockLedger(path.join(dirs.state, STOCK_LEDGER_FILE), { at:
 <dl>
     <dt>
         <div class="param-desc usertext">
-        <p>帳有無法解析之列而未給 allowBad 時拋出(訊息列行號)</p>
+        <p>opt.since 給了而非帶時差之時刻字串時拋出(invalid opt.since: …);帳有無法解析之列而未給 allowBad 時拋出(訊息列行號)</p>
         </div>
     </dt>
     <dd></dd>
@@ -45265,7 +45389,7 @@ console.log(of({ deps: {} }), dep({ deps: { reserveMs: 600000 } }), dep({ deps: 
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="stores_noteHolds.mjs.html">stores/noteHolds.mjs</a>, <a href="stores_noteHolds.mjs.html#line156">line 156</a>
+        <a href="stores_noteHolds.mjs.html">stores/noteHolds.mjs</a>, <a href="stores_noteHolds.mjs.html#line161">line 161</a>
     </li></ul></dd>
     
 
@@ -45676,7 +45800,7 @@ console.log(resolveJob({ kind: 'rejudge', reason: 'add', category: '星系' }, c
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="stores_noteHolds.mjs.html">stores/noteHolds.mjs</a>, <a href="stores_noteHolds.mjs.html#line223">line 223</a>
+        <a href="stores_noteHolds.mjs.html">stores/noteHolds.mjs</a>, <a href="stores_noteHolds.mjs.html#line233">line 233</a>
     </li></ul></dd>
     
 
@@ -48463,7 +48587,7 @@ console.log(rewriteFieldOf({ front: { category: '舊' }, body: 'x' }, RENAME_FIE
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="standards_stockFix.mjs.html">standards/stockFix.mjs</a>, <a href="standards_stockFix.mjs.html#line473">line 473</a>
+        <a href="standards_stockFix.mjs.html">standards/stockFix.mjs</a>, <a href="standards_stockFix.mjs.html#line483">line 483</a>
     </li></ul></dd>
     
 
@@ -48677,7 +48801,7 @@ console.log(rewriteFieldOf({ front: { category: '舊' }, body: 'x' }, RENAME_FIE
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="standards_stockFix.mjs.html">standards/stockFix.mjs</a>, <a href="standards_stockFix.mjs.html#line526">line 526</a>
+        <a href="standards_stockFix.mjs.html">standards/stockFix.mjs</a>, <a href="standards_stockFix.mjs.html#line536">line 536</a>
     </li></ul></dd>
     
 
@@ -52005,7 +52129,7 @@ console.log(sectionOf('無此章節', '甲'))
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="stores_noteHolds.mjs.html">stores/noteHolds.mjs</a>, <a href="stores_noteHolds.mjs.html#line293">line 293</a>
+        <a href="stores_noteHolds.mjs.html">stores/noteHolds.mjs</a>, <a href="stores_noteHolds.mjs.html#line304">line 304</a>
     </li></ul></dd>
     
 
@@ -54211,7 +54335,7 @@ fs.rmSync(dir, { recursive: true, force: true })</code></pre>
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="stages_syncStage.mjs.html">stages/syncStage.mjs</a>, <a href="stages_syncStage.mjs.html#line52">line 52</a>
+        <a href="stages_syncStage.mjs.html">stages/syncStage.mjs</a>, <a href="stages_syncStage.mjs.html#line53">line 53</a>
     </li></ul></dd>
     
 
@@ -54274,7 +54398,7 @@ let notes = {
 }
 let bag = {}
 let stage = stageSync()
-let ctx = { deps: { stores: { notes }, dirs: { state: dir }, clock: { iso8: () => 'T0' } }, log: { info() {}, warn() {} }, get: (k, d) => bag[k] ?? d, set: (k, v) => { bag[k] = v } }
+let ctx = { deps: { stores: { notes }, dirs: { state: dir }, clock: { iso8: () => '2026-10-05T10:00:00+08:00' } }, log: { info() {}, warn() {} }, get: (k, d) => bag[k] ?? d, set: (k, v) => { bag[k] = v } }
 let r1 = await stage.run(ctx)
 console.log(stage.name, r1.detail.backfilled, r1.stats.out)
 // => sync 1 0
@@ -54449,7 +54573,8 @@ fs.rmSync(dir, { recursive: true, force: true })</code></pre>
 
         
 <div class="param-desc">
-    <p>回傳 stage 物件 { name, run }</p>
+    <p>回傳 stage 物件 { name, run };run 經 ops/syncNotes,ctx.deps.clock.iso8() 非帶時差之時刻字串時拋出(未開 holds 亦驗;
+任何寫入之前)</p>
 </div>
 
 
@@ -59440,7 +59565,7 @@ console.log(syncHashOf(f).length, syncHashOf(f) === syncHashOf({ ...f }), syncHa
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="stores_noteHolds.mjs.html">stores/noteHolds.mjs</a>, <a href="stores_noteHolds.mjs.html#line183">line 183</a>
+        <a href="stores_noteHolds.mjs.html">stores/noteHolds.mjs</a>, <a href="stores_noteHolds.mjs.html#line189">line 189</a>
     </li></ul></dd>
     
 
@@ -59614,7 +59739,7 @@ console.log(await syncNoteHolds(holds, note, [{ std: 'SS6', status: 'pass' }], {
 
             
 
-            <td class="description last"><p>輸入 { nowIso, via:String(登錄來源說明,如「筆記同步」) }</p></td>
+            <td class="description last"><p>輸入 { nowIso(帶時差之時刻字串), via:String(登錄來源說明,如「筆記同步」) }</p></td>
         </tr>
 
     
@@ -59634,6 +59759,36 @@ console.log(await syncNoteHolds(holds, note, [{ std: 'SS6', status: 'pass' }], {
 
 
 
+<h5 class="h5-throws">Throws:</h5>
+
+        
+
+<dl>
+    <dt>
+        <div class="param-desc usertext">
+        <p>有須登錄之結果而 o.nowIso 非帶時差之時刻字串時拋出(invalid nowIso: …;任何寫入之前)</p>
+        </div>
+    </dt>
+    <dd></dd>
+    <dt>
+        <dl class="param-type">
+            <dt>
+                Type
+            </dt>
+            <dd>
+                
+<span class="param-type">RangeError</span>
+
+
+
+            </dd>
+        </dl>
+    </dt>
+    <dd></dd>
+</dl>
+
+
+    
 
 
 <h5 class="h5-returns">Returns:</h5>
@@ -59683,7 +59838,7 @@ console.log(await syncNoteHolds(holds, note, [{ std: 'SS6', status: 'pass' }], {
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="ops_syncNotes.mjs.html">ops/syncNotes.mjs</a>, <a href="ops_syncNotes.mjs.html#line115">line 115</a>
+        <a href="ops_syncNotes.mjs.html">ops/syncNotes.mjs</a>, <a href="ops_syncNotes.mjs.html#line117">line 117</a>
     </li></ul></dd>
     
 
@@ -59744,7 +59899,7 @@ let notes = {
     get: async (id) => rows.get(id),
     patch: async (id, o) => Object.assign(rows.get(id), o),
 }
-let deps = { stores: { notes }, dirs: { state: dir }, clock: { iso8: () => 'T0' } }
+let deps = { stores: { notes }, dirs: { state: dir }, clock: { iso8: () => '2026-10-05T10:00:00+08:00' } }
 let r1 = await syncNotes(deps)
 console.log(r1.backfilled, r1.changed)
 // => 1 0
@@ -59752,7 +59907,7 @@ console.log(r1.backfilled, r1.changed)
 writeMd(file, { title: '星系與黑洞', concepts: ['星系', '黑洞'] }, bodyOf('星系與黑洞'))
 let r2 = await syncNotes(deps, { all: true })
 console.log(r2.changed, rows.get('n1').title, rows.get('n1').knowledgeChangedAt)
-// => 1 星系與黑洞 T0
+// => 1 星系與黑洞 2026-10-05T10:00:00+08:00
 fs.rmSync(dir, { recursive: true, force: true })</code></pre>
 
 
@@ -59816,8 +59971,9 @@ fs.rmSync(dir, { recursive: true, force: true })</code></pre>
                 </td>
             
 
-            <td class="description last"><p>輸入 { stores:{ notes, docs?, docTexts?, cores?, holds? }, dirs:{state}, clock, log, vocab?(或 domains.summarize.vocab;
-給了須為 resolveSummarizeVocab 之產物), locale?(語言設定;每輪依賴之 deps.locale——SS3 之判定與修正依之,未給＝臺灣正體) }</p></td>
+            <td class="description last"><p>輸入 { stores:{ notes, docs?, docTexts?, cores?, holds? }, dirs:{state}, clock(iso8() 須回帶時差之時刻字串——genClockTZ
+之產物即是), log, vocab?(或 domains.summarize.vocab;給了須為 resolveSummarizeVocab 之產物), locale?(語言設定;每輪依賴之
+deps.locale——SS3 之判定與修正依之,未給＝臺灣正體) }</p></td>
         </tr>
 
     
@@ -59885,7 +60041,8 @@ stamp:String(確定性修正寫入之產出鏈所記輪次 stamp——stageSync 
 <dl>
     <dt>
         <div class="param-desc usertext">
-        <p>詞彙表給了而非本套件解析後之詞彙表、或寫入後回驗不符時拋出</p>
+        <p>詞彙表給了而非本套件解析後之詞彙表、deps.clock.iso8() 非帶時差之時刻字串(invalid deps.clock.iso8(): …;未開 holds 亦驗)
+或開 holds 時待判期限超出年份 9999(皆於任何寫入之前)、或寫入後回驗不符時拋出</p>
         </div>
     </dt>
     <dd></dd>
@@ -61494,7 +61651,7 @@ console.log(v1.length, v1 === v2, v1 === v3)
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="ops_notesByProvenance.mjs.html">ops/notesByProvenance.mjs</a>, <a href="ops_notesByProvenance.mjs.html#line44">line 44</a>
+        <a href="ops_notesByProvenance.mjs.html">ops/notesByProvenance.mjs</a>, <a href="ops_notesByProvenance.mjs.html#line46">line 46</a>
     </li></ul></dd>
     
 
@@ -63329,7 +63486,7 @@ console.log(ungroundedLinesOf(k, material).map((u) => [u.field, u.kind, u.index,
     
     <dt class="tag-source">Source:</dt>
     <dd class="tag-source"><ul class="dummy"><li>
-        <a href="standards_stockFix.mjs.html">standards/stockFix.mjs</a>, <a href="standards_stockFix.mjs.html#line417">line 417</a>
+        <a href="standards_stockFix.mjs.html">standards/stockFix.mjs</a>, <a href="standards_stockFix.mjs.html#line426">line 426</a>
     </li></ul></dd>
     
 
@@ -64202,7 +64359,7 @@ writeMd('./tmp/note.md', { title: 'T' }, '# 內容')</code></pre>
 <br class="clear">
 
 <footer>
-    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Thu Dec 03 2026 15:45:49 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Fri Dec 04 2026 14:00:17 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
 </footer>
 
 <script>prettyPrint();</script>

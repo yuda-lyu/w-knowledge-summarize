@@ -17,7 +17,8 @@ import { SUMMARIZE_CTX_FLAGS } from '../logContract.mjs'
  *
  * @param {Object} [opt={}] 輸入設定物件，非物件則視為{}
  * @param {Boolean} [opt.enabled=true] 輸入是否啟用
- * @returns {Object} 回傳 stage 物件 { name, run }
+ * @returns {Object} 回傳 stage 物件 { name, run };run 經 ops/syncNotes,ctx.deps.clock.iso8() 非帶時差之時刻字串時拋出(未開 holds 亦驗;
+ *   任何寫入之前)
  * @example
  * import fs from 'fs'
  * import os from 'os'
@@ -35,7 +36,7 @@ import { SUMMARIZE_CTX_FLAGS } from '../logContract.mjs'
  * }
  * let bag = {}
  * let stage = stageSync()
- * let ctx = { deps: { stores: { notes }, dirs: { state: dir }, clock: { iso8: () => 'T0' } }, log: { info() {}, warn() {} }, get: (k, d) => bag[k] ?? d, set: (k, v) => { bag[k] = v } }
+ * let ctx = { deps: { stores: { notes }, dirs: { state: dir }, clock: { iso8: () => '2026-10-05T10:00:00+08:00' } }, log: { info() {}, warn() {} }, get: (k, d) => bag[k] ?? d, set: (k, v) => { bag[k] = v } }
  * let r1 = await stage.run(ctx)
  * console.log(stage.name, r1.detail.backfilled, r1.stats.out)
  * // => sync 1 0

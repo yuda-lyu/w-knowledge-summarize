@@ -111,6 +111,25 @@ describe('unit-summarize-sync', function() {
             assert.match(h.next, /使用者修正 md 後由筆記同步重驗/)
         })
 
+        // 規格(抓取套件之時刻字串規則):時鐘之 iso8() 為待判期限之起點,須帶時差;同步先寫回 md 修正才登錄待判,故於任何寫入之前驗
+        it('deps.clock.iso8() 不帶時差 → 入口即拋(md、記錄、待判、水位皆不改寫);帶時差者照常', async () => {
+            const e = await env([NOTE()])
+            // 同時有可確定修正者(SS3:標題簡體)與修不了者(SS2:概念 1 個 → 待判)
+            edit(e.file(), (md) => ({ front: { ...md.front, title: '动量因子之风险', concepts: ['動量因子'] }, body: md.body }))
+            const state = `${e.deps.dirs.state}/${NOTE_SYNC_STATE}`
+            const snap = async () => JSON.stringify([fs.readFileSync(e.file(), 'utf8'), await e.notes.select(), await e.holds.select(), fs.readFileSync(state, 'utf8')])
+            const before = await snap()
+            for (const bad of ['2026-10-05T10:00:00', '2026-10-05', 'T0', '', undefined, 5]) {
+                await assert.rejects(() => syncNotes({ ...e.deps, clock: { iso8: () => bad } }), /invalid deps\.clock\.iso8\(\): must be a time string with timezone/, String(bad))
+                assert.equal(await snap(), before, `${bad}:資料不改寫`)
+            }
+            // 期限超出年份 9999 者亦先於任何寫入拋
+            await assert.rejects(() => syncNotes({ ...e.deps, clock: { iso8: () => '9999-12-15T00:00:00Z' } }), { name: 'RangeError', message: /keep the deadline within years/ })
+            assert.equal(await snap(), before)
+            const r = await syncNotes(e.deps)
+            assert.deepEqual([r.changed, r.stdFixed, r.stdHeld], [1, 1, 1])
+        })
+
         it('Y3 最高證據等級＋明確自承無獨立觀測(嚴式)→ 降級寫回 md 與記錄;Y4 只涉及(寬式)→ 待判 SS11(未能判定)', async () => {
             const e = await env([NOTE(), NOTE({ title: '另一篇' })])
             edit(e.file(0), (md) => ({ front: { ...md.front, title: '動量因子（修訂）', evidence_level: '高', caveats: ['無獨立觀測證實'] }, body: md.body.replace('證據等級：中', '證據等級：高') }))

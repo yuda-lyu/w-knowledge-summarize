@@ -496,6 +496,24 @@ describe('unit-summarize-provenance', function() {
             assert.deepEqual(await q({ provider: 'x:one', until: '2026-11-08T09:59:59+08:00', history: true }), [])
         })
 
+        // 規格(跨套件之產出鏈 §6):since／until 須為帶 Z 或 ±hh:mm 之可解析時刻;與抓取套件之時刻字串規則同一判準
+        it('since／until 須帶時差(省略偏移、只給日期、寬鬆寫法即拋);已存之 at 不帶時差者(手改之舊值)有時刻條件時不符', async () => {
+            const bads = ['2026-11-08T11:00:00', '2026-11-08', '2026/11/08 11:00:00', '2026-11-08 11:00:00+08:00', '2026-11-08T11:00:00+0800', 'Sun, 08 Nov 2026 03:00:00 GMT']
+            for (const k of ['since', 'until']) {
+                for (const v of bads) await assert.rejects(() => notesByProvenance(deps, { [k]: v }), new RegExp(`cond\\.${k} 須為可解析之時刻字串且帶時差`), `${k}=${v}`)
+            }
+            for (const ok of ['2026-11-08T11:00:00+08:00', '2026-11-08T11:00:00.000+08:00', '2026-11-08T03:00:00Z']) assert.deepEqual(await q({ since: ok }), ['b', 'c'], ok)
+            const raw = { stores: { notes: memStore([{ id: 'x', produced: P({ at: '2026-11-08T11:00:00' }) }, { id: 'y', produced: P({ at: '2026-11-08' }) }]) } }
+            const q2 = async (cond) => (await notesByProvenance(raw, cond)).map((x) => x.slug)
+            assert.deepEqual(await q2({}), ['x', 'y'], '無時刻條件者不受影響')
+            assert.deepEqual(await q2({ since: '2000-01-01T00:00:00Z' }), [])
+            assert.deepEqual(await q2({ until: '2999-01-01T00:00:00Z' }), [])
+            // history 比對:不帶時差之舊歷史筆不符,仍取得帶時差之較早筆
+            const mixed = { stores: { notes: memStore([{ id: 'm', produced: P({ at: '2026-11-08T12:00:00' }), producedHistory: [P({ provider: 'x:old', at: '2026-11-08T09:00:00+08:00' }), P({ at: '2026-11-08T12:00:00' })] }]) } }
+            assert.deepEqual((await notesByProvenance(mixed, { since: '2026-11-08T00:00:00Z', history: true })).map((x) => x.produced.provider), ['x:old'])
+            assert.deepEqual(await notesByProvenance(mixed, { since: '2026-11-08T00:00:00Z' }), [])
+        })
+
         it('純讀:只呼叫 select(集合之寫入皆拋仍成功)、不讀 md(記錄之 file 不存在無妨)', async () => {
             const calls = []
             const refuse = (what) => async () => {

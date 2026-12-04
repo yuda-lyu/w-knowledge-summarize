@@ -21,6 +21,8 @@ export {
     sha1, normalizeConcept, slugify, cutAtBoundary,
     oneline, queueAge, readJson, writeFileAtomic, strOf, textValueOf, isDirectRun,
     toPatterns,
+    // 帶時差之時刻字串(時刻參數之判準:YYYY-MM-DDTHH:mm:ss[.sss] 加 Z 或 ±hh:mm;給了而不合即拋、先於任何寫入)
+    msOfTimeTZ, msOfTimeTZParam,
     // ── ② 路徑、執行期生效值(與交之 cfg 鍵)──
     normalizeWorkDir, resolveRuntime, runtimeCfgOf,
     // ── ③ 設定合併規則、席位表、詞彙(抓取共用之鍵;詞彙表解析之共用件——頭之政策、子集、guide 之合併、改名鏈)、折疊之套用／身分／網路判斷之共用判準 ──

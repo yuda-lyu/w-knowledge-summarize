@@ -32,7 +32,7 @@ import isfun from 'wsemi/src/isfun.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import {
     strOf, docTextOf, writeFileAtomic, noteConsumedOf, stockLedgerFileOf, stockAtOf, stockLedgerRowsOf, stockLedgerWriter, appendRollbackRow, rollbackPlanOf, rollbackWriteOf,
-    sameValue, stockErrorOf, holdStockUnfixable, rollbackStockHold, stockHoldProblems,
+    sameValue, stockErrorOf, holdStockUnfixable, rollbackStockHold, stockHoldProblems, msOfTimeTZParam,
 } from '../core/capturePackage.mjs'
 import { readMd, writeMd, mdText, parseFrontmatter } from '../core/md/md.mjs'
 import { conceptLabelProblem, noteMaterialOf, standardsVocabOf } from './noteStandards.mjs'
@@ -286,14 +286,17 @@ export async function planNoteStockFix(deps, opt = {}) {
  *   vocab?(同預演), dirs?:{ state }(處置帳之預設位置), clock? }
  * @param {Object} plan 輸入 planNoteStockFix 之產物(取 items 中 object 為 note 者、unfixable 中筆記標準者、stds)
  * @param {Object} [opt={}] 輸入設定物件
- * @param {String} [opt.at] 輸入處置時刻 ISO(帳列之 at、待判之登錄時刻;預設 clock.iso8() 或現在)
+ * @param {String} [opt.at] 輸入處置時刻(帶時差:YYYY-MM-DDTHH:mm:ss[.sss] 加 Z 或 ±hh:mm;帳列之 at、待判之登錄時刻與期限起點;
+ *   未給〔undefined、null、空字串〕取 deps.clock.iso8()——回空值者取現在,其餘同判準——無時鐘亦取現在)
  * @param {String} [opt.ledgerFile] 輸入處置帳(JSONL)絕對路徑(未給為 deps.dirs.state 下之 STOCK_LEDGER_FILE)
  * @param {String} [opt.stamp] 輸入產出鏈所記之輪次 stamp(14 碼;維運呼叫屬輪次外,未給＝null)
  * @returns {Promise} 回傳 Promise,resolve 回傳 { at,
  *   applied:[{ id, stds, titleChanged, contentChanged, consumed, conceptKeys:{ removed, added } }](供呼叫端連鎖下游),
  *   counts:{ 標準: 篇數, held?: 新登錄之待判數 }, held:[{ key, id, std }](新登錄之待判), alreadyHeld:Array(已有未結或已豁免之登錄鍵),
  *   stale:Array(現值已不須修之筆記 id), errors:[{ id, object, error }], ledger:Array(本次寫入之帳列), ledgerFile, renameKeysObsolete:Array }
- * @throws {Error} deps.stores.notes 缺 select／get／patch 方法、deps.vocab 給了而非本套件解析後之詞彙表、或處置帳之路徑皆未給時拋出
+ * @throws {Error} deps.stores.notes 缺 select／get／patch 方法、deps.vocab 給了而非本套件解析後之詞彙表、處置帳之路徑皆未給時拋出;
+ *   opt.at(或未給時 deps.clock.iso8())非帶時差之時刻字串時拋出(invalid opt.at: …／invalid deps.clock.iso8(): …),
+ *   待判期限超出年份 9999 時拋 RangeError;皆於任何讀寫之前
  * @example
  * need test in nodejs.
  *
@@ -313,7 +316,13 @@ export async function applyNoteStockFix(deps, plan, opt = {}) {
     }
     const ledgerFile = stockLedgerFileOf(deps, opt, 'applyNoteStockFix')
 
-    const at = stockAtOf(deps, opt)
+    // 處置時刻(帳列之 at、待判之登錄時刻與期限起點)須帶時差:於任何讀寫之前驗,期限亦先算——到登錄待判處才拒收時,改寫與帳列已落地。
+    //   opt.at 給了而不合即拋;未給依 stockAtOf 取 deps.clock.iso8()(回空值者取現在;其餘同判準)或現在。opt.at 只取一次:驗的值即用的值
+    const optAt = opt.at
+    msOfTimeTZParam(optAt, 'opt.at')
+    const at = stockAtOf(deps, { at: optAt })
+    msOfTimeTZParam(at, 'deps.clock.iso8()', { required: true })
+    const deadline = noteHoldDeadlineOf(at)
     const { log, rows: ledger } = stockLedgerWriter(ledgerFile, at)
     const applied = []
     const counts = {}
@@ -382,7 +391,7 @@ export async function applyNoteStockFix(deps, plan, opt = {}) {
         if (!NOTE_FIX_STDS.includes(s)) continue
         const oid = strOf(u.id).split('#')[0]
         try {
-            const r = await holdStockUnfixable(stores.holds, { object: HOLD_OBJECT, oid, std: s, detail: strOf(u.detail), next: NOTE_HOLD_NEXT, owner: 'user', deadline: noteHoldDeadlineOf(at) }, { at, log })
+            const r = await holdStockUnfixable(stores.holds, { object: HOLD_OBJECT, oid, std: s, detail: strOf(u.detail), next: NOTE_HOLD_NEXT, owner: 'user', deadline }, { at, log })
             if (!r.held) {
                 alreadyHeld.push(r.key)
                 continue
@@ -446,11 +455,12 @@ export async function verifyNoteStockChain(deps, rows) {
  *
  * @param {String} file 輸入處置帳絕對路徑
  * @param {Object} [opt={}] 輸入設定物件
- * @param {String} [opt.since] 輸入只取此時刻起之列(以時刻比較)
- * @param {String} [opt.at] 輸入只取此時刻之列(某次套用之列;連鎖斷言用)
+ * @param {String} [opt.since] 輸入只取此時刻起之列(帶時差之時刻字串:YYYY-MM-DDTHH:mm:ss[.sss] 加 Z 或 ±hh:mm;以時刻比較,列之 at 非帶時差者依字面;
+ *   未給〔undefined、null、空字串〕不篩)
+ * @param {String} [opt.at] 輸入只取此時刻之列(某次套用之列;字面相等;連鎖斷言用)
  * @param {Boolean} [opt.allowBad=false] 輸入有無法解析之列時是否略過(預設即拋)
  * @returns {Array} 回傳列陣列(依檔內順序)
- * @throws {Error} 帳有無法解析之列而未給 allowBad 時拋出(訊息列行號)
+ * @throws {Error} opt.since 給了而非帶時差之時刻字串時拋出(invalid opt.since: …);帳有無法解析之列而未給 allowBad 時拋出(訊息列行號)
  * @example
  * need test in nodejs.
  *

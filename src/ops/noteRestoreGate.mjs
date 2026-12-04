@@ -92,6 +92,7 @@ export function createNoteRestoreGate(deps = {}) {
          * @param {Object} record 輸入還原後之筆記記錄
          * @param {Array} results 輸入 check 之 results
          * @returns {Promise} 回傳 Promise，resolve 回傳 { held, noHolds }
+         * @throws {RangeError} 有須登錄之結果而 deps.clock.iso8()(待判期限起點)非帶時差之時刻字串時拋出(任何寫入之前)
          */
         async hold(record, results) {
             if (!deps.stores?.holds) return { held: [], noHolds: true }

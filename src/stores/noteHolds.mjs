@@ -11,7 +11,7 @@
 //   結案條件(重標子階段每輪檢查):筆記已不存在、或類別已在現行清單內。使用者要求重試(requestRetry)→ 重標子階段重排該退役類別之
 //   重判工作(其範圍＝仍在該類別之筆記,即逾次未成者);再次未成 → 重新登錄(重試要求隨之失效)。
 // 【期限】摘要之待判一律 NOTE_HOLD_DEADLINE_DAYS 天(noteHoldDeadlineOf——期限之機制為抓取套件之 holdDeadlineOf;摘要段之忠實性待判同讀此處);
-//   刻意不開放設定。
+//   刻意不開放設定。期限起點(o.nowIso)須帶時差,不合即拋;同一呼叫既結案又登錄者(putDocHold、syncNoteHolds),起點於任何寫入前驗。
 // 【下一步之字樣】面向使用者:指本套件之處置 API(reviveFailedDocs、requestRetry、waiveHold),不指特定執行端之指令。
 
 import isarr from 'wsemi/src/isarr.mjs'
@@ -30,9 +30,9 @@ export const NOTE_HOLD_DEADLINE_DAYS = 30
 /**
  * 摘要之待判之期限時刻(登錄時刻＋NOTE_HOLD_DEADLINE_DAYS 天;抓取套件之 holdDeadlineOf)
  *
- * @param {String} nowIso 輸入登錄時刻
+ * @param {String} nowIso 輸入登錄時刻(帶時差之時刻字串:YYYY-MM-DDTHH:mm:ss[.sss] 加 Z 或 ±hh:mm)
  * @returns {String} 回傳期限時刻(ISO 8601,UTC)
- * @throws {RangeError} nowIso 不可解析時拋出
+ * @throws {RangeError} nowIso 未給或非帶時差之時刻字串時拋出(invalid nowIso: …)
  * @example
  * console.log(noteHoldDeadlineOf('2026-10-05T10:00:00+08:00'))
  * // => 2026-11-04T02:00:00.000Z
@@ -72,8 +72,9 @@ async function openDocHolds(holds, docId, stds = DOC_STDS) {
  *
  * @param {Object} holds 輸入 holds 集合
  * @param {Object} doc 輸入文件記錄(取 id、title)
- * @param {Object} o 輸入 { std:不納入之主要標準, why:原因, terminal:Boolean(已轉 summarize-failed), tries:Integer, nowIso }
+ * @param {Object} o 輸入 { std:不納入之主要標準, why:原因, terminal:Boolean(已轉 summarize-failed), tries:Integer, nowIso(帶時差之時刻字串) }
  * @returns {Promise} 回傳 Promise，resolve 回傳 { held:Integer, resolved:Integer, escalated:Integer }
+ * @throws {RangeError} 需登錄或轉使用者而 o.nowIso 非帶時差之時刻字串時拋出(invalid nowIso: …;任何寫入之前)
  * @example
  * let rows = new Map()
  * let holds = { get: async (id) => rows.get(id) ?? null, replace: async (r) => { rows.set(r.id, r) }, select: async () => [...rows.values()] }
@@ -88,10 +89,13 @@ export async function putDocHold(holds, doc, o = {}) {
     const out = { held: 0, resolved: 0, escalated: 0 }
     const std = String(o.std || '')
     const gate = GATE_STDS.includes(std)
+    const nowIso = o.nowIso // 只讀一次:驗的值即寫入的值
+    // 本呼叫登錄新案者,期限先算(起點不合即拋):改判之舊案結案先於新案登錄,不得留下「舊案已結、新案未登」
+    const deadline = gate || (std && o.terminal) ? noteHoldDeadlineOf(nowIso) : ''
     if (gate) {
         // 同一文件只留一筆未結之閘門待判:改判他標準 → 舊者結案
         for (const h of await openDocHolds(holds, doc.id, GATE_STDS.filter((s) => s !== std))) {
-            if (await resolveHold(holds, h.id, { how: `重摘後改判 ${std}`, at: o.nowIso })) out.resolved++
+            if (await resolveHold(holds, h.id, { how: `重摘後改判 ${std}`, at: nowIso })) out.resolved++
         }
     }
     if (gate || (std && o.terminal)) {
@@ -100,12 +104,12 @@ export async function putDocHold(holds, doc, o = {}) {
             reason: `摘要未達檢定標準（${std}）：〈${shortText(doc.title, 40)}〉${shortText(o.why, 300)}${o.terminal ? `——已試 ${o.tries ?? '?'} 次，轉 summarize-failed` : ''}`,
             next: o.terminal ? DOC_HOLD_NEXT.user : DOC_HOLD_NEXT.retry,
             owner: o.terminal ? 'user' : 'pipeline',
-            deadline: noteHoldDeadlineOf(o.nowIso),
+            deadline,
             ctx: { title: String(doc.title || ''), tries: String(o.tries ?? '') },
-        }, o.nowIso)
+        }, nowIso)
         out.held++
     }
-    if (o.terminal) out.escalated += await escalateDocHolds(holds, doc, { why: o.why, nowIso: o.nowIso, except: std })
+    if (o.terminal) out.escalated += await escalateDocHolds(holds, doc, { why: o.why, nowIso, except: std })
     return out
 }
 
@@ -114,8 +118,9 @@ export async function putDocHold(holds, doc, o = {}) {
  *
  * @param {Object} holds 輸入 holds 集合
  * @param {Object} doc 輸入文件記錄
- * @param {Object} o 輸入 { why:終態原因, nowIso, except:不處理之標準(已由呼叫端登錄者) }
+ * @param {Object} o 輸入 { why:終態原因, nowIso(帶時差之時刻字串), except:不處理之標準(已由呼叫端登錄者) }
  * @returns {Promise} 回傳 Promise，resolve 回傳轉使用者之筆數
+ * @throws {RangeError} 需轉使用者而 o.nowIso 非帶時差之時刻字串時拋出(invalid nowIso: …;任何寫入之前)
  * @example
  * let rows = new Map()
  * let holds = { get: async (id) => rows.get(id) ?? null, replace: async (r) => { rows.set(r.id, r) }, select: async () => [...rows.values()] }
@@ -167,8 +172,9 @@ export async function resolveDocHolds(holds, docId, o = {}) {
  * @param {Object} holds 輸入 holds 集合
  * @param {Object} note 輸入筆記記錄(取 id、title、file)
  * @param {Array} results 輸入 checkNote 之結果
- * @param {Object} o 輸入 { nowIso, via:String(登錄來源說明,如「筆記同步」) }
+ * @param {Object} o 輸入 { nowIso(帶時差之時刻字串), via:String(登錄來源說明,如「筆記同步」) }
  * @returns {Promise} 回傳 Promise，resolve 回傳 { held:Array(標準), resolved:Array(標準) }
+ * @throws {RangeError} 有須登錄之結果而 o.nowIso 非帶時差之時刻字串時拋出(invalid nowIso: …;任何寫入之前)
  * @example
  * let rows = new Map()
  * let holds = { get: async (id) => rows.get(id) ?? null, replace: async (r) => { rows.set(r.id, r) }, select: async () => [...rows.values()] }
@@ -183,23 +189,27 @@ export async function resolveDocHolds(holds, docId, o = {}) {
 export async function syncNoteHolds(holds, note, results, o = {}) {
     const held = []
     const resolved = []
-    for (const r of isarr(results) ? results : []) {
-        if (!GATE_STDS.includes(r?.std)) continue
+    const gated = (isarr(results) ? results : []).filter((r) => GATE_STDS.includes(r?.std))
+    const toHold = (r) => r.status === 'violation' || r.status === 'undetermined'
+    const nowIso = o.nowIso // 只讀一次:驗的值即寫入的值
+    // 本呼叫登錄新案者,期限先算(起點不合即拋):合格者之結案可能先於不合格者之登錄,不得只做一半
+    const deadline = gated.some(toHold) ? noteHoldDeadlineOf(nowIso) : ''
+    for (const r of gated) {
         const id = holdKey('note', note.id, r.std)
-        if (r.status === 'violation' || r.status === 'undetermined') {
+        if (toHold(r)) {
             await putHold(holds, {
                 object: 'note', oid: note.id, std: r.std,
                 reason: `${o.via || '筆記同步'}後${r.status === 'undetermined' ? '未能判定' : '未達檢定標準'}（${r.std}）：〈${shortText(note.title, 40)}〉${shortText(r.detail, 300)}`,
                 next: NOTE_HOLD_NEXT,
                 owner: 'user',
-                deadline: noteHoldDeadlineOf(o.nowIso),
+                deadline,
                 ctx: { title: String(note.title || ''), file: String(note.file || '') },
-            }, o.nowIso)
+            }, nowIso)
             held.push(r.std)
         }
         else if (r.status === 'pass') {
             const h = await holds.get(id)
-            if (h?.status === 'open' && await resolveHold(holds, id, { how: `${o.via || '筆記同步'}重驗合格`, at: o.nowIso })) resolved.push(r.std)
+            if (h?.status === 'open' && await resolveHold(holds, id, { how: `${o.via || '筆記同步'}重驗合格`, at: nowIso })) resolved.push(r.std)
         }
     }
     return { held, resolved }
@@ -246,8 +256,9 @@ export const RETAG_MAX_FAILS = 2
  *
  * @param {Object} holds 輸入 holds 集合
  * @param {Object} note 輸入筆記記錄(取 id、title)
- * @param {Object} o 輸入 { category:退役之類別, why:未成原因, fails:Integer, nowIso }
+ * @param {Object} o 輸入 { category:退役之類別, why:未成原因, fails:Integer, nowIso(帶時差之時刻字串) }
  * @returns {Promise} 回傳 Promise，resolve 回傳 undefined
+ * @throws {RangeError} o.nowIso 非帶時差之時刻字串時拋出(invalid nowIso: …;任何寫入之前)
  * @example
  * let rows = new Map()
  * let holds = { get: async (id) => rows.get(id) ?? null, replace: async (r) => { rows.set(r.id, r) }, select: async () => [...rows.values()] }

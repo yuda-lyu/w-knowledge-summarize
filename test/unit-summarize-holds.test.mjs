@@ -22,7 +22,7 @@ import { recLog } from './tools/stageKit.mjs'
 import { putHold } from '../src/core/capturePackage.mjs'
 import { resolveSummarizeSettings } from '../src/core/summarizeSettings.mjs'
 import { createSummarizeDomain } from '../src/domain/noteDomain.mjs'
-import { DOC_HOLD_NEXT } from '../src/stores/noteHolds.mjs'
+import { DOC_HOLD_NEXT, putDocHold, syncNoteHolds } from '../src/stores/noteHolds.mjs'
 import { stageSummarize } from '../src/stages/noteStage.mjs'
 import { reviveFailedDocs } from '../src/ops/reviveFailed.mjs'
 
@@ -199,5 +199,69 @@ describe('unit-summarize-holds', function() {
         assert.deepEqual([(await docs.get('w')).status, (await docs.get('w')).summarizeTries], ['raw', 1], '非 summarize-failed 不動')
         await assert.rejects(() => reviveFailedDocs(stores, {}), /reviveFailedDocs 需要 match/)
         await assert.rejects(() => reviveFailedDocs({}, { match: () => true }), /reviveFailedDocs 需要 stores\.docs/)
+    })
+
+    // 規格(抓取套件之時刻字串規則):期限起點須帶時差,不合即拋 invalid nowIso: …;結案與登錄同一呼叫者,先驗後寫
+    describe('待判期限之起點須帶時差:任何寫入之前即拋', function() {
+
+        const BADS = ['2026-10-05T10:00:00', '2026-10-05', 'T0', '', undefined]
+        const dump = async (holds) => JSON.stringify(await holds.select())
+
+        it('putDocHold:改判他標準(舊案結案先於新案登錄)→ 起點不合時舊案不結、新案不登;終態之忠實性登錄亦然', async () => {
+            const holds = memStore()
+            const d = { id: 'd1', title: '甲' }
+            await putDocHold(holds, d, { std: 'SS6', why: 'x', nowIso: NOW })
+            const before = await dump(holds)
+            const want = { name: 'RangeError', message: /invalid nowIso: must be a time string with timezone/ }
+            for (const bad of BADS) {
+                await assert.rejects(() => putDocHold(holds, d, { std: 'SS2', why: 'y', nowIso: bad }), want, String(bad))
+                await assert.rejects(() => putDocHold(holds, d, { std: 'SS14', why: 'y', terminal: true, nowIso: bad }), want, String(bad))
+                await assert.rejects(() => putDocHold(holds, d, { std: '', why: 'y', terminal: true, nowIso: bad }), want, String(bad))
+                assert.equal(await dump(holds), before, `${String(bad)}:待判不改寫`)
+            }
+            // 期限超出年份 9999 者亦先於任何寫入拋
+            await assert.rejects(() => putDocHold(holds, d, { std: 'SS2', why: 'y', nowIso: '9999-12-15T00:00:00Z' }), { name: 'RangeError', message: /years/ })
+            assert.equal(await dump(holds), before)
+            // 起點只讀一次:驗過之值即寫入之值(結案、登錄、期限同一值)
+            let reads = 0
+            const nowOnce = () => {
+                reads++
+                return reads === 1 ? NOW : 'T0'
+            }
+            const once = Object.defineProperty({ std: 'SS2', why: 'y' }, 'nowIso', { get: nowOnce })
+            const copy = memStore(await holds.select())
+            assert.deepEqual(await putDocHold(copy, d, once), { held: 1, resolved: 1, escalated: 0 })
+            assert.deepEqual([reads, (await copy.get('doc:d1:SS6')).resolvedAt, (await copy.get('doc:d1:SS2')).at], [1, NOW, NOW])
+            // 不登錄之呼叫(非閘門標準且非終態)不解讀起點:照舊
+            assert.deepEqual(await putDocHold(holds, d, { std: 'SS14', why: 'y', nowIso: 'T0' }), { held: 0, resolved: 0, escalated: 0 })
+            // 合格之起點:舊案結案、新案登錄、期限 30 天
+            assert.deepEqual(await putDocHold(holds, d, { std: 'SS2', why: 'y', nowIso: NOW }), { held: 1, resolved: 1, escalated: 0 })
+            assert.equal((await holds.get('doc:d1:SS2')).deadline, new Date(Date.parse(NOW) + 30 * 86400_000).toISOString())
+        })
+
+        it('syncNoteHolds:合格者之結案先於不合格(或未能判定)者之登錄 → 起點不合時全部不寫;只有結案之呼叫不解讀起點', async () => {
+            const holds = memStore()
+            const note = { id: 'n1', title: '甲', file: 'n1.md' }
+            await syncNoteHolds(holds, note, [{ std: 'SS2', status: 'violation', detail: 'a' }], { nowIso: NOW })
+            const before = await dump(holds)
+            for (const status of ['violation', 'undetermined']) {
+                for (const bad of [...BADS, '9999-12-15T00:00:00Z']) {
+                    await assert.rejects(() => syncNoteHolds(holds, note, [{ std: 'SS2', status: 'pass' }, { std: 'SS6', status, detail: 'b' }], { nowIso: bad }), { name: 'RangeError', message: /invalid (nowIso: must be a time string with timezone|days: must keep the deadline within years)/ }, `${status} ${String(bad)}`)
+                    assert.equal(await dump(holds), before, `${status} ${String(bad)}:待判不改寫`)
+                }
+            }
+            // 起點只讀一次
+            let reads = 0
+            const nowOnce = () => {
+                reads++
+                return reads === 1 ? NOW : 'T0'
+            }
+            const once = Object.defineProperty({}, 'nowIso', { get: nowOnce })
+            const copy = memStore(await holds.select())
+            assert.deepEqual(await syncNoteHolds(copy, note, [{ std: 'SS2', status: 'pass' }, { std: 'SS6', status: 'violation', detail: 'b' }], once), { held: ['SS6'], resolved: ['SS2'] })
+            assert.deepEqual([reads, (await copy.get('note:n1:SS2')).resolvedAt, (await copy.get('note:n1:SS6')).at], [1, NOW, NOW])
+            // 非閘門標準之不合格不登錄 → 不需起點
+            assert.deepEqual(await syncNoteHolds(holds, note, [{ std: 'SS9', status: 'violation' }, { std: 'SS2', status: 'pass' }], { nowIso: 'T0' }), { held: [], resolved: ['SS2'] })
+        })
     })
 })

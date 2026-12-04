@@ -1,4 +1,4 @@
-# 現況（w-knowledge-summarize）— 2026-11-11
+# 現況（w-knowledge-summarize）— 2026-12-04
 
 > 只記現況，不寫過程（過程在 `../exp/`）。接續工作先讀本檔；完成一項功能或結束一輪工作即更新。
 > **路徑基準**：原始碼在 `src/`，下文與分檔所列檔案路徑除已標 `src/` 或 `test/` 者外皆相對 `src/`。
@@ -8,7 +8,7 @@
 
 - npm `w-knowledge-summarize`（`package.json` 版本 1.0.x）；主入口 `src/WKnowledgeSummarize.mjs`（具名匯出 271 個＋同組預設物件；`core/stages/stageReserve` 只剩 `reserveFnOf` 1 個〔2026-11-11 刪 `summarizeCallMsOf`、`reserveGateOf`，改取抓取套件之同一份〕，2026-11-08 起含產出鏈與選件之 9 個：`stores/noteProduced` 6、`stores/notePatch` 增 2、`ops/notesByProvenance` 1）、總組裝 `createKnowledgeSummarize`、執行期件 `createSummarizeRuntime`、物件 `summarizeObject.mjs`。
 - **佈局**（2026-11-01 比照自有套件重整）：`src/`（根層 5 檔＋`bench/ core/ domain/ ops/ stages/ standards/ stores/`）、`test/`（33 個 `*.test.mjs`＋`tools/` 12 檔＋`golden/`，皆隨 npm 包發布）、`toolg/`（`addVersion`／`modifyReadme`／`cleanFolder`／`gDocsExams`／`gDistRollup`）、`g.mjs`（離線範例）、`.editorconfig` 等根目錄範本檔；`dist/`、`docs/` 為發布流程產製物。`main` 指 `dist/w-knowledge-summarize.umd.js`，不設 `exports` 與 `files`；**不提供 `.npmignore`**（2026-11-02 起；使用者 2026-11-01 裁示：npm 包＝git 版控內容，依 `.gitignore`；本套件無外部執行檔、`test/`〔約 1.2MB〕與 `docs/`〔約 4.1MB〕皆 <10MB），`sgud/`、`test/`、`docs/` 皆隨包，`CLAUDE*.md`、`tmp`、`test/_tmp` 由 `.gitignore` 排除（下游以 `w-knowledge-summarize/src/…`、`w-knowledge-summarize/test/tools/…` 深層路徑取用）。
-- 依賴：`dependencies`＝`w-knowledge-capture` ^1.0.18（已安裝 1.0.18；只經 `src/core/capturePackage.mjs`，指定詞 `w-knowledge-capture/src/WKnowledgeCapture.mjs`；測試橋接取其 `test/tools/`；產出鏈共用件 `makeProduced`／`appendProduced`／`pkgIdOf`／`createPromptFpCache` 自 1.0.12 起；扣保留之 `reservedAiCallOf`、`captureCallMsOf`（多席）、`stageReserveGateOf` 自 1.0.18 起）、`wsemi` ^1.9.55；`devDependencies`＝`w-data-pipeline` ^1.0.33、`w-dispatch-ai` ^1.0.86（已安裝 1.0.86；抓取套件 1.0.18 須之）、`w-orm-lmdb` ^1.0.59（皆只測試取用）、`w-package-tools` ^1.1.25（`toolg/` 用，並帶入 mocha、jsdoc）。
+- 依賴：`dependencies`＝`w-knowledge-capture` ^1.0.72（只經 `src/core/capturePackage.mjs`，指定詞 `w-knowledge-capture/src/WKnowledgeCapture.mjs`；測試橋接取其 `test/tools/`；產出鏈共用件 `makeProduced`／`appendProduced`／`pkgIdOf`／`createPromptFpCache` 自 1.0.12 起；扣保留之 `reservedAiCallOf`、`captureCallMsOf`（多席）、`stageReserveGateOf` 自 1.0.18 起；時刻判準 `msOfTimeTZ`／`msOfTimeTZParam` 自 1.0.72 起）、`wsemi` ^1.9.99；`devDependencies`＝`w-data-pipeline` ^1.0.72、`w-dispatch-ai` ^1.0.138（抓取套件 1.0.72 須之）、`w-orm-lmdb` ^1.0.102（皆只測試取用）、`w-package-tools` ^1.1.34（`toolg/` 用，並帶入 mocha、jsdoc）。
 - 被誰用：下游套件各經其 `core/summarizePackage.mjs` 取用本套件（深層路徑 `w-knowledge-summarize/src/…`）；使用端經其轉接檔取用。
 - 發布由使用者／主控處理；發布前確認與套件化重整已完成（見〈最近驗證〉）。
 
@@ -25,6 +25,7 @@
 
 | 日期 | 項 | 結果 |
 |---|---|---|
+| 2026-12-04 | 時刻參數收嚴（配合抓取套件 1.0.72；依賴升 `w-knowledge-capture` 1.0.72、`wsemi` 1.9.99、`w-dispatch-ai` 1.0.138；`stockFix.applyNoteStockFix` 入口先驗並先算期限、`ops/syncNotes` 入口驗時鐘、`stores/noteHolds` 期限於寫入前先算、`ops/notesByProvenance` 之 `since`／`until`；新增 `unit-summarize-time-zone`、`test/tools/timeZoneProbe.mjs`）後全套 | **816 ✓、0 ✗、5 pending**（改前 805 ✓；升版後未改碼 804 ✓、1 ✗＝處置帳 `since` 用代號時刻之案）；修前紅 7 案（升版後未改碼）；變異 17 個全數擊殺；外審 neon 1 份（sol 額度用盡）；`dist/` 重建、打包乾淨安裝後 ESM 與 UMD 匯出各 271 一致；`docs/` 未重建（發布流程產製） |
 | 2026-11-11 | 扣保留之 AI 呼叫六站改經抓取套件之 `reservedAiCallOf`（預篩、SS5 兩席、摘要、修補、SS14 三席、重標；刪 `summarizeCallMsOf`、`reserveGateOf`，改 `captureCallMsOf`、`stageReserveGateOf`；升 `w-knowledge-capture` 1.0.18、`w-dispatch-ai` 1.0.86；新增 `unit-summarize-reserved-call` 14 案、`unit-summarize-retag` 增 5 案，判定小組之呼叫次數改只計確實送出者，`unit-summarize-reserve` R3 改寫為續派門檻，`unit-summarize-reserve-gate` 改驗所依之抓取套件件，`unit-settings` 補 `growth` 樣本）後全套 | **805 ✓、0 ✗、5 pending**；修前（HEAD 碼＋HEAD 測試＋新依賴）784 ✓、2 ✗（`growth` 樣本，升版連帶）、5 pending；修前紅（新改測試對 HEAD 碼）19 ✗＋`reserve-gate` 載入即敗；變異 34 個（六站各改回舊寫法、逐席回退、包成 async、不帶 spec、進門門檻 0／他席估計／封頂 60 秒、內建路徑丟預算或 spec、名額不併入、計次移回包裝前）全數擊殺；外審 terra 1 份 8 條（屬實 6、部分屬實 2）；eslint 新檔 0 錯誤、既有檔錯誤數與 HEAD 相同 |
 | 2026-11-08 | 產出鏈 stage 登記（SUM-15 第二輪：人工匯入 `ingest`、重標之 AI 重判 `retag`、機械改名維持 `standards-fix`；`NOTE_WRITE_STAGE` 增 `retagMech`；`unit-flow-summarize-provenance` 增 P5 人工匯入與選件案）後全套 | **786 ✓、0 ✗、5 pending**（上一輪 785）；修前紅（對本輪改動前之工作樹）8 ✗／93 ✓；變異 10 個全數擊殺（含「AI 重標仍記 standards-fix」「匯入仍記 summarize」）；eslint 新檔 0 錯誤、既有檔錯誤數不變 |
 | 2026-11-08 | 筆記之產出鏈（SUM-15；新增 `stores/noteProduced`、`ops/notesByProvenance`；`stores/notePatch` 增深合併殘留之先清；摘要新建、人工匯入、重標、同步修正、存量處置接線；預篩確認之票 `triageVotes`；新增 `unit-summarize-provenance` 38 案、`unit-flow-summarize-provenance` 12 案，`unit-summarize-retag`／`-sync`／`-stockfix` 各增〈產出鏈〉組 5／4／3 案）後全套 | **785 ✓、0 ✗、5 pending**（改前 723 ✓；增 62 案；pending＝`api-summarize-bench-ai` 五角色）；修前紅：新檔對改動前之 HEAD 載入即敗（新模組缺失），對「HEAD＋只加輔助模組、不接站點」之半修版 31 ✗／112 ✓；變異 59 個全數擊殺、0 存活；L3 前後 diff（摘要新建 4、人工匯入 1）md 去掉 `produced_*` 行後逐位元組相同、記錄去掉產出鏈三欄後逐欄相同；既有測試只改三處斷言（皆新增欄位）；eslint 新檔 0 錯誤、既有檔錯誤數與 HEAD 相同；`npm pack` 內容與 `dist/`、`docs/` 未動 |
@@ -56,6 +57,7 @@
 | 判定小組之設定面、字樣表、單頁執行器（四工作同用） | 落地 | STD-10／28；`unit-core`、`unit-summarize-assembly` |
 | 免費 AI 能力評分（五角色） | 落地；補跑 2026-10-08、10-09 完成（`模型評比.csv`） | GEN-15／16；`unit-summarize-bench` |
 | 語言設定 `lang` | 落地 | GEN-20；`unit-summarize-locale` |
+| 解讀時刻字串之入口須帶時差（`YYYY-MM-DDTHH:mm:ss[.sss]` 加 `Z` 或 `±hh:mm`；`applyNoteStockFix` 之 `opt.at`／時鐘、`readNoteStockLedger` 之 `since`、`notesByProvenance` 之 `since`／`until`、`syncNotes` 之時鐘、待判登錄之 `nowIso`、自訂 `cfg.clock`；不合即拋、先於任何寫入） | 落地（2026-12-04；配合抓取套件 1.0.72） | 鐵則 14；`unit-summarize-stockfix`〈時刻參數須帶時差〉、`unit-summarize-holds`、`-sync`、`-provenance`、`-assembly`、`-time-zone` |
 | 字數類 opt（`summarizeCharsPerDoc`、`triageCharsPerDoc`、`longDocChars`）與逐篇 `budgets[i]` 之判定（`iseint` count、下限 1 → `Number`；非預期改用預設，含 `Infinity`）；wsemi 第 3 輪嚴格版 `strTruncate` 替身下不拋錯 | 落地（2026-11-02；wsemi 第 3 輪尚未改，本套件先行） | GEN-25（規則帳本鐵則 11）；`unit-summarize-charcount` |
 | 套件佈局、編譯與文件（`src/`、`g.mjs`、`toolg/`、`dist`、`docs`、JSDoc 全覆蓋） | 落地 | 規則帳本鐵則 9／10；`unit-summarize-package` ②（發布面、依賴對帳、`g.mjs` 守門） |
 

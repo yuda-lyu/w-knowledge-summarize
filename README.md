@@ -422,10 +422,12 @@ createKnowledgeSummarize({
 | `reviveFailedDocs(stores, { match, nowIso, apply })` | apply 時 | `summarize-failed` 之文件重開回待摘要(原文自另存回填、tries 歸零;預設預演) |
 | `ingestNotes({ stores, dirs, clock, domain, identity }, items)` | 是 | 人工／代理撰寫之筆記入庫(與管線同一組裝與納入閘;`domain`、`identity` 取 `info()`);記產出鏈(`seat`／`provider` 為 `null`) |
 | `syncNotes({ stores, dirs, clock, log, vocab }, { all, ids, stamp })` | 是 | 筆記內容變更之掃描(同步子階段之同一實作);確定性修正有寫回者記產出鏈(`stamp` 輪次外不給＝`null`) |
-| `notesByProvenance({ stores }, { stamp, stage, provider, seat, since, until, history })` | 否 | 依產出鏈選件:回 `[{ slug, produced }]`(依 slug 升冪)。條件皆選填、為「且」;`stamp`／`seat`／`provider` 給 `null` 選該欄為 `null` 者;`since`／`until` 以時刻比對 `produced.at`(含邊界);預設只比對最後一筆,`history: true` 比對 `producedHistory` 任一筆(回傳符合之最近一筆);無產出鏈之舊記錄不出現;條件不合即拋。選出後之重處理走既有路徑(重摘要、稽核撤出) |
+| `notesByProvenance({ stores }, { stamp, stage, provider, seat, since, until, history })` | 否 | 依產出鏈選件:回 `[{ slug, produced }]`(依 slug 升冪)。條件皆選填、為「且」;`stamp`／`seat`／`provider` 給 `null` 選該欄為 `null` 者;`since`／`until`(帶時差,見下)以時刻比對 `produced.at`(含邊界;已存之 `at` 不帶時差者有時刻條件時不符);預設只比對最後一筆,`history: true` 比對 `producedHistory` 任一筆(回傳符合之最近一筆);無產出鏈之舊記錄不出現;條件不合即拋。選出後之重處理走既有路徑(重摘要、稽核撤出) |
 | `taxonomyStatus({ stores, dirs, vocab, settings }, { nowIso })` | 否 | 分類法狀態預覽(若現在跑會排哪些工作) |
 | `requeueCategory({ dirs, vocab }, category, { nowIso })`、`categoryProposals(stores)` | 是／否 | 排入某類別之重判／清單外類別之提案彙整 |
 | `createNoteRestoreGate({ stores, vocab, clock })` | 否(hold 登錄待判) | 還原筆記之標準閘(§1 介面) |
+
+**時刻字串須帶時差**(與抓取套件同一判準):只收 `YYYY-MM-DDTHH:mm:ss[.sss]` 加 `Z` 或 `±hh:mm`,給了而不合即拋、先於任何寫入,同一輸入之結果與主機時區無關。適用:`applyNoteStockFix` 之 `opt.at`(未給取 `deps.clock.iso8()`,回空值者取現在,其餘同判準)、`readNoteStockLedger` 之 `since`、`notesByProvenance` 之 `since`／`until`、`syncNotes`(含 `stageSync`)之 `deps.clock.iso8()`(未開 `holds` 亦驗)、待判登錄(`putDocHold`、`escalateDocHolds`、`syncNoteHolds`、`putRetagHold`、`noteHoldDeadlineOf`,及還原閘之 `hold`)需登錄時之時刻、抓取套件之 `overdueHolds` 之 `nowIso`(必給)、自訂 `cfg.clock` 之 `iso8()`(建構期驗)。直接組子階段(不經總組裝)者,自備之 `deps.clock` 同判準。只寫入而不解讀之時刻不驗:`reviveFailedDocs`、`taxonomyStatus`、`requeueCategory` 之 `nowIso`,`planNoteStockFix`、`rollbackNoteStockFix` 之 `opt.at`。
 
 ---
 
@@ -498,6 +500,7 @@ node <mocha 路徑>/bin/mocha.js --timeout 180000 test/<檔名>      # 單檔
 | 時間(保留) | `unit-summarize-{reserve,reserve-gate,reserved-call}` | 預篩、第二席確認、摘要、修補、忠實性覆核扣保留給後段之時間(開工前與每輪開工前守門、呼叫以「剩餘−保留」封頂、不足時文件留池、保留未給行為不變;以注入之虛擬時鐘同步)；取值器,與所依之抓取套件一次呼叫之估計、守門閘;六站經抓取套件 `reservedAiCallOf` 之接線(逐次進門、遞補鏈內之續派門檻、覆寫之 `callAI` 之鍵、覆核第一席同步拋出不呼叫第二席;接縫一案以真調度層與本機假端點驗遞補是否派出;重標之接線案在 `unit-summarize-retag`) |
 | 檢定標準 | `unit-summarize-{registry,audit,stockfix}` | 標準之登記(執行處之檔與函數存在、版本單一來源)、存量掃描(與新進閘同一判定、豁免、AI 標準只計待判、真 LMDB)、存量處置(預演／套用／回驗／回退、處置帳) |
 | 物件與組裝 | `unit-summarize-object`、`unit-summarize-assembly`、`unit-summarize-entry`、`unit-summarize-package` | 物件之子階段序列與固定格式摘要;總組裝之逐鍵檢核、domain 與提示詞、核心集合、網路判斷、去重身分、席位與調度層事件、保留時間;入口匯出;**套件邊界、依賴、發布面(不設 `exports` 與 `files`、`.npmignore`、`LICENSE`)、範例 `g.mjs` 離線可執行且 README 含其全文、發布內容不帶宿主之痕跡、預設領域中立、舊名、沿革與面向使用者之字樣**(判準取抓取套件之 `test/tools/historyMarks`,四套件同一份;不以名指下游之工作) |
+| 時刻 | `unit-summarize-time-zone` | 同一組輸入於 UTC、台北、紐約之子行程(`env.TZ`,斷言偏移已生效)結果相同:時刻判定不依主機時區(探針 `test/tools/timeZoneProbe.mjs`);各入口不帶時差即拋、不改寫資料之案在所屬模組之測試 |
 | 契約與流程 | `unit-summarize-log-contract`、`unit-flow-summarize`、`unit-summarize-contract`、`unit-summarize-material` | 日誌字樣、正則與 report 鍵對實際產出;真 LMDB 上兩輪之完整流程;筆記標準於各寫入入口之處置一致與還原閘之對外契約;素材退回抓取之往返 |
 | 評分 | `unit-summarize-bench`、`api-summarize-bench-ai` | 評分角色與題組;真 AI(`WK_LIVE_AI=1` 才跑) |
 
@@ -561,6 +564,8 @@ await flow.run()   //文件 noted 並回鏈 record.id;未達契約(欄位逾上�
 
 ## Breaking changes
 
+- **時刻參數須帶時差**(`YYYY-MM-DDTHH:mm:ss[.sss]` 加 `Z` 或 `±hh:mm`;依賴下限改為 w-knowledge-capture 1.0.72、wsemi 1.9.99,取代下述較低之版本要求)。給了而不合即拋:`applyNoteStockFix` 之 `opt.at` 與未給時之 `deps.clock.iso8()`(`invalid opt.at: …`／`invalid deps.clock.iso8(): …`;任何讀寫之前;非字串之 `opt.at` 修前靜默改取時鐘);`readNoteStockLedger` 之 `since`(修前非字串視為未給而回全部列);`notesByProvenance` 之 `since`／`until`(修前凡 `Date.parse` 可解讀者皆收,省略偏移者依主機時區解讀);`syncNotes`(含 `stageSync`)之 `deps.clock.iso8()`(任何寫入之前;未開 `holds` 亦驗);`noteHoldDeadlineOf`、`putDocHold`、`escalateDocHolds`、`syncNoteHolds`、`putRetagHold` 與還原閘之 `hold` 需登錄時之時刻(`RangeError`;修前省略偏移者依主機時區算期限;`putDocHold`／`syncNoteHolds` 於任何寫入之前拋);自訂 `cfg.clock` 之 `iso8()`(建構期拋)。待判期限超出年份 9999 者,存量處置套用與同步亦於任何寫入之前拋。`genClockTZ` 之產物即合格。
+- **已存資料中不帶時差之舊值不再依主機時區解讀**:`notesByProvenance` 有時刻條件時,`produced.at`／`producedHistory[].at` 不帶時差者不符(本套件所寫者恆帶偏移)。待判期限、重試要求、處置帳之列等之舊值處置同抓取套件之 README〈Breaking changes〉。
 - **須搭配 w-knowledge-capture 1.0.18 以上**(其又須 w-dispatch-ai 1.0.86 以上;共用同一持久 store 之套件同一次升版,見抓取套件之 README〈Breaking changes〉)。
 - **刪除 `summarizeCallMsOf`、`reserveGateOf`**(`src/core/stages/stageReserve.mjs`;主入口與預設物件亦不再含,不留相容層):一次呼叫之估計改用抓取套件之 `captureCallMsOf`(單席之取值順序與結果相同,另收席位陣列取最大)、守門閘改用抓取套件之 `stageReserveGateOf`(`keep`／`remainingMs`／`expired`／`shouldStop` 之語意相同;無 `canStart`,以 `!shouldStop(ms)` 代之;另有 `cut(ms)`＝保留 > 0、整輪未逾期而扣保留後剩餘不足)。保留時間取值器 `reserveFnOf` 照舊。
 - **遞補鏈內之判停門檻**(預篩、預篩確認、摘要、修補、忠實性覆核、重標):以往與進門門檻相同(該席位一次呼叫之估計;重標 5 分),主席等滿逾時後之剩餘即小於它,遞補一律被中止;今為 min(進門門檻, 席位 `minAttemptMs` ?? 60 秒)——扣保留後剩餘不足一次呼叫而仍 ≥ 續派門檻時,主席失敗後照派遞補(預算仍以「剩餘−保留」封頂)。覆寫之 `callAI` 收到之 `shouldStop` 依此判。

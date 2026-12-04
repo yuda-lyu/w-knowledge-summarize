@@ -449,6 +449,10 @@ describe('unit-summarize-assembly', function() {
             assert.equal(build({ lock: false }).info().lockFile, null)
             assert.equal(build({ clock: FIXED_CLOCK }).info().clock, FIXED_CLOCK)
             assert.match(build({ timeZone: 'UTC' }).info().clock.iso8(), /\+00:00$/)
+            // 自訂時鐘之 iso8() 須帶時差(其值為待判期限之起點;抓取套件之總組裝共用件於建構期驗)
+            for (const bad of ['2026-10-05T10:00:00', '2026-10-05', 'T0']) {
+                assert.throws(() => build({ clock: { ...FIXED_CLOCK, iso8: () => bad } }), /invalid cfg\.clock\.iso8\(\): must be a time string with timezone/, bad)
+            }
         })
     })
 
