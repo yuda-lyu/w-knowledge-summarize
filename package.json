@@ -1,16 +1,17 @@
 {
   "name": "w-knowledge-summarize",
-  "version": "1.0.69",
+  "version": "1.0.70",
+  "description": "通用知識摘要之管線:預篩、摘要成筆記、重標與同步",
   "main": "dist/w-knowledge-summarize.umd.js",
   "dependencies": {
-    "w-knowledge-capture": "^1.0.76",
-    "wsemi": "^1.9.106"
+    "w-knowledge-capture": "^1.0.77",
+    "wsemi": "^1.9.107"
   },
   "devDependencies": {
-    "w-data-pipeline": "^1.0.75",
-    "w-dispatch-ai": "^1.0.143",
-    "w-orm-lmdb": "^1.0.105",
-    "w-package-tools": "^1.1.36"
+    "w-data-pipeline": "^1.0.76",
+    "w-dispatch-ai": "^1.0.144",
+    "w-orm-lmdb": "^1.0.106",
+    "w-package-tools": "^1.1.37"
   },
   "scripts": {
     "test": "mocha --parallel \"test/*.test.mjs\" --timeout 180000",
@@ -25,7 +26,13 @@
     "tool",
     "knowledge",
     "summarize",
-    "nodejs"
+    "nodejs",
+    "知識摘要",
+    "知識筆記",
+    "知識庫",
+    "note",
+    "markdown",
+    "llm"
   ],
   "author": "yuda-lyu(semisphere)",
   "license": "MIT"

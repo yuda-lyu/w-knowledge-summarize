@@ -8,8 +8,195 @@ A general-purpose pipeline for summarizing knowledge: triage, note-taking, relab
 [![npm download](https://img.shields.io/npm/dm/w-knowledge-summarize.svg)](https://npmjs.org/package/w-knowledge-summarize) 
 [![jsdelivr download](https://img.shields.io/jsdelivr/npm/hm/w-knowledge-summarize.svg)](https://www.jsdelivr.com/package/npm/w-knowledge-summarize)
 
-## Documentation
-To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-knowledge-summarize/global.html).
+## 定位
+通用知識摘要之管線:預篩、摘要成筆記、重標與同步
+
+## 何時用 / 不適用
+- 適用:把抓取套件交出之文章(`docs` 中 `status:'raw'` 者)預篩並摘要成結構化之知識筆記(md＋記錄)。
+- 適用:分類法變更(新增類別,或於詞彙表宣告之改名、退役)後,要自動重標既有筆記。
+- 適用:使用者手改筆記 md 之標題、概念(皆在 frontmatter)或「一句話重點」章後,要同步回記錄供下游重判(其他章之改動不同步)。
+- 不適用:抓取文章(請用 w-knowledge-capture)。
+- 不適用:跨多篇筆記之整理與歸納(屬下游之工作,本套件不做)。
+- 不適用:只要呼叫一次 AI 摘要一段文字、不需要筆記庫(請直接用 w-dispatch-ai)。
+- 不適用:超長文件之分段摘要再合併(單篇逾每批字數上限〔`docsPerCall`×`charsPerDoc`,預設 18000 字〕者截至上限並明示)。
+
+## API 一覽
+<!-- wpt:api:start files=WKnowledgeSummarize.mjs -->
+
+| 名稱 | 參數 | 說明 |
+| --- | --- | --- |
+| createKnowledgeSummarize | [cfg], cfg.workDir, [cfg.name], [cfg.dirs], [cfg.timeZone], [cfg.clock], [cfg.lang], [cfg.data], [cfg.prompts], [cfg.domains], [cfg.conceptFold], [cfg.ai], [cfg.summarize], [cfg.capture], [cfg.scheduleLimitMin], [cfg.deadlineMs], [cfg.lockStaleMs], [cfg.lock], [cfg.envFile], [cfg.aiWorkspace], [cfg.aiAdapter], [cfg.aiOptions], [cfg.stages], [cfg.stageOpts], [cfg.dedup], [cfg.lmdb], [cfg.cores], [cfg.logFactory], [cfg.afterRun], [cfg.netGuard] | 總組裝:通用知識摘要(安裝即用,僅 workDir 必填;擴充入口見檔頭) |
+| summarizeSummaryOf | reports | 摘要之固定格式摘要(預設子階段全數成功時):格式為對外契約——外部巡檢之正則退路依此解析逐輪統計(logContract 之 SUMMARIZE_LOG_PARSE), |
+| createSummarizeObject | [opt], [opt.stages], [opt.triage], [opt.summarize], [opt.retag], [opt.sync], [opt.name], [opt.onError] | 摘要物件:triage(預篩:標題＋片段攔下明確無關者)→ summarize(放行文件 → md 知識筆記)→ retag(分類法變更 → 既有筆記重標) |
+| resolveSummarizeData | d | 摘要所讀之資料(cfg.data 之 vocab)之檢核與正規化(抓取套件之 resolveDataCfg;各工作同一份);cfg.data 之鍵集由呼叫端檢核(各總組裝之 cfg.data 可另有其鍵) |
+| createSummarizeRuntime | cfg, settings, [opt], [opt.vocab], [opt.prompts], [opt.domains] | 組裝摘要執行期件(檔頭):建構期即驗資料、編譯素材樣式、設定概念鍵之折疊、建 domain 並檢核啟用之功能——設定錯誤要在啟動期爆 |
+| summarizeSeatOf | summarize, [stage] | 摘要各步之生效席位(唯一一份;子階段之呼叫、判定小組之預篩席同讀,不各寫「\|\| summarize.ai」):預篩、重標未設(null)即沿用摘要席位 |
+| triageEnabledOf | summarize | 預篩是否啟用之單一判準(summarize.triage.enabled === true;未經解析之裸設定視為未啟用):預篩子階段之開關、摘要之「只取已放行者」 |
+| summarizeCapacityOf | settings | 摘要之每輪容量與進料上界(由已解析設定推導之唯一來源;容量自洽檢核、組裝者之下游檢核與巡檢取用,不另推導) |
+| notesInflowOf | settings | 筆記進料之上界(摘要之下游關卡之進料;唯一一份,組裝者交下游之容量警告之 opt.inflow,不另寫推導與說明): |
+| notesInflowProblem | inflow | 筆記進料上界之形狀問題(下游關卡之容量警告之 opt.inflow 同一判準與字樣;合格回 '') |
+| summarizeFeatureProblems | settings, domain, [o] | 摘要之功能之問題(功能表之單一判定;抓取套件之 featureProblemsOf):已開啟之功能所需之判定小組必填席與摘要 domain 之函數成員 |
+| summarizePanelsOf | settings | 摘要之判定小組(席位檢核工具與啟動期同家警告同讀;呼叫端不另寫小組之組成;core/standards/panelConfig 之 panelGroupOf):各組之標準、設定路徑、 |
+| resolveSummarizeSettings | [cfg], [cfg.ai], [cfg.summarize], [cfg.capture] | 各段逐組覆寫(ai／summarize／capture;capture 委由抓取套件之 resolveCaptureSettings),每組依 schema 驗鍵集、型別與值域(檔頭); |
+| summarizeWarningsOf | settings | 摘要之啟動期警告(容量自洽、已開啟之判定小組兩席同家;resolveSummarizeSettings 之 warnings 即此):他總組裝以自己解析之同形設定 |
+| summarizeSeatsOf | settings | 摘要之 AI 席位(設定路徑 → 席位;只列已設者——null＝沿用摘要席位或未啟用之空席,不列):啟動期席位檢核、主力供應商計算與席位檢核工具取用, |
+| guideDefaultOf | [domain] | 依主題範圍產生提示詞領域句之預設值(套件中立句;有 domain 時數句帶入主題) |
+| resolveSummarizeVocab | [override] | 合併內建預設詞彙表與執行端覆寫(整鍵替換;guide 逐欄回退預設,預設 guide 依 domain 產生) |
+| assertSummarizeVocab | vocab, [where] | 確認詞彙表為 resolveSummarizeVocab 之產物(證據規則等之取用入口;缺即拋,不靜默退回預設)。判準:evidenceRule 為已編譯之規則物件 |
+| summarizeVocabProblem | vocab, [where] | 詞彙表是否為 resolveSummarizeVocab 之產物之問題(assertSummarizeVocab 之判準;不拋錯之版本——注入 domain 之形狀檢核以之列問題) |
+| pickSummarizeVocab | [vocab] | 自任意詞彙表取本套件所讀之鍵(SUMMARIZE_VOCAB_KEYS;guide 只取 triage、summarize、faith 三段):他段與本套件共用一份詞彙表時, |
+| conceptVocabulary | notes, [limit], [opt], [opt.counts] | 既有概念詞彙表（依使用篇數降冪），餵回摘要 prompt 令標籤收斂成共用詞彙 |
+| suggestConceptRenames | notes, [opt], [opt.minSuffix] | 概念標籤之清理建議(維運用;不自動改任何資料):供安裝方審閱後貼入 vocab.conceptRenames／conceptAliases |
+| tagSuspects | tags | 可疑之概念標籤(括號說明／英文對照,或一個標籤擠多個概念;摘要段只計數、不改資料——判準同 suggestConceptRenames 之 annotated／multi) |
+| evidenceCaveatsOf | [front], [record] | 筆記之 caveats(front 優先,其次記錄;皆非陣列為 [])——判定與存量修正取同一來源 |
+| evidenceMessagesOf | rule | 本規則之訊息產生函數(判定之說明、回饋之更正方向、新進修正說明、存量變更說明);caveat 原文取前 60 字 |
+| isEvidenceRule | x | 是否為已編譯之規則物件(evidenceRuleOf 之產物,含停用者) |
+| evidenceRuleOf | [rule], [name] | 驗證並編譯證據規則(vocab.evidenceRule) |
+| noTopEvidenceOf | [o], [rule] | 是否自承無最高證據等級之要件(且無另一種合格證據):caveats 有一則命中嚴式或寬式(states／admits),而證據說明與 caveats 皆無一句肯定陳述 |
+| stripIdentifiers | text, [patterns] | 去除兩側皆不屬內容之識別碼(網址、連結、代號、slug 尾碼、DOI、arXiv)並 NFKC |
+| outputNumbers | text, [opt] | 受檢側之數字事實(阿拉伯數字;一位整數須帶事實單位) |
+| materialValues | material, [opt] | 材料側之數值集合(阿拉伯數字含量級換算、中文數字、英文數字詞;一位數亦收) |
+| materialExactValues | material, [opt] | 材料側之黏連數字切段(只供逐字相等之比對):爬回之原文常有數字黏連(Annual Review in 20261. Overview、value = 100100), |
+| ungroundedNumbers | text, material, [opt] | 未紮根之數字:受檢文字中之數字事實在材料中找不到者 |
+| numberSet | text, [opt] | 數字集合(判兩句是否同一主張時比對用):受檢側規則之數值,依量級換算後之值 |
+| decidePanel | votes, [o] | 判定小組之裁定 |
+| needThird | votes, [o] | 前兩票未成立時,是否值得叫第三席:未成立、無缺票、且至少一票明確 |
+| panelSeats | votes | 票之供應者串(紀錄之 seats 欄;「供應者\|供應者\|…」,缺者記 '-') |
+| panelGroupOf | def, settings, features | 一個判定小組之組成(檔頭【小組之定義】【開啟與必填由功能表推導】) |
+| panelFindingsOf | g | 一組判定小組之問題(同家＝首選 use 相同):必填而未設之成員;各投票組合之首兩票同家者(third＝首選不同之第三席之顯示名,無者為 ''—— |
+| panelSameProviderWarnings | groups | 判定小組之同家警告(啟動期;各工作之設定解析同用):已開啟之小組,其任一投票組合之首兩票同家而無首選不同之第三席 → 兩票恆為同一供應者, |
+| panelSeatRowsOf | base, seats, of | 判定小組之各席之席位表列(設定路徑、顯示名、取席位之函數;各工作之席位表同用) |
+| runPanelPage | o | 判定小組之單頁執行器(見檔頭) |
+| runAiBatchStage | cfg, cfg.pickPool, cfg.batchSize, cfg.parallel, cfg.rounds, cfg.buildPrompt, cfg.checkResult, cfg.isValidItem, cfg.indexOf, cfg.callAI, cfg.applyItem, cfg.onMissed, [cfg.onBatchFailed], [cfg.packBatches], [cfg.reviewItems], [cfg.onReviewRejected], [cfg.shouldStop], cfg.log | 執行一個「批次 AI 處理」階段。 |
+| reserveFnOf | opt, stageName | 子階段之保留時間取值器:opt.reserveMs 明給者優先(含 0;建構即檢核,不合法拋出)、未給(undefined／null)則每輪取 ctx.deps.reserveMs |
+| renderFrontmatter | front | 組出 frontmatter 區塊字串(--- 包夾之 key: value 清單);陣列值以雙引號逗號分隔清單呈現,數字／布林原樣,其餘字串加雙引號 |
+| parseFrontmatter | text | 解析 md 檔頭之 frontmatter 區塊(--- 包夾),還原純量與一維字串陣列;無 frontmatter 區塊時回空 front、原文全文為 body |
+| writeMd | file, front, body | 寫入 md 檔(frontmatter ＋ 空行 ＋ 本文),自動建立父目錄 |
+| mdText | front, body | 組 md 全文(frontmatter＋本文),與 writeMd 寫出者逐字相同(供寫前計算雜湊,如核心 md 之手改偵測) |
+| readMd | file | 讀 md 檔並解析 frontmatter;file 非有效字串、讀取失敗或解析拋錯皆回 null(維持「失敗回 null」語意) |
+| section | title, content | 以 md 章節組裝：section('標題', 內容) → '## 標題\n\n內容' 或空字串(內容為陣列時逐項轉為 - 開頭清單,過濾空白項) |
+| sectionOf | body, title | 找出 H2 章節「## title」的範圍：自標題起、到下一個 H2 之前(或檔尾)。找不到回 null。 |
+| dropSection | body, title | 移除 H2 章節「## title」(僅該章,不動其後章節),回傳整理過空行的正文(下游重算其投影章時先清舊章) |
+| summaryTextOf | md | 讀回筆記 md 之「一句話重點」全文(單一實作:摘要之內容同步欄位,及下游工作讀取筆記重點全文;記錄之 summary 有 300 字上限,不足以代表全文) |
+| noteContentText | body | 筆記之內容章(去掉 NON_CONTENT_SECTIONS 之章——來源章與下游投影章;保留「# 標題」行) |
+| sectionBodyOf | body, title | 某章之內文(去章標題行;無此章回 '') |
+| sectionItemsOf | body, title | 某章之條列項(「- 」或「* 」起首之行,去前綴與頭尾空白、略空項;無此章或無條列回 [])——版型之條列章(核心知識、適用條件與限制…)之讀法, |
+| originalTitleOf | body | 原文標題(來源章「原文標題：」行;數字紮根之材料之一) |
+| publishedOf | body | 原文之發布時間(來源章「發布時間：」行;未提供者版型寫「（未提供）」,視為無)——下游以筆記為據之材料之一(如批次摘要所附之發布時間) |
+| evidenceNoteOf | body | 證據說明(「品質與證據標注」章之「- 證據等級：&lt;等級>（&lt;說明>）」行之括號內文;最高證據等級之要件判定(SS11)取之,以辨認 |
+| noteMaterialText | body | 筆記之存量材料(原文標題＋內容章):下游以筆記為據之數字紮根材料(下游產出所引之數字須見於所據之筆記) |
+| mwSettleTriage |  | 錨點:settleTriage(落帳:放行標 relevant;攔下轉 skip(記錄保留,skipReason 帶「預篩：」可稽核)) |
+| stageTriage | [opt], [opt.chain], [opt.tap], [opt.domain], [opt.callAI], [opt.docsPerBatch], [opt.parallel], [opt.rounds], [opt.maxTries], [opt.statuses], [opt.enabled], [opt.confirm], [opt.material], [opt.rank], [opt.reserveMs] | 預篩子階段:raw 文件之標題＋開頭片段 → 放行／攔下,摘要只讀放行者。hook 錨點:summarize.triage.settleTriage |
+| mwSaveClues | [opt], [opt.clueTypes] | 錨點:saveClues(線索回收:略過的文件仍收線索——彙整貼文不成筆記,但它列的題目正是最值得追的) |
+| mwSkipGate |  | 錨點:skipGate(非知識判定:標記略過並短路,不進版型/落庫;理由直指素材壞了者改退回抓取) |
+| mwRenderNote |  | 錨點:renderNote(產物組裝:依 domain 之產物契約(contract.buildNote)組記錄與 md,不落地;replace 此環＝換筆記版型) |
+| mwGateNote |  | 錨點:gateNote(納入閘之最後一道:以 noteStandards.checkNote 檢定組好之產物,只跑契約所列之標準(contract.standards);任一標準不合格或未能判定 → 不落地) |
+| mwPersistNote | [opt], [opt.sink] | 錨點:persistNote(落地:寫 md(契約有 md 者)＋記錄入庫;同文件已有筆記者不覆寫——改用既有 slug 回鏈,不計新知識;opt.sink 給了即由宿主落地) |
+| mwMarkDoc |  | 錨點:markDoc(文件終態:noted＋回鏈 slug) |
+| stageSummarize | [opt], [opt.chain], [opt.tap], [opt.domain], [opt.callAI], [opt.docsPerBatch], [opt.parallel], [opt.rounds], [opt.maxTries], [opt.clueTypes], [opt.statuses], [opt.triesField], [opt.requireTriage], [opt.material], [opt.packByChars], [opt.repair], [opt.faithCheck], [opt.knownConcept], [opt.sink], [opt.reserveMs] | 摘要子階段:佇列→批次 AI 摘要→逐項動作鏈→線索回收。hook 錨點:summarize.summarize.{saveClues, skipGate, renderNote, gateNote, persistNote, markDoc} |
+| stageRetag | [opt], [opt.enabled], [opt.domain], [opt.callAI], [opt.store], [opt.perRun], [opt.batch], [opt.mechanicalPerRun], [opt.reserveMs] | 重標子階段:分類法同步(每輪)＋工作處理(時間允許時)。hook 錨點:無(機制性子階段,整段可由 opt.enabled:false 停用) |
+| stageSync | [opt], [opt.enabled] | 筆記同步子階段 |
+| createTriageDomain | [opt], [opt.vocab], [opt.triageCharsPerDoc], [opt.longDocChars], [opt.prompts], [opt.locale] | 建立預篩之內建領域預設 |
+| createSummarizeDomain | [opt], [opt.vocab], [opt.summarizeCharsPerDoc], [opt.prompts], [opt.limits], [opt.locale] | 建立摘要之內建領域預設 |
+| createDigestDomain | [opt], [opt.vocab], [opt.shortMax], [opt.longMax], [opt.tolerance], [opt.standards], [opt.prompts], [opt.summarizeCharsPerDoc], [opt.locale] | 建立速報 domain(產物契約 kind 'digest') |
+| createRetagDomain | [opt], [opt.vocab], [opt.prompts] | 建立重標之內建領域預設 |
+| mergeContractLimits | fields, limits | 契約欄位之上限覆寫之合併(createSummarizeDomain 之 opt.limits):{ 欄位: { maxChars?, maxItems? } } 併入 fields;鍵限 fields 之欄位、值須為正整數 |
+| contractProblem | c | 契約之形狀問題(注入之 domain 之 contract 於建構期驗;自組契約亦可自驗) |
+| noteContractOf | domain, [o] | 內建 note 契約(檔頭【產物契約】):欄位＝NOTE_CONTRACT_FIELDS(併 o.limits)、組裝＝本檔之 buildNote(經 domain 之 normalizeQuality／renderNoteBody)、 |
+| contractOf | domain | 生效之契約:domain.contract 有且合格者取之;無者退為內建 note 契約(摘要段與人工匯入同一取法) |
+| categoryOf | raw, vocab | 類別落點:去頭尾空白後在清單內即採用,否則落 fallbackCategory(並回傳原給之類別供 categoryRaw) |
+| buildNote | o, o.k, o.doc, o.domain, o.notesDir, o.nowIso, [o.chars], [o.locale] | 組裝一篇筆記(不落地):slug、md 路徑、frontmatter、本文、筆記索引記錄 |
+| syncFieldsOf | md | 由 md 讀回同步欄位 |
+| syncHashOf | f | 同步雜湊 |
+| recordPatchOf | f | 變更時寫回記錄之欄位(summary 同建立時之 300 字上限) |
+| diffLabelOf | rec, f | 兩組欄位之差異描述(日誌用) |
+| knownConceptOf | stores | 讀既有概念集合,回傳判定函數 |
+| packDocsByChars | items, opt, opt.batchSize, opt.charsPerDoc | 依字數打包文件為批次 |
+| noteHoldDeadlineOf | nowIso | 摘要之待判之期限時刻(登錄時刻＋NOTE_HOLD_DEADLINE_DAYS 天;抓取套件之 holdDeadlineOf) |
+| putDocHold | holds, doc, o | 登錄文件之不納入(閘門標準:每次;SS14:只在終態);終態時該文件其餘未結待判一併轉使用者 |
+| escalateDocHolds | holds, doc, o | 文件轉 summarize-failed(終態)時,其未結之待判一律改由使用者處置 |
+| resolveDocHolds | holds, docId, o | 結案文件之未結待判(文件已納入、判非知識、退回抓取,或使用者重開) |
+| syncNoteHolds | holds, note, results, o | 筆記之待判依判定結果更新(同步入口):不合格／未能判定 → 登錄(使用者);經判定合格且有未結者 → 結案 |
+| resolveNoteHolds | holds, noteId, o | 筆記已不存在者,其未結之筆記待判結案 |
+| putRetagHold | holds, note, o | 登錄重標待判:退役類別之重判逾次未成(筆記仍在清單外之類別) |
+| settleRetagHolds | holds, notesById, categories, o | 重標待判之結案與重試(重標子階段每輪):筆記不在 → 結案;類別已在清單內 → 結案;使用者要求重試(抓取套件之 retryRequestedOf:要求晚於 |
+| retagJobLabelOf | j | 重標工作之名稱(單一來源:重標子階段之日誌、維運之狀態預覽同用)——改名「&lt;欄位>改名「舊」→「新」」、重判「&lt;原因>「類別」」 |
+| taxonomyOf | vocab | 由詞彙表取分類法之正準形(排序;版本雜湊與差異之輸入) |
+| taxonomyVersion | tax | 分類法版本(正準形之雜湊前 12 碼) |
+| queueRejudge | state, reason, category, nowIso, [event] | 排入重判工作(就地修改狀態並記沿革;同一 id 已在則不重複)——維運之 requeue(ops/taxonomyOps)與重標待判之重試 |
+| diffTaxonomy | applied, cur | 已套用清單 vs 現行分類法 → 新工作與未宣告之移除 |
+| resolveJob | job, cur | 工作依現行分類法重新定界(檔頭【連續改版】) |
+| createTaxonomyStore | file | 建立分類法狀態檔之讀寫器 |
+| taxonomySnapshotOf | stateDir | 分類法狀態之唯讀快照(巡檢、近況總覽用;不同步、不讀筆記、不拋錯——狀態檔之格式只在本檔解讀) |
+| syncTaxonomy | state, vocab, nowIso | 依現行詞彙表同步狀態:首次只記錄;版本變動即差異轉工作;未宣告之移除逐輪重驗(已宣告轉工作、已恢復撤銷);工作重新定界 |
+| inAddScope | note, category, cur | 筆記是否落在新增類別之重判範圍:落點類別、或標題／概念／一句話重點含 categoryHints 之關鍵詞 |
+| jobScope | job, notes, cur | 工作之待處理範圍(子階段處理與維運預覽同一份):機械＝改名之舊值筆記、新增類別之 categoryRaw 恰為該類別者;AI＝新增類別之落點／關鍵詞相符者、 |
+| rewriteFieldOf | md, f, value | 依新值改寫 md 之單一分類欄位(純函數):frontmatter 該鍵;有品質章行者(內容類型／證據等級)整行之值改寫至「（」或行尾 |
+| taxonomyFixOf | record, cur | 管線外寫入入口(如還原筆記)之分類欄位確定性對應(純函數;檢定標準 SS9):依現行分類法—— |
+| retagTargetOf | job, note, category, cur | 重標回覆之可採類別(見檔頭【可採類別】):新增類別之工作,非落點之筆記(原類別在清單且非落點類別)回覆平移至另一既有類別者 → 維持原類別 |
+| createMaterialPolicy | [opt], [opt.patterns], [opt.max] | 建立素材問題判定器 |
+| triageReadyOf | doc | 預篩放行(摘要只取此類;預篩停用時摘要不看此欄) |
+| triagePendingOf | doc | 待預篩(含攔下待第二席確認):未放行亦未攔下 |
+| rawPoolSplitOf | rawDocs | raw 池依預篩之分法(兩關容量不同,合計會誤判塞在哪一關):已放行待摘要 ready、待預篩 untriaged(含待確認)——與摘要選池同一判準 |
+| mergeExactOf | cur, next | 深合併(物件逐鍵、陣列依索引;非物件值以新值取代)之結果是否恰等於新值:舊值之鍵或索引不在新值者會殘留,即不等 |
+| patchNoteRecord | store, cur, patch, [opt], [opt.verify], [opt.label] | 寫入筆記記錄之欄位:陣列欄有變先清為 null 再寫,寫後讀回逐欄回驗 |
+| producedFrontOf | produced | 由一筆 produced 取 md front matter 之純量鍵(值為 null 之鍵省略) |
+| withProducedFront | front, produced | 把產出鏈之純量鍵併入既有之 front matter(不改輸入):既有之 produced_* 鍵原位更新、新值為 null 者刪除、尚無者附於最後;其餘鍵原樣 |
+| noteProducedOf | cur, o, o.stage, [o.stamp], [o.ai], [o.nowIso] | 組一次寫入之產出鏈:produced(makeProduced)、追加歷史(appendProduced)、md front matter 之純量鍵 |
+| conceptCountDetail | n | 概念個數不合之說明(SS2;落地檢定與 AI 輸出端之硬性欄位同一字樣) |
+| standardsVocabOf | vocab, [where] | 本層之詞彙取用(檔頭【詞彙之送達】):未給(undefined／null)回 null;給了須為 resolveSummarizeVocab 之產物 |
+| conceptLabelProblem | label | 概念標籤之形式問題(SS6) |
+| checkNote | note, [ctx] | 檢定一篇筆記(SS2、SS3、SS4、SS6、SS11) |
+| noteFeedbackOf | r, [opt] | 判定結果之回饋文字(附於下次摘要提示詞;摘要段之不納入與人工匯入之訊息共用):`<標準> <說明>`;證據等級之未能判定(SS11:涉及要件而 |
+| noteMaterialOf | src, [record], [body] | 數字紮根之材料:原文標題＋摘要當時送出之內文(processedChars 有值者只取前段——與摘要提示詞之截斷同一位置)。 |
+| cleanStrList | v | 清洗字串清單(驗證與落地同一規則):只收字串或數字元素、去頭尾空白、濾空;物件元素丟棄(否則落地成 "[object Object]") |
+| contractFieldProblems | item, fields | 契約欄位之形狀問題(domain.contract.fields 之判定;單一實作——摘要之納入閘與自組契約皆據以判 SS2): |
+| shortText | s, [n] | 訊息用之短文字(壓空白、去頭尾空白;逾 n 字截斷並加「…」)——納入閘之移除紀錄、修補紀錄與待判原因同一寫法 |
+| flattenEl | x | 清單元素攤平為字串(物件之值以「：」串接;巢狀陣列以「、」串接;布林／null 為空) |
+| normConcepts | raw, fixes, [opt] | 概念標籤之確定性修正(計數尾碼、括號外分隔、跨文字系統之括號註記;轉正體、去重、至多 CONCEPT_COUNT.max 個)——新進(normalizeNoteItem) |
+| normalizeNoteItem | it, [opt] | 摘要項目之確定性正規化(不修改輸入) |
+| noteItemFieldProblems | k, [vocab] | 正規化後之硬性欄位問題(結構化:SS2 之可於 AI 輸出端判定者;納入閘據以不納入、修補呼叫據以指出欄位) |
+| noteItemProblems | k, [vocab] | 正規化後之硬性欄位問題(SS2 之可於 AI 輸出端判定者;有問題即不納入、交重試)——noteItemFieldProblems 之說明文字 |
+| ungroundedLinesOf | k, material | 含原文沒有之數字之欄位與行(SS4 受檢範圍之單一實作;依標題、一句話重點、各清單欄、參數列、概念、樣本期間、證據說明之順序) |
+| dropUngrounded | k, material | 逐條移除含原文沒有之數字者(SS4 之確定性處置) |
+| gateNoteItem | it, [opt] | 摘要項目之納入閘(非知識項原樣放行——判非知識不是本閘之事) |
+| fieldPlaceOf | p | 須修補之處之稱呼:欄位中文名,清單／參數／概念另附「（第 N 行／列／個）」(修補紀錄與修補提示詞共用) |
+| repairProblemsOf | k, [o] | 須修補之處(正規化後之項目;非知識項回空) |
+| checkRepairReply | d | 修補回覆之形狀驗證(callJson 之 check:物件且 repairs 為陣列) |
+| applyRepairs | k, problems, reply | 套用修補回覆(只改被指出之處;不修改輸入) |
+| faithNoteText | it | 筆記之受檢文字(摘要項目之內容欄;概念、分類、線索不在其中——那是標注,不是對原文之陳述) |
+| checkFaithVerdictOf | raw | 單票驗證 |
+| seatFaithVotesOf | data, [indices] | 一席之回覆({ checks:[{ index, verdict, reason }] })→ 逐項票;同編號矛盾者作廢為缺票 |
+| checkFaithChecks | d | 覆核席回覆之形狀檢查(作為 AI 呼叫之 check):回覆須為物件且 checks 為陣列 |
+| runFaithCheck | o | 判定小組之執行(一批為一頁,交 runPanelPage:第一、二席並行,第二席項序打亂、編號不變;未成立而可成立者叫第三席,只送該些項; |
+| auditSummarizeStandards | deps, [opt], [opt.only], [opt.material], [opt.maxIds], [opt.onNote] | 摘要檢定標準之符合度掃描(唯讀) |
+| summarizeScanOf | rep | 掃描結果 → 總覽之形狀(檔頭【總覽之形狀】;抓取套件之 standardsScanOf):標準列之對象為 SUMMARIZE_SCAN_OBJECT;AI 列只取來源為待判登錄而 |
+| renameKeysObsoleteOf | [vocab] | 詞彙表 conceptRenames 中之多概念鍵(SS6 之修正把擠一標籤之多概念拆開——拆開後已無標籤用此鍵;改詞彙表屬安裝方,列出供其一併處理) |
+| planNoteStockFix | deps, [opt], [opt.stds], [opt.ids], [opt.limit], [opt.material], [opt.at] | 預演:列出各篇筆記之處置(不寫任何東西) |
+| applyNoteStockFix | deps, plan, [opt], [opt.at], [opt.ledgerFile], [opt.stamp] | 套用預演之計畫:逐篇以現值重算再寫(md 原子寫、即記帳、回讀驗、記錄 patch 與回驗);修不了者登錄待判;不碰下游(連鎖交呼叫端,檔頭) |
+| verifyNoteStockChain | deps, rows | 套用後之連鎖斷言(本套件可驗者):筆記之記錄 syncHash＝現行 md 之同步雜湊(下輪同步不報內容變更)、knowledgeChangedAt 未被寫 |
+| readNoteStockLedger | file, [opt], [opt.since], [opt.at], [opt.allowBad] | 讀處置帳(JSONL;抓取套件之帳協定):本模組之列(筆記列、筆記之待判列),排除回退列與已被回退者;檔案不存在回空陣列 |
+| rollbackNoteStockFix | deps, rows, [opt], [opt.at], [opt.ledgerFile], [opt.acceptCurrent] | 回退:依帳逆序還原(筆記列:逐單位之回退防護——rollbackNoteRow;待判列:只動同一登錄——使用者其後之裁示、他次登錄不被改寫);無衝突者附寫回退列 |
+| taxonomyStatus | deps, [opt] | 分類法狀態預覽(唯讀):已套用版本、現行版本、本次將排入之工作與守門、各工作之待處理篇數與預估 AI 呼叫數 |
+| requeueCategory | deps, category, [opt] | 排入重判:現行清單內之類別,其筆記由 AI 依現行清單重判(如 guide 措辭或類別定義改了而清單未變) |
+| proposalsOf | notes, [opt] | 類別提案之彙整(純函數;維運與巡檢共用):筆記之 categoryRaw 依篇數降冪 |
+| categoryProposals | stores, [opt] | 類別提案:彙整筆記之 categoryRaw(模型給之清單外類別) |
+| syncNotes | deps, [opt] | 掃描筆記內容變更並同步回記錄(雜湊不同者先過筆記標準;檔頭) |
+| createNoteRestoreGate | deps | 建立還原筆記之標準閘 |
+| mapContentSections | body, fn | 只對內容章(與 H1 所在之開頭段)套用 fn;非內容章(來源章與下游投影之章)原樣 |
+| noteFixOf | md, [record], [ctx] | 一篇筆記之存量確定性修正 |
+| reviveFailedDocs | stores, cfg, cfg.match, cfg.nowIso, [cfg.apply] | 重開 summarize-failed 之文件(依 match 篩選;預設預演) |
+| ingestNotes | deps, deps.stores, deps.dirs, deps.clock, deps.domain, deps.identity, [deps.stamp], items | 批次將人工／代理撰寫之知識筆記寫入庫(md 檔＋notes 索引＋docs 同步登記為 noted), |
+| notesByProvenance | deps, deps.stores, [cond], [cond.stamp], [cond.stage], [cond.provider], [cond.seat], [cond.since], [cond.until], [cond.history] | 依產出鏈選件(純讀;檔頭) |
+| benchAdmitNoteItem | item, o, o.domain, o.doc, o.material, o.count, [o.chars], [o.format] | 評分用之納入閘:與正式新進閘同一組函數、同一順序——正規化與硬性欄位、數字紮根(gateNoteItem;逐條移除後仍成立)→ |
+| summarizeBenchRoleOf | id | 依 id 取角色 |
+| runSummarizeBench | roleId, opt | 摘要之 AI 能力評分(單一角色;判準、分頁、失敗與停測、回傳形狀見核心之 runBench) |
+| planSummarizeBench | roleId, [opt] | 評分之準備(不呼叫 AI):驗題組、建 domain、分頁、組各頁提示詞並算指紋(核心之 planBench) |
+| parseSummarizeBenchArgs | argv | 解析 --role 並取出其餘參數(其餘參數交核心逐角色解析;--role 缺值、重複、不認得即拋;all 時給 --cases 或角色專屬參數即拋) |
+| runSummarizeBenchCli | argv, [inject], [inject.aiAdapter], [inject.log] | 命令列主流程:解析 --role → 各角色之準備期檢核(全部角色皆過才開始)→ 依序交核心之 runBenchCli(逐回進度檔、報表、--board 評比表)。 |
+| WKnowledgeSummarize |  | 通用知識摘要套件 |
+
+<!-- wpt:api:end -->
 
 ## Installation
 
@@ -156,6 +343,50 @@ await test()
 //   },
 //   { calls: { triage: 1, summarize: 1 } }
 // ]
+```
+
+---
+
+## 用法
+
+最小範例:以替身置換 AI 調度層(`cfg.aiAdapter`),不連網、不呼叫真 AI 即可跑完一輪。實際使用請照第 3 節〈快速開始〉(內建席位需 opencode CLI,見第 2 節);勿直接改本範例執行——它寫入示範資料,末行會刪除整個 `workDir`。較完整之離線示範見上方 Installation 之 Example。
+
+```js
+import fs from 'fs'
+import WKnowledgeSummarize from 'w-knowledge-summarize/src/WKnowledgeSummarize.mjs'
+
+let workDir = './_demo_knowledge_summarize' //知識庫根目錄(唯一必填)
+let title = '黑洞吸積盤之輻射機制'
+let text = '黑洞吸積盤中的氣體因摩擦而加熱，並以 X 射線輻射出重力位能。觀測者可由光譜線的輪廓推估盤的內緣位置與黑洞自旋。'.repeat(4)
+
+//AI 調度層替身: 預篩一律放行, 摘要回一則合格項目(概念須 2～6 個)
+let note = { index: 1, relevant: true, reason: '', title, summary: `${title}之重點說明`, key_points: ['機制之成因', '觀測之方法'], concepts: ['天文觀測', '光譜分析'], category: '方法與技術', claim_type: '實證研究', evidence_level: '中', evidence_note: '單一研究', caveats: ['適用範圍狹窄'], sample_period: '未載明', explore: [] }
+let aiAdapter = {
+    callJson: async (prompt, check) => {
+        let data = /的預篩器/.test(prompt) ? [{ index: 1, relevant: true, reason: '' }] : [note]
+        let ok = typeof check !== 'function' || check(data) === true
+        return { ok, data: ok ? data : null, error: '', providerId: 'stub', attempts: 1, skipped: false }
+    },
+    drainStats: () => '無呼叫',
+    aiUsageToday: () => ({ today: '', used: 0, byKey: {} }),
+}
+
+let flow = WKnowledgeSummarize.createKnowledgeSummarize({ workDir, aiAdapter, scheduleLimitMin: 60, netGuard: null })
+
+//輸入: 抓取套件交出之 raw 文件(此處直接寫入)
+let stores = flow.openStores()
+await stores.docs.insertNew([{ id: 'd1', url: 'https://example.com/post/d1', title, text, status: 'raw', textFrom: 'article', sourceName: '範例天文部落格', sourceTier: 1, collectedAt: '2026-09-01T00:00:00+08:00', rawAt: '2026-09-01T00:00:00+08:00' }])
+await flow.closeStores(stores)
+
+let report = await flow.run() //一輪: 預篩 → 摘要 → 重標 → 同步
+
+stores = flow.openStores()
+let notes = await stores.notes.select()
+await flow.closeStores(stores)
+console.log(report.ok, notes.map((n) => `${n.title}｜${n.category}`))
+
+fs.rmSync(workDir, { recursive: true, force: true }) //清掉示範用之目錄
+// => (日誌行之後) true [ '黑洞吸積盤之輻射機制｜方法與技術' ]
 ```
 
 ---
@@ -585,3 +816,8 @@ await flow.run()   //文件 noted 並回鏈 record.id;未達契約(欄位逾上�
 - **重標失敗兩次即略過、不換家**:同一筆記於同一重標工作 AI 重判 2 次未成即略過之(退役類別者登錄待判 SS9)。
 - **內建之預篩排名為後續版本**:預篩只判放行／攔下,「取前 N」由宿主以 `stageOpts.triage.rank` 自排(§9)。
 - **非筆記契約之記錄不入重標、同步與符合度掃描**:速報等不落 md 之產物,重標與同步會記 md 讀不到、掃描列未能判定——該類用法請關閉 `retag`／`sync` 子階段並不開 `scanEachRun`。
+
+---
+
+## Documentation
+To view documentation or get support, visit [docs](https://yuda-lyu.github.io/w-knowledge-summarize/global.html).
