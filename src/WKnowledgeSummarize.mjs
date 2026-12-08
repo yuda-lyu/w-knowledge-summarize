@@ -1,11 +1,12 @@
 // WKnowledgeSummarize.mjs — 主入口:通用知識摘要套件
 //
 // 安裝即用(僅 workDir 必填);設定、詞彙、提示詞皆有通用預設,安裝方逐鍵覆寫即可收斂到自己的主題。
-// 全部積木具名匯出,並預設匯出同一物件——安裝方依自己的管線自由組裝,不需改套件。
+// 全部積木具名匯出(無 default:建置入口 default 與具名混用即建置失敗)——安裝方依自己的管線自由組裝,不需改套件;
+//   整組以 import * as 取用(以套件名經 dist 之 UMD 取用者得同一組)。
 //
-// 【匯出單一來源:模組清單】各公開模組於下方各列一次「命名空間匯入＋export *」;預設匯出物件由同一組命名空間合成,
-//   具名匯出與預設物件必然同一組名稱(不另手寫名稱清單——三處各寫一份必然漂移)。
-// 【名稱衝突即拋】兩模組匯出同名而不同實體時,export * 會靜默剔除該名(以具名匯入取用時才爆),故載入時即檢查並拋錯(合成之規則取抓取套件之
+// 【匯出單一來源:模組清單】各公開模組於下方各列一次「命名空間匯入＋export *」;同一組命名空間列入 NAMESPACES 供載入期重名檢查,
+//   兩者必然同一組模組(不另手寫名稱清單——各寫一份必然漂移)。
+// 【名稱衝突即拋】兩模組匯出同名而不同實體時,export * 會靜默剔除該名(以具名匯入取用時才爆),故載入時即檢查並拋錯(檢查之規則取抓取套件之
 //   composeNamespaces,四套件同一份)。
 // 【不轉出抓取套件之件】core/capturePackage.mjs 為取用抓取套件之單一匯入點(抓取埠),不是本套件之公開模組;抓取之件請自抓取套件取用。
 
@@ -124,7 +125,7 @@ export * from './bench/summarizeBench.mjs'
 export * from './bench/cli.mjs'
 
 /**
- * 公開模組之命名空間(預設匯出物件之來源;與上方 export * 為同一組模組)
+ * 公開模組之命名空間(載入期重名檢查之對象;與上方 export * 為同一組模組)
  *
  * @type {Array}
  */
@@ -152,12 +153,13 @@ const NAMESPACES = [
  *    (planNoteStockFix 等)、待判登錄與維運處置,供測試與維運檢查功能是否正常
  * ⑤ 免費 AI 能力評分:五角色(預篩、摘要、修補、忠實性、重標)以正式提示詞量模型(runSummarizeBench、runSummarizeBenchCli)
  *
- * @returns {Object} 回傳套件物件,含 createKnowledgeSummarize、createSummarizeObject、createSummarizeRuntime、子階段工廠(stage*)、
- *     mw 積木(mw*)、設定預設(resolveSummarizeSettings、SUMMARIZE_*)、詞彙(resolveSummarizeVocab 等)、domain 工廠、檢定標準、
- *     存量掃描與處置、維運件、AI 能力評分與日誌契約等(與具名匯出同一組)
- * @throws {Error} 兩個公開模組匯出同名而不同實體時於載入期拋出
+ * 本入口只有具名匯出(無 default):createKnowledgeSummarize、createSummarizeObject、createSummarizeRuntime、子階段工廠(stage*)、
+ * mw 積木(mw*)、設定預設(resolveSummarizeSettings、SUMMARIZE_*)、詞彙(resolveSummarizeVocab 等)、domain 工廠、檢定標準、
+ * 存量掃描與處置、維運件、AI 能力評分與日誌契約等。兩個公開模組匯出同名而不同實體時,本入口於載入期拋出 Error。
+ *
+ * @namespace WKnowledgeSummarize
  * @example
- * import WKnowledgeSummarize from 'w-knowledge-summarize/src/WKnowledgeSummarize.mjs'
+ * import * as WKnowledgeSummarize from 'w-knowledge-summarize/src/WKnowledgeSummarize.mjs'
  *
  * //零注入:僅 workDir 必填(金鑰放 workDir/.env;預設 AI 席位為免金鑰之免費模型)
  * let flow = WKnowledgeSummarize.createKnowledgeSummarize({
@@ -167,7 +169,6 @@ const NAMESPACES = [
  * let report = await flow.run() //摘要一輪, 筆記寫入 my-kb/knowledge/notes, 結束後寫 log/<day>/<stamp>-run.json
  * console.log(report.ok)
  */
-const WKnowledgeSummarize = composeNamespaces('WKnowledgeSummarize', NAMESPACES)
 
-
-export default WKnowledgeSummarize
+//載入期重名檢查(回傳值不用):export * 遇同名而不同實體會靜默剔除該名,由此呼叫於載入時拋錯
+composeNamespaces('WKnowledgeSummarize', NAMESPACES)

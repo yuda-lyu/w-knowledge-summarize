@@ -1,5 +1,5 @@
 import fs from 'fs'
-import WKnowledgeSummarize from './src/WKnowledgeSummarize.mjs'
+import * as WKnowledgeSummarize from './src/WKnowledgeSummarize.mjs'
 
 
 let { createKnowledgeSummarize } = WKnowledgeSummarize

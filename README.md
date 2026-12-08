@@ -194,7 +194,6 @@ A general-purpose pipeline for summarizing knowledge: triage, note-taking, relab
 | planSummarizeBench | roleId, [opt] | 評分之準備(不呼叫 AI):驗題組、建 domain、分頁、組各頁提示詞並算指紋(核心之 planBench) |
 | parseSummarizeBenchArgs | argv | 解析 --role 並取出其餘參數(其餘參數交核心逐角色解析;--role 缺值、重複、不認得即拋;all 時給 --cases 或角色專屬參數即拋) |
 | runSummarizeBenchCli | argv, [inject], [inject.aiAdapter], [inject.log] | 命令列主流程:解析 --role → 各角色之準備期檢核(全部角色皆過才開始)→ 依序交核心之 runBenchCli(逐回進度檔、報表、--board 評比表)。 |
-| WKnowledgeSummarize |  | 通用知識摘要套件 |
 
 <!-- wpt:api:end -->
 
@@ -209,7 +208,7 @@ npm i w-knowledge-summarize
 > **Link:** [[dev source code](https://github.com/yuda-lyu/w-knowledge-summarize/blob/master/g.mjs)]
 ```alias
 import fs from 'fs'
-import WKnowledgeSummarize from './src/WKnowledgeSummarize.mjs'
+import * as WKnowledgeSummarize from './src/WKnowledgeSummarize.mjs'
 
 
 let { createKnowledgeSummarize } = WKnowledgeSummarize
@@ -353,7 +352,7 @@ await test()
 
 ```js
 import fs from 'fs'
-import WKnowledgeSummarize from 'w-knowledge-summarize/src/WKnowledgeSummarize.mjs'
+import * as WKnowledgeSummarize from 'w-knowledge-summarize/src/WKnowledgeSummarize.mjs'
 
 let workDir = './_demo_knowledge_summarize' //知識庫根目錄(唯一必填)
 let title = '黑洞吸積盤之輻射機制'
@@ -448,7 +447,7 @@ npm i w-knowledge-summarize
 ## 3. 快速開始
 
 ```js
-import W from 'w-knowledge-summarize/src/WKnowledgeSummarize.mjs'
+import * as W from 'w-knowledge-summarize/src/WKnowledgeSummarize.mjs'
 
 const flow = W.createKnowledgeSummarize({
     workDir: 'd:/my-kb', //唯一必填(與抓取套件同一個 workDir:讀其 docs)
@@ -802,6 +801,10 @@ await flow.run()   //文件 noted 並回鏈 record.id;未達契約(欄位逾上�
 - **遞補鏈內之判停門檻**(預篩、預篩確認、摘要、修補、忠實性覆核、重標):以往與進門門檻相同(該席位一次呼叫之估計;重標 5 分),主席等滿逾時後之剩餘即小於它,遞補一律被中止;今為 min(進門門檻, 席位 `minAttemptMs` ?? 60 秒)——扣保留後剩餘不足一次呼叫而仍 ≥ 續派門檻時,主席失敗後照派遞補(預算仍以「剩餘−保留」封頂)。覆寫之 `callAI` 收到之 `shouldStop` 依此判。
 - **逐次進門**:同一輪並行之各批、判定小組之各席於送出前各判一次(以往只在每輪開工前判);前批送出後扣保留後剩餘已不足一次呼叫者,後批不送出(同調度層之略過:不記 tries、文件留池;重標該篇未判、不記失敗)。保留未給(0)時進門門檻為 0,唯整輪已逾期者每次送出前即不送出——以往仍交覆寫之 `callAI`(內建調度層則因預算已盡而略過,結果相同)。判定小組之呼叫次數(`confirmCalls`、`faithCalls`,預篩之 `stats.aiCalls` 含前者)只計確實送出者。
 - **重標**:本輪 AI 名額(`summarize.retag.perRun`)用盡併入呼叫內之判停。
+
+### 入口不再有 default 匯出
+
+- **以原始碼路徑取用者改 `import * as`**:`w-knowledge-summarize/src/WKnowledgeSummarize.mjs` 只有具名匯出。以原始碼路徑取用整組者改 `import * as W from '…'`;具名匯入之寫法不變。以套件名 `import W from 'w-knowledge-summarize'`(UMD)取得整組之寫法不變,惟該物件不再含 `default` 鍵。
 
 ---
 

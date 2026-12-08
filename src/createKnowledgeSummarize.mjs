@@ -2,7 +2,7 @@
 //
 // ════════════════ 套件用法 ════════════════
 //
-//   import W from 'w-knowledge-summarize/src/WKnowledgeSummarize.mjs'
+//   import * as W from 'w-knowledge-summarize/src/WKnowledgeSummarize.mjs'
 //   const flow = W.createKnowledgeSummarize({ workDir: 'c:/my-kb', data: { vocab: { domain: '天文學' } } })
 //   await flow.run()
 //

@@ -351,15 +351,15 @@ describe('unit-summarize-package', function() {
             assert.ok(Number(m[1]) === 0 ? maj === 0 && min === Number(m[2]) : maj === Number(m[1]), `抓取套件 ${cap.version} 須合於 ${pkg.dependencies[CAPTURE_PKG]}`)
         })
 
-        it('入口可載入:main 指向 dist 之 UMD(dist 由發布流程產製,不要求存在),ESM 入口 src/WKnowledgeSummarize.mjs 存在;預設匯出物件與具名匯出為同一組(含 createKnowledgeSummarize)', async () => {
+        it('入口可載入:main 指向 dist 之 UMD(dist 由發布流程產製,不要求存在),ESM 入口 src/WKnowledgeSummarize.mjs 存在;只有具名匯出(無 default,含 createKnowledgeSummarize)', async () => {
             // 規則(移植指定詞):自有套件發布後 main 指 UMD、原始碼在 src/,下游一律以「套件名/src/入口檔」取 ESM 入口——
             //   套件不設 exports(設了即擋掉該子路徑與 test/tools 之深層路徑),入口檔須實際存在於 src/
             assert.equal(pkg.main, `dist/${pkg.name}.umd.js`)
             assert.ok(fs.existsSync(`${ROOT}/src/WKnowledgeSummarize.mjs`), 'ESM 入口 src/WKnowledgeSummarize.mjs 須存在')
             const mod = await import('../src/WKnowledgeSummarize.mjs')
             assert.equal(typeof mod.createKnowledgeSummarize, 'function')
-            assert.equal(mod.default.createKnowledgeSummarize, mod.createKnowledgeSummarize)
-            assert.deepEqual(Object.keys(mod.default).sort(), Object.keys(mod).filter((k) => k !== 'default').sort())
+            // 規則:建置入口只用具名匯出(default 與具名混用即建置失敗);整組以 import * as 取用
+            assert.equal('default' in mod, false)
         })
 
         it('發布面:不設 exports 與 files(下游以深層路徑取用 src/ 與 test/tools/);不提供 .npmignore(npm 包＝git 版控內容,依 .gitignore;.gitignore 列 CLAUDE*.md、不排除 sgud、src、dist、test/tools);套件根範本檔齊備;LICENSE 為 MIT 且署名同作者', () => {

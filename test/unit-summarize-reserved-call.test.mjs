@@ -442,8 +442,6 @@ describe('unit-summarize-reserved-call', function() {
             assert.equal('summarizeCallMsOf' in WKS, false)
             assert.equal('reserveGateOf' in WKS, false)
             assert.equal(typeof WKS.reserveFnOf, 'function')
-            assert.equal('summarizeCallMsOf' in WKS.default, false)
-            assert.equal('reserveGateOf' in WKS.default, false)
         })
     })
 })
