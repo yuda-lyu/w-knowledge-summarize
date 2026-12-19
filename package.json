@@ -1,15 +1,15 @@
 {
   "name": "w-knowledge-summarize",
-  "version": "1.0.89",
+  "version": "1.0.90",
   "description": "通用知識摘要之管線:預篩、摘要成筆記、重標與同步",
   "main": "dist/w-knowledge-summarize.umd.js",
   "dependencies": {
-    "w-knowledge-capture": "^1.0.99",
+    "w-knowledge-capture": "^1.0.100",
     "wsemi": "^1.9.118"
   },
   "devDependencies": {
     "w-data-pipeline": "^1.0.88",
-    "w-dispatch-ai": "^1.0.163",
+    "w-dispatch-ai": "^1.0.164",
     "w-orm-lmdb": "^1.0.119",
     "w-package-tools": "^1.1.41"
   },
