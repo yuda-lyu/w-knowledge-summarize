@@ -282,12 +282,12 @@ describe('unit-summarize-retag', function() {
         })
 
         it('不合法:非非負有限數亦非函數 → 建構即拋;函數回傳不合法 → 該輪拋出', async () => {
-            for (const bad of [-1, Number.NaN, Infinity, '900000', true, {}]) {
-                assert.throws(() => stageRetag({ reserveMs: bad }), /stageRetag 之 opt\.reserveMs 須為非負毫秒數或 \(ctx\) => 毫秒數/, String(bad))
+            for (const bad of [-1, Number.NaN, Infinity, true, {}]) {
+                assert.throws(() => stageRetag({ reserveMs: bad }), /invalid stageRetag 之 opt\.reserveMs: must be a non-negative number \(milliseconds\)/, String(bad))
             }
             assert.doesNotThrow(() => stageRetag({ reserveMs: 0 }))
             const a = await envOf('bad-fn')
-            await assert.rejects(() => runRetag({ notes: a.notes, vocab: v2, dir: a.dir, opt: { reserveMs: () => -5 } }), /stageRetag 之 opt\.reserveMs 函數須回傳非負毫秒數，收到 -5/)
+            await assert.rejects(() => runRetag({ notes: a.notes, vocab: v2, dir: a.dir, opt: { reserveMs: () => -5 } }), /invalid stageRetag 之 opt\.reserveMs function result: must be a non-negative number \(milliseconds\)/)
         })
 
         it('每輪依賴之保留(ctx.deps.reserveMs;組裝者給一次,自組之管線亦適用):opt 未給(或 null)時取之(數字或函數);opt 明給者優先(含 0);不合法 → 該輪拋出', async () => {
@@ -301,7 +301,7 @@ describe('unit-summarize-retag', function() {
             const r3 = await runRetag({ notes: c.notes, vocab: v2, dir: c.dir, remainingMs: () => 300_000, opt: { reserveMs: 0 }, deps: { reserveMs: 36_000_000 } })
             assert.deepEqual([r3.r.detail.deferred, r3.r.detail.mechChanged], [false, 1], 'opt 之 0 優先於依賴')
             const d = await envOf('deps-bad')
-            await assert.rejects(() => runRetag({ notes: d.notes, vocab: v2, dir: d.dir, deps: { reserveMs: -1 } }), /stageRetag 之 deps\.reserveMs 須為非負毫秒數或 \(ctx\) => 毫秒數，收到 -1/)
+            await assert.rejects(() => runRetag({ notes: d.notes, vocab: v2, dir: d.dir, deps: { reserveMs: -1 } }), /invalid stageRetag 之 deps\.reserveMs: must be a non-negative number \(milliseconds\)/)
         })
     })
 

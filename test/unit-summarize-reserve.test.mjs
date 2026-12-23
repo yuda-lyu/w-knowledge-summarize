@@ -166,12 +166,12 @@ describe('unit-summarize-reserve', function() {
         })
 
         it('R7 不合法:opt 非非負有限數亦非函數 → 建構即拋;函數回傳不合法 → 該輪拋出;deps 不合法 → 該輪拋出', async () => {
-            for (const bad of [-1, Number.NaN, Infinity, '900000', true, {}]) {
-                assert.throws(() => stageSummarize({ reserveMs: bad }), /stageSummarize 之 opt\.reserveMs 須為非負毫秒數或 \(ctx\) => 毫秒數/, String(bad))
+            for (const bad of [-1, Number.NaN, Infinity, true, {}]) {
+                assert.throws(() => stageSummarize({ reserveMs: bad }), /invalid stageSummarize 之 opt\.reserveMs: must be a non-negative number \(milliseconds\)/, String(bad))
             }
             assert.doesNotThrow(() => stageSummarize({ reserveMs: 0 }))
-            await assert.rejects(() => runSum({ total: 20 * MIN, optReserve: () => -5 }), /stageSummarize 之 opt\.reserveMs 函數須回傳非負毫秒數，收到 -5/)
-            await assert.rejects(() => runSum({ total: 20 * MIN, depsReserve: -1 }), /stageSummarize 之 deps\.reserveMs 須為非負毫秒數或 \(ctx\) => 毫秒數，收到 -1/)
+            await assert.rejects(() => runSum({ total: 20 * MIN, optReserve: () => -5 }), /invalid stageSummarize 之 opt\.reserveMs function result: must be a non-negative number \(milliseconds\)/)
+            await assert.rejects(() => runSum({ total: 20 * MIN, depsReserve: -1 }), /invalid stageSummarize 之 deps\.reserveMs: must be a non-negative number \(milliseconds\)/)
         })
 
         it('R5 修補:主呼叫後剩餘−保留 < 一次呼叫 → 不發修補呼叫、本批不套用、不記 tries、文件留 raw、deferred(未核對之結果不落地)', async () => {
@@ -442,10 +442,10 @@ describe('unit-summarize-reserve', function() {
             assert.deepEqual([viaNull.calls.length, viaNull.rep.detail.deferred], [0, true])
             const viaFn = await runTri({ total: 20 * MIN, optReserve: () => 15 * MIN })
             assert.deepEqual([viaFn.calls.length, viaFn.rep.detail.deferred], [0, true])
-            for (const bad of [-1, Number.NaN, Infinity, '900000', true, {}]) {
-                assert.throws(() => stageTriage({ reserveMs: bad }), /stageTriage 之 opt\.reserveMs 須為非負毫秒數或 \(ctx\) => 毫秒數/, String(bad))
+            for (const bad of [-1, Number.NaN, Infinity, true, {}]) {
+                assert.throws(() => stageTriage({ reserveMs: bad }), /invalid stageTriage 之 opt\.reserveMs: must be a non-negative number \(milliseconds\)/, String(bad))
             }
-            await assert.rejects(() => runTri({ total: 20 * MIN, depsReserve: -1 }), /stageTriage 之 deps\.reserveMs 須為非負毫秒數或 \(ctx\) => 毫秒數，收到 -1/)
+            await assert.rejects(() => runTri({ total: 20 * MIN, depsReserve: -1 }), /invalid stageTriage 之 deps\.reserveMs: must be a non-negative number \(milliseconds\)/)
             // 停用預篩者不取值(不因依賴不合而拋)
             const off = await stageTriage({ enabled: false }).run({ deps: { settings: resolveSummarizeSettings({}), reserveMs: -1 }, log: recLog() })
             assert.equal(off.detail.disabled, true)

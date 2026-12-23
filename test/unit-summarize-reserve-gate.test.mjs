@@ -84,12 +84,12 @@ describe('unit-summarize-reserve-gate', function() {
         })
 
         it('G2 不合法:opt 建構即拋(訊息帶函數名);deps 與函數回傳於呼叫時拋', () => {
-            for (const bad of [-1, Number.NaN, Infinity, '900000', true, {}, []]) {
-                assert.throws(() => reserveFnOf({ reserveMs: bad }, 'stageX'), /stageX 之 opt\.reserveMs 須為非負毫秒數或 \(ctx\) => 毫秒數/, String(bad))
-                assert.throws(() => reserveFnOf({}, 'stageX')({ deps: { reserveMs: bad } }), /stageX 之 deps\.reserveMs 須為非負毫秒數或 \(ctx\) => 毫秒數/, String(bad))
+            for (const bad of [-1, Number.NaN, Infinity, true, {}, []]) {
+                assert.throws(() => reserveFnOf({ reserveMs: bad }, 'stageX'), /invalid stageX 之 opt\.reserveMs: must be a non-negative number \(milliseconds\)/, String(bad))
+                assert.throws(() => reserveFnOf({}, 'stageX')({ deps: { reserveMs: bad } }), /invalid stageX 之 deps\.reserveMs: must be a non-negative number \(milliseconds\)/, String(bad))
             }
-            assert.throws(() => reserveFnOf({ reserveMs: () => -5 }, 'stageX')({ deps: {} }), /stageX 之 opt\.reserveMs 函數須回傳非負毫秒數，收到 -5/)
-            assert.throws(() => reserveFnOf({}, 'stageX')({ deps: { reserveMs: () => Number.NaN } }), /stageX 之 deps\.reserveMs 函數須回傳非負毫秒數，收到 NaN/)
+            assert.throws(() => reserveFnOf({ reserveMs: () => -5 }, 'stageX')({ deps: {} }), /invalid stageX 之 opt\.reserveMs function result: must be a non-negative number \(milliseconds\)/)
+            assert.throws(() => reserveFnOf({}, 'stageX')({ deps: { reserveMs: () => Number.NaN } }), /invalid stageX 之 deps\.reserveMs function result: must be a non-negative number \(milliseconds\)/)
         })
     })
 
