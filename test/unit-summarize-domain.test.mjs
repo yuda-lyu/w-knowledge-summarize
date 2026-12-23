@@ -366,6 +366,17 @@ describe('unit-summarize-domain', function() {
             assert.match(note, /\| a／b \| 1／2 \| c／d \|/)
         })
 
+        it('筆記版型之參數表:儲存格內換行(LF、CRLF、CR)換為空白——一參數一列,其後之參數不落在表外', () => {
+            const d = createSummarizeDomain({})
+            for (const nl of ['\n', '\r\n', '\r']) {
+                const note = d.renderNoteBody({ title: 'T', key_points: ['k'], parameters: [{ name: `回看${nl}期`, value: `12${nl}個月`, note: `美股${nl}日頻` }, { name: '門檻', value: '0.5', note: '' }] }, { title: 't', sourceName: 's', url: 'u' }, d.normalizeQuality({}))
+                const lines = note.split(/\r\n|\r|\n/)
+                const at = lines.indexOf('| 回看 期 | 12 個月 | 美股 日頻 |')
+                assert.ok(at > 0, JSON.stringify(nl))
+                assert.equal(lines[at + 1], '| 門檻 | 0.5 |  |', JSON.stringify(nl))
+            }
+        })
+
         it('來源章:內文取得方式之顯示名取抓取套件(feed／abstract／其餘為原網頁全文);處理範圍小於原文者另加截斷明示一行,未截斷者版型不變', () => {
             const d = createSummarizeDomain({})
             const q = d.normalizeQuality({})

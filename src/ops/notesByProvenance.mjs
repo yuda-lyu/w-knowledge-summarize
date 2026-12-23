@@ -16,6 +16,7 @@
 import isobj from 'wsemi/src/isobj.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
+import isPlainObj from 'wsemi/src/isPlainObj.mjs'
 import { msOfTimeTZ } from '../core/capturePackage.mjs'
 
 /** 條件之可用鍵 */
@@ -63,7 +64,7 @@ function textCondOf(v, name) {
  * @param {String} [cond.until] 輸入結束時刻(含;比對 produced.at;格式同 since)
  * @param {Boolean} [cond.history=false] 輸入是否比對 producedHistory 任一筆(預設只比對 produced)
  * @returns {Promise} 回傳 Promise，resolve 回傳 [{ slug, produced }](依 slug 升冪;produced 為符合條件之那一筆——預設即記錄之 produced,history:true 時為最近一筆符合者)
- * @throws {Error} deps.stores.notes 缺 select 方法、cond 非物件、含不認得之鍵、或條件之型別不合(文字須非空字串或 null、since／until 須帶時差之時刻字串、history 須布林)時拋出
+ * @throws {Error} deps.stores.notes 缺 select 方法、cond 非一般物件、含不認得之鍵、條件之型別不合(文字須非空字串或 null、since／until 須帶時差之時刻字串、history 須布林)、或 since 晚於 until 時拋出
  * @example
  * let rows = [
  *     { id: 'a', produced: { v: 1, stamp: '20261108100000', stage: 'summarize', seat: 'summarize.ai', provider: 'x:one', pkg: 'w-x@1.0.0', at: '2026-11-08T10:00:00+08:00' } },
@@ -90,8 +91,8 @@ export async function notesByProvenance(deps, cond = {}) {
     if (cond === undefined) {
         cond = {}
     }
-    if (!isobj(cond) || isarr(cond)) {
-        throw new Error('notesByProvenance 之 cond 須為物件')
+    if (!isPlainObj(cond)) { // 類別實例與 Object.create(…):承自原型之條件不入下方未知鍵之檢查,誤拼時會選出整庫
+        throw new Error('notesByProvenance 之 cond 須為一般物件')
     }
     for (const k of Object.keys(cond)) {
         if (!COND_KEYS.includes(k)) throw new Error(`notesByProvenance 之 cond 含不認得之鍵：${k}（可用：${COND_KEYS.join('、')}）`)
@@ -103,6 +104,7 @@ export async function notesByProvenance(deps, cond = {}) {
     if (cond.seat !== undefined) want.seat = textCondOf(cond.seat, 'seat')
     const since = cond.since !== undefined ? msOf(cond.since, 'since') : null
     const until = cond.until !== undefined ? msOf(cond.until, 'until') : null
+    if (since !== null && until !== null && since > until) throw new Error('notesByProvenance 之 cond.since 不得晚於 cond.until')
     if (cond.history !== undefined && typeof cond.history !== 'boolean') throw new Error('notesByProvenance 之 cond.history 須為布林')
     const history = cond.history === true
 

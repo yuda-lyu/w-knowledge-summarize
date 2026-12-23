@@ -419,6 +419,11 @@ describe('unit-summarize-bench', function() {
             assert.equal(v([{ index: 3, verdict: 'faithful', reason: '' }]).problem, '回覆無 index 2 之裁決')
             assert.equal(verdictOf(faithBenchRole, [], cs, 1).problem, '回覆非 {"checks":[…]} 物件（array）')
             assert.equal(v([{ index: '2', verdict: 'FAITHFUL', reason: '' }]).cls, 'faithful', '編號與裁決之寬鬆寫法同正式單票驗證')
+            // 陣列、十六進位字串之項不算該編號(同正式):缺項據實說無裁決;缺票之原因取該編號之票,不說成互相矛盾
+            for (const index of [[2], ['2'], '0x2']) {
+                assert.equal(v([{ index, verdict: 'faithful', reason: '' }]).problem, '回覆無 index 2 之裁決', JSON.stringify(index))
+                assert.match(v([{ index: 2, verdict: 'unfaithful', reason: '太短' }, { index, verdict: 'faithful', reason: '' }]).problem, /unfaithful 之理由過短或缺/, JSON.stringify(index))
+            }
         })
 
         it('重標:新增類別之工作,非落點筆記之平移 → retagTargetOf 維持原類別(仍通過);改歸新類別而應然維持者 → 不通過;類別不在清單或回覆退役類別 → 無裁決', () => {

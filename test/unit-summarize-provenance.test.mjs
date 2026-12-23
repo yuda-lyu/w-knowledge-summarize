@@ -531,9 +531,11 @@ describe('unit-summarize-provenance', function() {
             assert.deepEqual(calls, ['select'])
         })
 
-        it('條件不合即拋(不靜默忽略——條件被丟掉會選出整庫):不認得之鍵、非物件、文字條件非非空字串／null、時刻不可解析、history 非布林;deps 缺 notes.select', async () => {
+        it('條件不合即拋(不靜默忽略——條件被丟掉會選出整庫):不認得之鍵、非一般物件(含承自原型之條件)、文字條件非非空字串／null、時刻不可解析、起晚於迄、history 非布林;deps 缺 notes.select', async () => {
             await assert.rejects(() => notesByProvenance(deps, { stampp: 'x' }), /cond 含不認得之鍵：stampp/)
-            for (const bad of [null, 'x', 5, []]) await assert.rejects(() => notesByProvenance(deps, bad), /cond 須為物件/, String(bad))
+            for (const bad of [null, 'x', 5, [], Object.create({ stampp: 'x' }), Object.create({ stamp: '20261108100000' }), new (class Cond {})()]) await assert.rejects(() => notesByProvenance(deps, bad), { message: 'notesByProvenance 之 cond 須為一般物件' })
+            await assert.rejects(() => notesByProvenance(deps, { since: '2026-11-08T10:00:01+08:00', until: '2026-11-08T02:00:00Z' }), { message: 'notesByProvenance 之 cond.since 不得晚於 cond.until' })
+            await notesByProvenance(deps, { since: '2026-11-08T10:00:00+08:00', until: '2026-11-08T02:00:00Z' }) // 兩界為同一刻者照查
             for (const k of ['stamp', 'stage', 'provider', 'seat']) {
                 for (const v of ['', '  ', 5, {}, true]) await assert.rejects(() => notesByProvenance(deps, { [k]: v }), new RegExp(`cond\\.${k} 須為非空字串或 null`), `${k}=${JSON.stringify(v)}`)
             }

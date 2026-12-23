@@ -12,6 +12,7 @@
 
 import isarr from 'wsemi/src/isarr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
+import iseint from 'wsemi/src/iseint.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import { textValueOf } from '../core/capturePackage.mjs'
 import { PANEL_UNSURE } from '../core/standards/panel.mjs'
@@ -97,7 +98,7 @@ export function checkFaithVerdictOf(raw) {
 /**
  * 一席之回覆({ checks:[{ index, verdict, reason }] })→ 逐項票;同編號矛盾者作廢為缺票
  *
- * @param {*} data 輸入回覆
+ * @param {*} data 輸入回覆(項之 index 收整數與整數字串;布林、陣列、小數、十六進位字串等之項不採)
  * @param {Set} [indices] 輸入本席所見之項編號(未給不限)
  * @returns {Map} 回傳 Map(項編號 → 票|PANEL_UNSURE|null)
  * @example
@@ -109,8 +110,9 @@ export function seatFaithVotesOf(data, indices) {
     const out = new Map()
     const bad = new Set()
     for (const it of isarr(data?.checks) ? data.checks : []) {
-        const i = Number(it?.index)
-        if (!Number.isInteger(i) || (indices instanceof Set && !indices.has(i))) continue
+        if (!iseint(it?.index)) continue
+        const i = Number(it.index)
+        if (indices instanceof Set && !indices.has(i)) continue
         const v = checkFaithVerdictOf(it)
         if (!out.has(i)) out.set(i, v)
         else if (!(out.get(i) === v || sameFaith(out.get(i), v))) bad.add(i)

@@ -19,7 +19,7 @@ import strTruncate from 'wsemi/src/strTruncate.mjs'
 import { section } from '../core/md/md.mjs'
 import { resolveSummarizeVocab, kbLabelOf } from '../core/vocab/summarizeVocab.mjs'
 import { SUMMARIZE_DEFAULT } from '../core/summarizeSettings.mjs'
-import { textFromLabelOf, promptOverridesOf, promptCtxOf, overridablePrompt, textValueOf, resolveLocale, DEFAULT_LANG } from '../core/capturePackage.mjs'
+import { textFromLabelOf, promptOverridesOf, promptCtxOf, overridablePrompt, textValueOf, mdCell, resolveLocale, DEFAULT_LANG } from '../core/capturePackage.mjs'
 import { NOTE_FIELD_LABELS, fieldPlaceOf } from '../standards/noteRepair.mjs'
 import { NOTE_PLACEHOLDERS, cleanStrList } from '../standards/noteNormalize.mjs'
 import { CONCEPT_COUNT } from '../standards/noteStandards.mjs'
@@ -243,8 +243,8 @@ ${blocks}`
         const src = Number(meta?.sourceChars) || 0
         const done = Number(meta?.processedChars) || 0
         const truncLine = src > 0 && done > 0 && done < src ? [`${NOTE_SOURCE_LABELS.processed}：原文 ${src} 字，摘要只讀前 ${done} 字`] : []
-        // 表格儲存格一律轉義 |(名稱／值含 | 會撐破表格)
-        const cell = (v) => String(v || '').trim().replace(/\|/g, '／')
+        // 表格儲存格:| 一律轉為全形、換行壓成空白(名稱／值含 | 或換行會撐破表格;換行經抓取套件之 mdCell)
+        const cell = (v) => mdCell(String(v || '').trim().replace(/\|/g, '／'))
         const paramTable = Array.isArray(k.parameters) && k.parameters.length
             ? ['| 參數 | 值／區間 | 說明 |', '| --- | --- | --- |',
                 ...k.parameters.map((p) => `| ${cell(p?.name)} | ${cell(p?.value)} | ${cell(p?.note)} |`)].join('\n')

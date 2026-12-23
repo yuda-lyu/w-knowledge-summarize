@@ -1,4 +1,4 @@
-# 現況（w-knowledge-summarize）— 2026-12-08
+# 現況（w-knowledge-summarize）— 2026-12-24
 
 > 只記現況，不寫過程（過程在 `../exp/`）。接續工作先讀本檔；完成一項功能或結束一輪工作即更新。
 > **路徑基準**：原始碼在 `src/`，下文與分檔所列檔案路徑除已標 `src/` 或 `test/` 者外皆相對 `src/`。
@@ -25,6 +25,7 @@
 
 | 日期 | 項 | 結果 |
 |---|---|---|
+| 2026-12-24 | 忠實性覆核回覆之項編號（STD-16）、筆記參數表之換行（SUM-16）後單跑受影響之測試檔 | 16 檔 **339 ✓、0 ✗、0 pending**（逐檔依序跑，含 `unit-summarize-package`、`-standards`、`-bench`、`-domain`、`-faith`、`-stages`）；全套未跑；`dist/`、`docs/` 未重產 |
 | 2026-12-08 | 主入口去掉 `export default`（鐵則 15；`composeNamespaces` 保留作載入期檢查；測試與 `g.mjs` 改 `import * as`）後全套（`npm test`） | **817 ✓、0 ✗、5 pending**（改前 816 ✓；增 1 案＝載入期檢查之涵蓋）；`dist/`、`docs/` 未重產 |
 | 2026-12-04 | 時刻參數收嚴（配合抓取套件 1.0.72；依賴升 `w-knowledge-capture` 1.0.72、`wsemi` 1.9.99、`w-dispatch-ai` 1.0.138；`stockFix.applyNoteStockFix` 入口先驗並先算期限、`ops/syncNotes` 入口驗時鐘、`stores/noteHolds` 期限於寫入前先算、`ops/notesByProvenance` 之 `since`／`until`；新增 `unit-summarize-time-zone`、`test/tools/timeZoneProbe.mjs`）後全套 | **816 ✓、0 ✗、5 pending**（改前 805 ✓；升版後未改碼 804 ✓、1 ✗＝處置帳 `since` 用代號時刻之案）；修前紅 7 案（升版後未改碼）；變異 17 個全數擊殺；外審 neon 1 份（sol 額度用盡）；`dist/` 重建、打包乾淨安裝後 ESM 與 UMD 匯出各 271 一致；`docs/` 未重建（發布流程產製） |
 | 2026-11-11 | 扣保留之 AI 呼叫六站改經抓取套件之 `reservedAiCallOf`（預篩、SS5 兩席、摘要、修補、SS14 三席、重標；刪 `summarizeCallMsOf`、`reserveGateOf`，改 `captureCallMsOf`、`stageReserveGateOf`；升 `w-knowledge-capture` 1.0.18、`w-dispatch-ai` 1.0.86；新增 `unit-summarize-reserved-call` 14 案、`unit-summarize-retag` 增 5 案，判定小組之呼叫次數改只計確實送出者，`unit-summarize-reserve` R3 改寫為續派門檻，`unit-summarize-reserve-gate` 改驗所依之抓取套件件，`unit-settings` 補 `growth` 樣本）後全套 | **805 ✓、0 ✗、5 pending**；修前（HEAD 碼＋HEAD 測試＋新依賴）784 ✓、2 ✗（`growth` 樣本，升版連帶）、5 pending；修前紅（新改測試對 HEAD 碼）19 ✗＋`reserve-gate` 載入即敗；變異 34 個（六站各改回舊寫法、逐席回退、包成 async、不帶 spec、進門門檻 0／他席估計／封頂 60 秒、內建路徑丟預算或 spec、名額不併入、計次移回包裝前）全數擊殺；外審 terra 1 份 8 條（屬實 6、部分屬實 2）；eslint 新檔 0 錯誤、既有檔錯誤數與 HEAD 相同 |
@@ -60,6 +61,7 @@
 | 語言設定 `lang` | 落地 | GEN-20；`unit-summarize-locale` |
 | 解讀時刻字串之入口須帶時差（`YYYY-MM-DDTHH:mm:ss[.sss]` 加 `Z` 或 `±hh:mm`；`applyNoteStockFix` 之 `opt.at`／時鐘、`readNoteStockLedger` 之 `since`、`notesByProvenance` 之 `since`／`until`、`syncNotes` 之時鐘、待判登錄之 `nowIso`、自訂 `cfg.clock`；不合即拋、先於任何寫入） | 落地（2026-12-04；配合抓取套件 1.0.72） | 鐵則 14；`unit-summarize-stockfix`〈時刻參數須帶時差〉、`unit-summarize-holds`、`-sync`、`-provenance`、`-assembly`、`-time-zone` |
 | 字數類 opt（`summarizeCharsPerDoc`、`triageCharsPerDoc`、`longDocChars`）與逐篇 `budgets[i]` 之判定（`iseint` count、下限 1 → `Number`；非預期改用預設，含 `Infinity`）；wsemi 第 3 輪嚴格版 `strTruncate` 替身下不拋錯 | 落地（2026-11-02；wsemi 第 3 輪尚未改，本套件先行） | GEN-25（規則帳本鐵則 11）；`unit-summarize-charcount` |
+| 忠實性覆核回覆之項編號先判型別再轉數字（`seatFaithVotesOf` 收整數與整數字串；評分之缺票原因同此）；筆記 md 參數表之儲存格內換行換為空白（`mdCell`） | 落地（2026-12-24） | STD-16、SUM-16；`unit-summarize-standards`、`unit-summarize-bench`、`unit-summarize-domain` |
 | 套件佈局、編譯與文件（`src/`、`g.mjs`、`toolg/`、`dist`、`docs`、JSDoc 全覆蓋） | 落地 | 規則帳本鐵則 9／10；`unit-summarize-package` ②（發布面、依賴對帳、`g.mjs` 守門） |
 
 ## 已知缺口與待辦

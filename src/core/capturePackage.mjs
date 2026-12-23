@@ -12,14 +12,14 @@
 
 export {
     // ── ① 核心件:管線秩序、時間預算(含扣保留之守門閘、一次 AI 呼叫之估計、扣保留之 AI 呼叫之唯一包裝)、判定形狀、正體(非本篇文字之片段、證據規則之比對前折疊)、
-    //   語言設定(字形政策、輸出語言稱呼)、文字與概念鍵、小工具(含值之字串化、命令列之直接執行判定)──
+    //   語言設定(字形政策、輸出語言稱呼)、文字與概念鍵、小工具(含值之字串化、表格儲存格之跳脫、命令列之直接執行判定)──
     defineMw, applyTaps, rejectChainOpts, makeMsg, count, runChainOverMsgs, stdReport,
     reserveOf, reserveMsOf, stageReserveGateOf, captureCallMsOf, reservedAiCallOf,
     STATUS, result, fromProblems,
     withoutForeignSpans, toTw,
     DEFAULT_LANG, SCRIPT_NA_DETAIL, resolveLocale, scriptOf, scriptApplies,
     sha1, normalizeConcept, slugify, cutAtBoundary,
-    oneline, queueAge, readJson, writeFileAtomic, strOf, textValueOf, isDirectRun,
+    oneline, queueAge, readJson, writeFileAtomic, strOf, textValueOf, mdCell, isDirectRun,
     toPatterns,
     // 帶時差之時刻字串(時刻參數之判準:YYYY-MM-DDTHH:mm:ss[.sss] 加 Z 或 ±hh:mm;給了而不合即拋、先於任何寫入)
     msOfTimeTZ, msOfTimeTZParam,
