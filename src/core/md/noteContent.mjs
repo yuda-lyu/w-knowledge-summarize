@@ -5,8 +5,10 @@
 //   (原文標題可能合法為簡體、投影章之理由屬下游之標準)。保留「# 標題」行。
 // 【來源章欄位】原文標題(originalTitleOf)、發布時間(publishedOf)取自來源章之條列行(版型由摘要之 renderNoteBody 寫出);
 //   值為缺值字樣(「（無）」「（未提供）」)者視為無。下游讀筆記之版型一律經本檔,不另寫一份。
+// 【切章與讀清單項】取 sections.mjs 之單一實作(程式碼區塊內之標題與清單列不算);下游投影章之章名與非內容章之清單定義於該檔、由本檔轉出。
 
 import { sectionOf, SUMMARY_SECTION } from './md.mjs'
+import { SOURCE_SECTION, SOURCE_TITLE_LABEL, PROJECTION_SECTION_TITLES, NON_CONTENT_SECTIONS, isNonContent, sectionsOf, joinSections, listItemsOf } from './sections.mjs'
 
 /**
  * 筆記版型之章名(跨套件之資料契約;唯一一份):本套件之版型、標準、修補、存量處置、同步與下游套件之讀者(材料讀法、分節摘要)一律取此常數,
@@ -16,26 +18,24 @@ import { sectionOf, SUMMARY_SECTION } from './md.mjs'
  */
 export const NOTE_SECTION_TITLES = Object.freeze({
     summary: SUMMARY_SECTION, quality: '品質與證據標注', keyPoints: '核心知識', parameters: '關鍵參數', methods: '方法與步驟', conditions: '適用條件與限制',
-    prosCons: '利弊與取捨', regime: '時效與機制相依', counterViews: '爭議與反方觀點', verifiable: '可驗證要點', source: '來源',
+    prosCons: '利弊與取捨', regime: '時效與機制相依', counterViews: '爭議與反方觀點', verifiable: '可驗證要點', source: SOURCE_SECTION,
 })
 
 /** 筆記版型之章序(renderNoteBody 之產出序;鍵同 NOTE_SECTION_TITLES) */
 export const NOTE_SECTION_ORDER = Object.freeze(['summary', 'quality', 'keyPoints', 'parameters', 'methods', 'conditions', 'prosCons', 'regime', 'counterViews', 'verifiable', 'source'])
 
 /** 來源章之行首(「<行首>：<值>」;原文標題與發布時間之讀法亦據此) */
-export const NOTE_SOURCE_LABELS = Object.freeze({ originalTitle: '原文標題', sourceName: '來源', url: '網址', published: '發布時間', textFrom: '內文取得方式', processed: '內文處理範圍' })
+export const NOTE_SOURCE_LABELS = Object.freeze({ originalTitle: SOURCE_TITLE_LABEL, sourceName: '來源', url: '網址', published: '發布時間', textFrom: '內文取得方式', processed: '內文處理範圍' })
 
 /** 品質與證據標注章之行首 */
 export const NOTE_QUALITY_LABELS = Object.freeze({ claimType: '內容類型', evidenceLevel: '證據等級', samplePeriod: '數據樣本期間' })
 
-/** 下游投影章之章名(跨套件之資料契約:本套件列為非內容章、下游依名寫入與讀取——章名只定義於此,下游取用同一常數) */
-export const PROJECTION_SECTION_TITLES = Object.freeze({ relations: '關聯', conflicts: '⚠ 衝突與反例' })
-
-/** 非本筆記 AI 內容之章(程式產生之來源章、下游投影章) */
-export const NON_CONTENT_SECTIONS = [NOTE_SECTION_TITLES.source, PROJECTION_SECTION_TITLES.relations, PROJECTION_SECTION_TITLES.conflicts]
+// 下游投影章之章名、非內容章(來源章與下游投影章)之清單:定義於 sections.mjs(md 與本檔皆用之,置於任一者即互相引用)
+export { PROJECTION_SECTION_TITLES, NON_CONTENT_SECTIONS }
 
 /**
  * 筆記之內容章(去掉 NON_CONTENT_SECTIONS 之章——來源章與下游投影章;保留「# 標題」行)
+ *   來源章與投影章止於一級標題:其後由一級標題起之段落算內容
  *
  * @param {*} body 輸入 md 本文(不含 frontmatter)
  * @returns {String} 回傳內容章文字
@@ -45,8 +45,7 @@ export const NON_CONTENT_SECTIONS = [NOTE_SECTION_TITLES.source, PROJECTION_SECT
  * // => "# 太陽黑子\n\n## 核心知識\n\n- 週期約 11 年\n"
  */
 export function noteContentText(body) {
-    const parts = String(body ?? '').replace(/\r\n/g, '\n').split(/\n(?=## )/)
-    return parts.filter((p) => !NON_CONTENT_SECTIONS.some((h) => p.startsWith(`## ${h}\n`) || p === `## ${h}` || p.startsWith(`## ${h} `))).join('\n')
+    return joinSections(sectionsOf(String(body ?? '').replace(/\r\n/g, '\n')).filter((s) => !isNonContent(s)))
 }
 
 /**
@@ -65,12 +64,13 @@ export function noteContentText(body) {
  */
 export function sectionBodyOf(body, title) {
     const sec = sectionOf(String(body ?? '').replace(/\r\n/g, '\n'), title)
-    return sec ? sec.text.replace(/^## [^\n]*\n?/, '').trim() : ''
+    return sec ? sec.text.replace(/^[^\n]*\n?/, '').trim() : ''
 }
 
 /**
  * 某章之條列項(「- 」或「* 」起首之行,去前綴與頭尾空白、略空項;無此章或無條列回 [])——版型之條列章(核心知識、適用條件與限制…)之讀法,
- *   下游讀筆記之條列章一律經此
+ *   標準、存量處置、重標與下游讀筆記之條列章一律經此
+ *   程式碼區塊內之列、以圍欄起首之項(如「- ~~~x」)不算;沒有關閉之程式碼區塊與其後之圍欄配成一對,其間之項讀不到
  *
  * @param {*} body 輸入 md 本文
  * @param {String} title 輸入章名
@@ -78,9 +78,12 @@ export function sectionBodyOf(body, title) {
  * @example
  * console.log(sectionItemsOf('## 核心知識\n\n- 甲\n* 乙 \n\n文\n- \n', '核心知識'))
  * // => [ '甲', '乙' ]
+ *
+ * console.log(sectionItemsOf('## 核心知識\n\n- 甲\n\n```\n- 例\n```\n\n- 乙\n', '核心知識'))
+ * // => [ '甲', '乙' ]
  */
 export function sectionItemsOf(body, title) {
-    return sectionBodyOf(body, title).split('\n').filter((l) => /^\s*[-*]\s+/.test(l)).map((l) => l.replace(/^\s*[-*]\s+/, '').trim()).filter(Boolean)
+    return listItemsOf(sectionBodyOf(body, title))
 }
 
 /**

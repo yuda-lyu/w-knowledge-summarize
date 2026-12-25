@@ -10,7 +10,7 @@
 | 檔 | 內容 |
 |---|---|
 | `rulebook_general.md` | GEN-01 英文名唯一、02 領域中立、03 設定分段與驗證、04 只放新格式、06 模組邊界、07 hook 錨點全集、09 測試以檔案位置定根、10 抓取之知識取自抓取套件、11 只依賴抓取套件且領域中立、15 評比總表在套件根、16 評分命令列與角色小件各一份、18 自有套件匯入指定詞（含測試件發布面、模組私有標記之單例）、19 共用件之歸屬、20 泛用開源套件與語言設定、21 跨套件收斂之共用件、22 測試件之共用與守門、24 抓取依賴為 npm 套件、25 傳給 wsemi 計算類函數之字數值先判定再取值 |
-| `rulebook_summarize.md` | SUM-01～16（預篩、摘要納入閘、長文、分類法重標、內容同步、素材退回、失敗重開、預篩與摘要扣保留給後段之時間、筆記之產出鏈 produced 與依之選件、筆記 md 表格之儲存格） |
+| `rulebook_summarize.md` | SUM-01～20（預篩、摘要納入閘、長文、分類法重標、內容同步、素材退回、失敗重開、預篩與摘要扣保留給後段之時間、筆記之產出鏈 produced 與依之選件、筆記 md 表格之儲存格、寫入 md 之值壓單行、切章與讀清單之單一實作、入庫文字之截斷、日誌一筆一列） |
 | `rulebook_standards.md` | STD-00、01、02、03、04、05、07、10、13、14、16、17、22、25、26、28、29（標準框架、數字紮根、納入閘、待判登錄、判定小組與題組、預篩第二席確認 SS5、忠實性覆核 SS14、存量處置與回退、持久檔語意） |
 
 ## 已移出
@@ -37,7 +37,7 @@
 5. **分類法變更只改詞彙表**（SUM-10～12）：新增／改名／退役由 `categories`、`categoryRenames`、`categoryRetire` 宣告；移除而不宣告去向 → 每輪 WARN「分類法守門」、資料不動；`state/taxonomy.json` 為真理檔。
 6. **內容同步**（sync，無 AI）：只讀 mtime 新於上次掃描者；同步入口過筆記標準；寫 `knowledgeChangedAt` 供下游重判。
 7. **判定小組之家在本套件**（STD-10／28）：設定面 `core/standards/panelConfig.mjs`、未成立原因字樣表 `panel.mjs PANEL_WHY_LABELS`、單頁執行器 `runPanelPage`（opt-in 擴充：`secondOf`、`ballotOf`、`decideOf`、`thirdStop`）；下游經埠取用。
-8. **存量處置**（STD-22／25／29）：預演 `opt.stds`；帳列記實際修改之單位（各內容章、H1、frontmatter 鍵）之 before／after，回退逐單位、現值≠after 報衝突；有 skipped 之標準（SS3 概念轉正體會改分群鍵者）列修不了（2026-10-29）；讀帳壞行即拒。
+8. **存量處置**（STD-22／25／29）：預演 `opt.stds`；帳列記實際修改之單位（各內容章、H1、frontmatter 鍵）之 before／after，回退逐單位、現值≠after 報衝突；有 skipped 之標準（SS3 概念轉正體會改分群鍵者；SS3、SS4 讀不到來源章或投影章、或來源章被一級標題切斷者）列修不了；讀帳壞行即拒。
 9. **發布面**：`main` 指 `dist/w-knowledge-summarize.umd.js`、**不設 `exports` 與 `files`**（下游以 `…/src/…`、`…/test/tools/…` 深層路徑取用）；**不提供 `.npmignore`**（使用者 2026-11-01 裁示：npm 包＝git 版控內容，依 `.gitignore`；本套件無外部執行檔、`test/`〔約 1.2MB〕與 `docs/`〔約 4.1MB〕皆 <10MB）——`sgud/`、`test/`（含 `test/tools/`、`golden/`）、`docs/` 皆隨包，`CLAUDE*.md`、`tmp`、`test/_tmp` 由 `.gitignore` 排除、不入包（以 `npm pack --dry-run` 清單驗：含 `sgud/` 與 `test/tools/`、不含 `CLAUDE*.md`）。範例 `g.mjs` 離線可執行、輸出與檔末 `// =>` 相符、README 之 Example 含其全文。守門：`unit-summarize-package` ②〈發布面〉（無 `.npmignore`、`.gitignore` 規則）與〈打包清單〉（`npm pack --dry-run`）。
 10. **編譯清單與 JSDoc**：`toolg/gDistRollup.mjs` 之 external／globals 自 `src/WKnowledgeSummarize.mjs` 之 import 圖（含經抓取套件再引用之自有套件原始碼）盤點，`opencc-js/dict/*` 須打包；`src/` 每個匯出函數皆有說明、`@param`、`@returns`、`@example`（範例之 `// =>` 為實跑輸出）。盤點指令見下表。
 11. **傳給 wsemi 計算類函數之值先判定、再取值**（GEN-25，2026-11-02）：字數類 opt（`summarizeCharsPerDoc`、`triageCharsPerDoc`、`longDocChars`）與逐篇 `budgets[i]` 以 `iseint(v, { use: 'count', min: 1 })` 判定、再 `Number(v)` 取值，非預期（含 `Infinity`、`'0x10'`、包裝物件、逾 4294967295 者）改用預設，不再 `ispint`→`cint`（`cint(Infinity)` 為 `Number.MAX_VALUE`）；對使用端之行為變化僅限非預期值。守門：`unit-summarize-charcount`（含 wsemi 第 3 輪嚴格版 `strTruncate` 替身下不拋錯、站點全集）。

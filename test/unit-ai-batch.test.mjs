@@ -409,6 +409,47 @@ describe('unit-ai-batch', function() {
             assert.equal(warns[0], '批次 AI 失敗（E，試 ? 次）→ ', '無 errors、無 preview 者不附歷程')
         })
 
+        it('日誌一筆一列:批次失敗之錯誤與預覽、批次異常、異常之落帳失敗——值內之換行與連續空白壓成一個空格,字句完整(逾 200 字亦不截斷)', async () => {
+            const warns = []
+            const spy = { info: () => {}, warn: (s) => warns.push(s), error: () => {} }
+            const long = '錯'.repeat(240)
+            await runAiBatchStage(cfgOf({ log: spy, callAI: async () => ({ ok: false, error: `spawn 失敗\nstderr: ${long}`, attempts: 2, preview: `第一行\r\n第二行  ${long}` }) }))
+            assert.deepEqual(warns, [`批次 AI 失敗（spawn 失敗 stderr: ${long}，試 2 次）→ 第一行 第二行 ${long}`])
+            warns.length = 0
+            await runAiBatchStage(cfgOf({
+                log: spy,
+                callAI: async () => ({ ok: true, data: [] }),
+                buildPrompt: async () => {
+                    throw new Error(`席位解析失敗\n    at 甲 ${long}`)
+                },
+                onBatchFailed: async () => {
+                    throw new Error(`寫入失敗\n    at 乙 ${long}`)
+                },
+            }))
+            assert.deepEqual(warns, [`批次異常：席位解析失敗 at 甲 ${long}`, `批次異常之落帳失敗：寫入失敗 at 乙 ${long}`])
+            // 拋出之值不是 Error(無 message)者取其字串
+            warns.length = 0
+            await runAiBatchStage(cfgOf({ log: spy, callAI: async () => ({ ok: true, data: [] }), buildPrompt: () => Promise.reject('字串\n第二行'), onBatchFailed: () => Promise.reject('落帳\n第二行') }))
+            assert.deepEqual(warns, ['批次異常：字串 第二行', '批次異常之落帳失敗：落帳 第二行'])
+            // 部分項目已進套用者註明其數
+            warns.length = 0
+            await runAiBatchStage(cfgOf({
+                log: spy,
+                batchSize: 3,
+                pickPool: async () => [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
+                callAI: async () => ({ ok: true, data: [{ index: 1 }, { index: 2 }, { index: 3 }] }),
+                applyItem: async (it) => {
+                    if (it.index === 2) throw new Error('寫入中\n拋錯')
+                    return {}
+                },
+            }))
+            assert.deepEqual(warns, ['批次異常：寫入中 拋錯（2 項已進套用，不再落帳）'])
+            // 未附錯誤者為空(不印 undefined)
+            warns.length = 0
+            await runAiBatchStage(cfgOf({ log: spy, callAI: async () => ({ ok: false }) }))
+            assert.deepEqual(warns, ['批次 AI 失敗（，試 ? 次）→ '])
+        })
+
         it('onMissed 之第二參數帶成交供應者 { providerId };覆核不通過而未給 onReviewRejected 者,第二參數為 { batch, providerId }', async () => {
             const seen = []
             await runAiBatchStage(cfgOf({

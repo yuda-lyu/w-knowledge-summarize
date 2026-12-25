@@ -32,7 +32,7 @@
 import isobj from 'wsemi/src/isobj.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
-import { toTw, toPatterns, sha1, STATUS, result, checkKeys } from '../capturePackage.mjs'
+import { toTw, toPatterns, sha1, STATUS, result, checkKeys, cutAtChar } from '../capturePackage.mjs'
 
 /** 本規則之標準 ID(判定結果之 std;待判鍵與回饋據此辨認) */
 export const EVIDENCE_STD = 'SS11'
@@ -153,7 +153,7 @@ export function evidenceCaveatsOf(front, record) {
  */
 export function evidenceMessagesOf(rule) {
     const { subject, check } = wordsOf(rule, 'evidenceRule')
-    const cut = (s) => String(s).slice(0, 60)
+    const cut = (s) => cutAtChar(String(s), 60)
     return Object.freeze({
         violation: (top, caveat) => `證據等級「${top}」卻自承：${cut(caveat)}`,
         undetermined: (caveat) => `caveat 涉及${subject}而未明確自承(須判讀)：${cut(caveat)}`,

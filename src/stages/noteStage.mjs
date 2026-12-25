@@ -48,7 +48,7 @@
 
 import isobj from 'wsemi/src/isobj.mjs'
 import {
-    defineMw, applyTaps, makeMsg, count, runChainOverMsgs, stdReport, stageFields, saveClues, byRetryTierFifo, oneline, queueAge,
+    defineMw, applyTaps, makeMsg, count, runChainOverMsgs, stdReport, stageFields, saveClues, byRetryTierFifo, oneline, queueAge, cutAtChar,
     listHolds, putHold, resolveHold, holdKey, retryRequestedOf, createPromptFpCache, stageReserveGateOf, captureCallMsOf, reservedAiCallOf,
 } from '../core/capturePackage.mjs'
 import { PANEL_WHY, PANEL_WHY_LABELS } from '../core/standards/panel.mjs'
@@ -175,12 +175,12 @@ export const mwSkipGate = () => defineMw({
             // skipKind:摘要判非知識 not-knowledge;理由直指素材壞了而不退回者(來源不可換法、已達上限)material——不是對題材之判定
             //   (抓取套件之來源產出統計不計為已判定)
             skipKind: material?.problemOf?.(reason) ? SUMMARIZE_SKIP_KIND.material : SUMMARIZE_SKIP_KIND.notKnowledge,
-            skipReason: reason.slice(0, 150),
+            skipReason: cutAtChar(reason, 150),
             notedAt: now,
         })
         count(msg, 'processed')
         count(msg, 'skipped')
-        ctx.log.info(`摘要：略過[${String(doc.title || '').slice(0, 40)}] → 保留線索 ${msg.stats.explore || 0} 筆`)
+        ctx.log.info(`摘要：略過[${oneline(doc.title, 40)}] → 保留線索 ${msg.stats.explore || 0} 筆`)
         return msg // 短路
     },
 })
@@ -215,12 +215,12 @@ export const mwRenderNote = () => defineMw({
         const sus = tagSuspects(Array.isArray(n.concepts) ? n.concepts : [])
         if (sus.length) {
             count(msg, 'tagSuspect', sus.length)
-            ctx.log.info(`摘要標籤可疑[${n.record.id}]：${sus.map((x) => `「${x.tag}」`).join('、')}（括號說明或多概念；只計數，清理見 suggestConceptRenames）`)
+            ctx.log.info(`摘要標籤可疑[${n.record.id}]：${sus.map((x) => `「${oneline(x.tag, null)}」`).join('、')}（括號說明或多概念；只計數，清理見 suggestConceptRenames）`)
         }
         // 清單外類別(先去頭尾空白再比對):原值存 categoryRaw,計數供類別提案之彙整
         if (n.categoryRaw) {
             count(msg, 'categoryOffList')
-            ctx.log.info(`摘要分類[${n.record.id}]：「${n.categoryRaw}」不在分類清單，落「${n.category}」（原值存 categoryRaw）`)
+            ctx.log.info(`摘要分類[${n.record.id}]：「${oneline(n.categoryRaw, null)}」不在分類清單，落「${oneline(n.category, null)}」（原值存 categoryRaw）`)
         }
         // 納入閘之修正紀錄(正規化、逐條移除;檔頭【納入閘】)隨筆記記錄留存備查
         const fixes = Array.isArray(msg.data._fixes) ? msg.data._fixes : []
@@ -526,7 +526,7 @@ export function stageSummarize(opt = {}) {
                 }
                 if (terminal) {
                     await stores.docs.patch(doc.id, { [triesField]: tries, status: st.failed, lastError: why, ...extra })
-                    log.warn(`摘要：[${String(doc.title || '').slice(0, 40)}] ${why}（第 ${tries} 次），標為 ${st.failed}`)
+                    log.warn(`摘要：[${oneline(doc.title, 40)}] ${why}（第 ${tries} 次），標為 ${st.failed}`)
                 }
                 else {
                     await stores.docs.patch(doc.id, { [triesField]: tries, ...extra })
@@ -549,7 +549,7 @@ export function stageSummarize(opt = {}) {
             const bumpChainTries = async (doc, why) => {
                 const tries = (doc[triesField] || 0) + 1
                 await stores.docs.patch(doc.id, { [triesField]: tries, lastError: why })
-                log.warn(`摘要：[${String(doc.title || '').slice(0, 40)}] ${why}（第 ${tries} 次；程式或寫入問題，不標終態，修復後重做）`)
+                log.warn(`摘要：[${oneline(doc.title, 40)}] ${why}（第 ${tries} 次；程式或寫入問題，不標終態，修復後重做）`)
             }
 
             /**

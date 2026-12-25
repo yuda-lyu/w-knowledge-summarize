@@ -6,6 +6,8 @@
 //   輸出欄位與格式說明、項目驗證(isValidItem)、品質標注正規化與 md 版型不隨提示詞覆寫改變(套件解析輸出之契約;覆寫者須依契約要求模型輸出,
 //   否則其輸出會被驗證擋下)。
 // 【版型逐字保真】md 版型與 JSON 欄位維持既有筆記之格式(含全形標點)——版型變動會讓新舊筆記格式分裂。
+// 【寫入 md 之值一律單行】標題、一句話重點與各清單項先壓成單行並去掉值首之圍欄(core/md/sections),參數表各格由 wsemi 之 mdTable 處理:
+//   模型或網頁之值含換行即造出假章,自己與下游依章名讀回之值隨之錯誤、重算投影章時連同原文一併刪除。
 // 【regime_dependency 之稱呼與 md 章節名同為「時效與機制相依」】章節名綁定既有筆記(不可改);「機制」即 regime,不綁領域。
 // 【提示詞之例句不綁領域】JSON 範例之內容類型與證據等級取自詞彙表(claimTypes 第一項;evidenceLevels 第二項,只有一級時取第一項);
 //   忠實性判準 ③④ 之條件詞與誇大例取自 guide.faith(預設為中立句)。
@@ -16,10 +18,13 @@ import isarr from 'wsemi/src/isarr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
 import iseint from 'wsemi/src/iseint.mjs'
 import strTruncate from 'wsemi/src/strTruncate.mjs'
+import strOneline from 'wsemi/src/strOneline.mjs'
+import mdTable from 'wsemi/src/mdTable.mjs'
 import { section } from '../core/md/md.mjs'
+import { valueLineOf, summaryLineOf } from '../core/md/sections.mjs'
 import { resolveSummarizeVocab, kbLabelOf } from '../core/vocab/summarizeVocab.mjs'
 import { SUMMARIZE_DEFAULT } from '../core/summarizeSettings.mjs'
-import { textFromLabelOf, promptOverridesOf, promptCtxOf, overridablePrompt, textValueOf, mdCell, resolveLocale, DEFAULT_LANG } from '../core/capturePackage.mjs'
+import { textFromLabelOf, promptOverridesOf, promptCtxOf, overridablePrompt, textValueOf, resolveLocale, DEFAULT_LANG } from '../core/capturePackage.mjs'
 import { NOTE_FIELD_LABELS, fieldPlaceOf } from '../standards/noteRepair.mjs'
 import { NOTE_PLACEHOLDERS, cleanStrList } from '../standards/noteNormalize.mjs'
 import { CONCEPT_COUNT } from '../standards/noteStandards.mjs'
@@ -230,7 +235,8 @@ ${blocks}`
     }
 
     /**
-     * 由結構化欄位組裝知識 md 本文(版型逐字同既有筆記;內文經截斷者於來源章多一行處理範圍)
+     * 由結構化欄位組裝知識 md 本文(版型逐字同既有筆記;內文經截斷者於來源章多一行處理範圍);外來之值一律寫成單行(檔頭【寫入 md 之值一律單行】),
+     *   清理後為空之項不寫入,利弊兩欄與該章之有無以清理後之項數判
      *
      * @param {Object} k 輸入 AI 回傳之單一項目(結構完整者)
      * @param {Object} doc 輸入來源文件記錄，需含 title、sourceName、url、publishedAt、textFrom
@@ -243,27 +249,26 @@ ${blocks}`
         const src = Number(meta?.sourceChars) || 0
         const done = Number(meta?.processedChars) || 0
         const truncLine = src > 0 && done > 0 && done < src ? [`${NOTE_SOURCE_LABELS.processed}：原文 ${src} 字，摘要只讀前 ${done} 字`] : []
-        // 表格儲存格:| 一律轉為全形、換行壓成空白(名稱／值含 | 或換行會撐破表格;換行經抓取套件之 mdCell)
-        const cell = (v) => mdCell(String(v || '').trim().replace(/\|/g, '／'))
         const paramTable = Array.isArray(k.parameters) && k.parameters.length
-            ? ['| 參數 | 值／區間 | 說明 |', '| --- | --- | --- |',
-                ...k.parameters.map((p) => `| ${cell(p?.name)} | ${cell(p?.value)} | ${cell(p?.note)} |`)].join('\n')
+            ? mdTable(['參數', '值／區間', '說明'], k.parameters.map((p) => [p?.name, p?.value, p?.note]))
             : ''
 
         // 利弊分欄呈現(單一 section 混列會失去對照性)
-        const prosCons = (q.pros.length || q.cons.length)
+        const pros = q.pros.map((x) => valueLineOf(x)).filter(Boolean)
+        const cons = q.cons.map((x) => valueLineOf(x)).filter(Boolean)
+        const prosCons = (pros.length || cons.length)
             ? [`## ${NOTE_SECTION_TITLES.prosCons}`, '',
-                ...(q.pros.length ? ['**優勢／利**', '', ...q.pros.map((x) => `- ${x}`), ''] : []),
-                ...(q.cons.length ? ['**侷限／弊**', '', ...q.cons.map((x) => `- ${x}`)] : [])].join('\n')
+                ...(pros.length ? ['**優勢／利**', '', ...pros.map((x) => `- ${x}`), ''] : []),
+                ...(cons.length ? ['**侷限／弊**', '', ...cons.map((x) => `- ${x}`)] : [])].join('\n')
             : ''
 
         const T = NOTE_SECTION_TITLES
         const L = NOTE_SOURCE_LABELS
         const Q = NOTE_QUALITY_LABELS
         return [
-            `# ${k.title}`,
+            `# ${strOneline(String(k.title ?? ''))}`,
             '',
-            section(T.summary, k.summary),
+            section(T.summary, summaryLineOf(k.summary)),
             // 品質標注永遠存在(含缺值字樣):後續讀者一律先看到可信度邊界,再看內容
             section(T.quality, [
                 `${Q.claimType}：${q.claimType}`,

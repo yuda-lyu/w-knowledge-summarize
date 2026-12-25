@@ -12,7 +12,7 @@
 //   lastError 留作稽核(成功後不清)。
 
 import isobj from 'wsemi/src/isobj.mjs'
-import { toPatterns, refetchRequestOf } from '../core/capturePackage.mjs'
+import { toPatterns, refetchRequestOf, cutAtChar } from '../core/capturePackage.mjs'
 
 /**
  * 內建「素材壞了」之理由樣式(保守:須直指素材本身,不收題材判斷;中英)
@@ -76,7 +76,7 @@ export function createMaterialPolicy(opt = {}) {
         const s = String(reason || '')
         if (excludes.some((r) => r.test(s))) return ''
         const re = patterns.find((r) => r.test(s))
-        return re ? String(s.match(re)?.[0] || '').slice(0, 40) : ''
+        return re ? cutAtChar(s.match(re)?.[0] || '', 40) : ''
     }
 
     /**
@@ -94,7 +94,7 @@ export function createMaterialPolicy(opt = {}) {
         if (!hit) return null
         const n = Number(doc?.formatRefetches) || 0
         if (n >= max) return null
-        const req = refetchRequestOf(doc, { capture: o?.capture, nowIso: o?.nowIso || '', note: `摘要回報素材問題（${hit}）：${String(reason || '').slice(0, 150)}` })
+        const req = refetchRequestOf(doc, { capture: o?.capture, nowIso: o?.nowIso || '', note: `摘要回報素材問題（${hit}）：${cutAtChar(reason || '', 150)}` })
         if (!req) return null
         return {
             ...req,

@@ -415,7 +415,7 @@ export function jobScope(job, notes, cur) {
 
 /**
  * 依新值改寫 md 之單一分類欄位(純函數):frontmatter 該鍵;有品質章行者(內容類型／證據等級)整行之值改寫至「（」或行尾
- *   ——重標(retagStage)與存量修正(ops/noteStockFix 之 SS11)同一實作
+ *   ——重標(retagStage)與存量修正(ops/noteStockFix 之 SS11)同一實作。新值照字面寫入(含 $ 者亦同:不當成取代樣式)
  *
  * @param {Object} md 輸入 readMd 之產物 { front, body }
  * @param {Object} f 輸入 RENAME_FIELDS 之一項
@@ -426,6 +426,8 @@ export function jobScope(job, notes, cur) {
  * let r = rewriteFieldOf(md, RENAME_FIELDS.claimType, '實證研究')
  * console.log(r.front.claim_type, r.body.split('\n')[0])
  * // => 實證研究 - 內容類型：實證研究（需驗證）
+ * console.log(rewriteFieldOf(md, RENAME_FIELDS.claimType, 'A$1B').body.split('\n')[0])
+ * // => - 內容類型：A$1B（需驗證）
  * console.log(rewriteFieldOf({ front: { category: '舊' }, body: 'x' }, RENAME_FIELDS.category, '新').front.category)
  * // => 新
  */
@@ -434,7 +436,7 @@ export function rewriteFieldOf(md, f, value) {
     let body = String(md?.body ?? '')
     if (f.line) {
         const re = new RegExp(`^(- ${f.line})[^（\\n]*`, 'm')
-        if (re.test(body)) body = body.replace(re, `$1${value}`)
+        if (re.test(body)) body = body.replace(re, (m, p1) => `${p1}${value}`)
     }
     return { front, body }
 }

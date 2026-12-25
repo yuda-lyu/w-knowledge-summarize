@@ -3,7 +3,7 @@
 // 【目標取自符合度掃描】與每輪掃描同一判定(standards/audit 之 SS2、SS3、SS4、SS6、SS11):只處置現行違反者(已豁免者不在其列)。
 //   修法為 ops/noteStockFix 之 noteFixOf(與筆記同步、還原筆記同一函數):只動內容章、標題、概念、樣本期間與限制、證據等級,
 //   [[連結]] 與網址不轉;SS4 須原文(抓取套件之原文取得;不可得者不修)。套用時逐篇以現值重算(已不須修者列 stale)。
-// 【修不了者入待判】可確定修正之外者(缺欄位、擠標籤有段非既有概念、SS4 之標題或一句話重點含原文沒有之數字…)逐筆登錄待判:物件 note、
+// 【修不了者入待判】可確定修正之外者(缺欄位、擠標籤有段非既有概念、SS4 之標題或一句話重點含原文沒有之數字、讀不到來源章或投影章而不動之本文…)逐筆登錄待判:物件 note、
 //   該標準、負責者 user、期限同 stores/noteHolds(noteHoldDeadlineOf);下一步同筆記同步入口之筆記待判(NOTE_HOLD_NEXT:使用者修正 md 後由
 //   筆記同步重驗,合格即結案;或豁免)——修不了者不得留在庫中而無負責者。已有未結或已豁免之同鍵登錄者不重登。
 // 【只動筆記,連鎖交呼叫端】記錄同步 title／concepts／summary 與 syncHash(原有才寫)、stdFixes 留痕「存量 SSx：…」;不寫 knowledgeChangedAt
@@ -13,10 +13,12 @@
 //   中之多概念鍵:拆開後已無標籤用之,改詞彙表屬安裝方)。
 // 【處置帳】抓取套件之帳協定(opt.ledgerFile;未給為 deps.dirs.state 下之 STOCK_LEDGER_FILE——四工作與宿主同一本帳,本模組只讀寫自己之列):
 //   筆記列 { at, object:'note', id, stds, changes, titleChanged, contentChanged(同套用之回傳;他工作驗連鎖、回退時讀之,不必解讀 changes 之字樣),
-//   body:'parts'|'whole'(本文之單位切法), before:{ kca(處置前之 knowledgeChangedAt), consumed, units, record }, after:{ units, record }, file }——
-//   只記該次處置實際修改之單位:md 之 front 各鍵(`front:<鍵>`)與本文之段(首段 `head`、各章 `section:<章名>#<同名序>`;修法不增刪段,處置前後之段序
-//   不同時本文為單一單位 `body`),記錄之非同步欄位(證據等級、限制、樣本期間、stdFixes…;同步欄位 title／concepts／summary／syncHash 由 md 重算)。
+//   body:'parts'|'whole'(本文逐段或整份為單位), split:'sections'(逐段之切法), before:{ kca(處置前之 knowledgeChangedAt), consumed, units, record }, after:{ units, record }, file }——
+//   只記該次處置實際修改之單位:md 之 front 各鍵(`front:<鍵>`)與本文之段(首段 `head`、各章 `section:<章名>#<同名序>`、來源章或投影章之後由一級標題起之
+//   段落 `tail#<序>`——鍵不含其標題文字,標題轉正體不致使段序不同;修法不增刪段,處置前後之段序不同時本文為單一單位 `body`),記錄之非同步欄位(證據等級、限制、樣本期間、stdFixes…;同步欄位 title／concepts／summary／syncHash 由 md 重算)。
 //   處置前不存在之單位不列於 before(回退時刪除)。待判列 { at, object:'hold', id:登錄鍵, stds, before:{ hold }, hold:登錄鍵 };回退列 { at, rollbackOf, object, id }。
+//   無 split 之列為本欄位之前所寫:單位以當時之切法(`\n(?=## )`,各段以換行接回)取得,回退時照舊法切——以現行切法取之,程式碼區塊內含 `## ` 或標題寫法不是
+//   「## 章名」者之鍵對不上而停在半還原。
 //   先寫 md、即記帳、再回驗並寫記錄——其後之步驟失敗亦可依帳回退。讀帳(readNoteStockLedger)遇無法解析之列即拋(allowBad 才略過)。
 // 【回退＝撤銷該次處置之效果】(抓取套件之回退防護 rollbackPlanOf)md 之單位與記錄之非同步欄位逐單位比現值:＝after 者寫回 before(處置前不存在者刪除)、
 //   已＝before 者已完成、皆不是者(其後被改動——使用者手改、下游之章)不動並報衝突;單位彼此獨立(未衝突者照回)。未修改之單位(下游投影之章、
@@ -31,10 +33,11 @@ import isarr from 'wsemi/src/isarr.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import {
-    strOf, docTextOf, writeFileAtomic, noteConsumedOf, stockLedgerFileOf, stockAtOf, stockLedgerRowsOf, stockLedgerWriter, appendRollbackRow, rollbackPlanOf, rollbackWriteOf,
+    strOf, docTextOf, writeFileAtomic, cutAtChar, noteConsumedOf, stockLedgerFileOf, stockAtOf, stockLedgerRowsOf, stockLedgerWriter, appendRollbackRow, rollbackPlanOf, rollbackWriteOf,
     sameValue, stockErrorOf, holdStockUnfixable, rollbackStockHold, stockHoldProblems, msOfTimeTZParam,
 } from '../core/capturePackage.mjs'
 import { readMd, writeMd, mdText, parseFrontmatter } from '../core/md/md.mjs'
+import { sectionsOf, joinSections } from '../core/md/sections.mjs'
 import { conceptLabelProblem, noteMaterialOf, standardsVocabOf } from './noteStandards.mjs'
 import { auditSummarizeStandards } from './audit.mjs'
 import { noteFixOf, NOTE_FIX_STDS } from '../ops/noteStockFix.mjs'
@@ -50,21 +53,33 @@ const HOLD_OBJECT = 'note'
 /** 記錄之同步欄位(由 md 重算;不入帳列之單位——檔頭【處置帳】) */
 const SYNC_KEYS = Object.freeze(['title', 'concepts', 'summary', 'syncHash'])
 
+/** 帳列之本文切法標記(新列一律記之;無標記者為舊切法——檔頭【處置帳】) */
+const BODY_SPLIT = 'sections'
+
 /**
- * 本文之段(同 mapContentSections 之切法:以 `\n(?=## )` 切;首段非章者為 head,章以章名＋同名序為鍵)
+ * 本文之段與其鍵
  *
  * @param {*} body 輸入 md 本文
- * @returns {Array} 回傳 [{ key, text }](依原序;以 '\n' 接回即原本文)
+ * @param {String} [split] 輸入切法標記:BODY_SPLIT 者同 mapContentSections 之切法(sections.mjs 之 sectionsOf),鍵為 head、section:<章名>#<同名序>、tail#<序>;
+ *   其餘(帳列無標記)以 `\n(?=## )` 切,首段非章者為 head
+ * @returns {Array} 回傳 [{ key, text, sep }](依原序;以 joinSections 接回即原本文)
+ * @example
+ * const body = '# 太陽\n\n## 來源\n\n- 甲\n# 附錄\n'
+ * console.log(bodyPartsOf(body, BODY_SPLIT).map((p) => p.key), bodyPartsOf(body).map((p) => p.key))
+ * // => [ 'head', 'section:來源#0', 'tail#0' ] [ 'head', 'section:來源#0' ]
  */
-function bodyPartsOf(body) {
+function bodyPartsOf(body, split) {
+    const src = String(body ?? '').replace(/\r\n/g, '\n')
     const seen = new Map()
-    return String(body ?? '').replace(/\r\n/g, '\n').split(/\n(?=## )/).map((text, i) => {
-        if (i === 0 && !text.startsWith('## ')) return { key: 'head', text }
-        const title = (/^## ([^\n]*)/.exec(text)?.[1] ?? '').trim()
-        const n = seen.get(title) || 0
-        seen.set(title, n + 1)
-        return { key: `section:${title}#${n}`, text }
-    })
+    const keyOf = (name) => {
+        const n = seen.get(name) || 0
+        seen.set(name, n + 1)
+        return `${name}#${n}`
+    }
+    if (split === BODY_SPLIT) return sectionsOf(src).map((s) => ({ key: s.level === 0 ? 'head' : keyOf(s.level === 2 ? `section:${s.title}` : 'tail'), text: s.text, sep: s.sep }))
+    return src.split(/\n(?=## )/).map((text, i) => ({
+        key: i === 0 && !text.startsWith('## ') ? 'head' : keyOf(`section:${(/^## ([^\n]*)/.exec(text)?.[1] ?? '').trim()}`), text, sep: '\n',
+    }))
 }
 
 /**
@@ -72,28 +87,35 @@ function bodyPartsOf(body) {
  *
  * @param {Object} md 輸入 { front, body }
  * @param {String} mode 輸入 'parts'|'whole'
+ * @param {String} [split] 輸入本文之切法標記(bodyPartsOf)
  * @returns {Object} 回傳 單位 → 值
+ * @example
+ * console.log(noteUnitsOf({ front: { title: '太陽' }, body: '## 甲\n\n- a' }, 'parts', BODY_SPLIT))
+ * // => { 'front:title': '太陽', 'section:甲#0': '## 甲\n\n- a' }
  */
-function noteUnitsOf(md, mode) {
+function noteUnitsOf(md, mode, split) {
     const out = {}
     for (const [k, v] of Object.entries(isobj(md?.front) ? md.front : {})) if (v !== undefined) out[`front:${k}`] = v
     if (mode === 'whole') out.body = String(md?.body ?? '').replace(/\r\n/g, '\n')
-    else for (const p of bodyPartsOf(md?.body)) out[p.key] = p.text
+    else for (const p of bodyPartsOf(md?.body, split)) out[p.key] = p.text
     return out
 }
 
 /**
- * 處置所修改之單位(處置前後之 md 逐單位比;本文之段序不同時本文為單一單位)
+ * 處置所修改之單位(處置前後之 md 以現行切法逐單位比;本文之段序不同時本文為單一單位)
  *
  * @param {Object} md0 輸入處置前之 md
  * @param {Object} md1 輸入處置後之 md
  * @returns {Object} 回傳 { body:'parts'|'whole', before:Object, after:Object }(只列有變之單位;某側不存在者不列於該側)
+ * @example
+ * console.log(changedUnitsOf({ front: {}, body: '## 甲\n\n- a' }, { front: {}, body: '## 甲\n\n- b' }))
+ * // => { body: 'parts', before: { 'section:甲#0': '## 甲\n\n- a' }, after: { 'section:甲#0': '## 甲\n\n- b' } }
  */
 function changedUnitsOf(md0, md1) {
-    const keys = (md) => bodyPartsOf(md?.body).map((p) => p.key).join('\u0000')
+    const keys = (md) => bodyPartsOf(md?.body, BODY_SPLIT).map((p) => p.key).join('\u0000')
     const body = keys(md0) === keys(md1) ? 'parts' : 'whole'
-    const u0 = noteUnitsOf(md0, body)
-    const u1 = noteUnitsOf(md1, body)
+    const u0 = noteUnitsOf(md0, body, BODY_SPLIT)
+    const u1 = noteUnitsOf(md1, body, BODY_SPLIT)
     const before = {}
     const after = {}
     for (const k of [...new Set([...Object.keys(u0), ...Object.keys(u1)])]) {
@@ -111,9 +133,13 @@ function changedUnitsOf(md0, md1) {
  * @param {String} mode 輸入 'parts'|'whole'
  * @param {Object} before 輸入帳列之 before.units
  * @param {Array} units 輸入要寫回之單位
+ * @param {String} [split] 輸入帳列之本文切法標記(bodyPartsOf)
  * @returns {String} 回傳組回之 md 全文(mdText)
+ * @example
+ * console.log(JSON.stringify(composeNoteMd({ front: {}, body: '## 甲\n\n- b\n\n## 乙' }, 'parts', { 'section:甲#0': '## 甲\n\n- a\n' }, ['section:甲#0'], BODY_SPLIT)))
+ * // => "---\n---\n\n## 甲\n\n- a\n\n## 乙\n"
  */
-function composeNoteMd(md, mode, before, units) {
+function composeNoteMd(md, mode, before, units, split) {
     const front = { ...(isobj(md.front) ? md.front : {}) }
     for (const u of units.filter((x) => x.startsWith('front:'))) {
         const k = u.slice('front:'.length)
@@ -125,7 +151,7 @@ function composeNoteMd(md, mode, before, units) {
     if (bodyUnits.length) {
         body = mode === 'whole'
             ? String(before.body ?? '')
-            : bodyPartsOf(body).map((p) => (bodyUnits.includes(p.key) && Object.hasOwn(before, p.key) ? before[p.key] : p.text)).join('\n')
+            : joinSections(bodyPartsOf(body, split).map((p) => (bodyUnits.includes(p.key) && Object.hasOwn(before, p.key) ? { ...p, text: before[p.key] } : p)))
     }
     return mdText(front, body)
 }
@@ -358,7 +384,7 @@ export async function applyNoteStockFix(deps, plan, opt = {}) {
                 ...fix.recordPatch,
                 ...recordPatchOf(f),
                 ...(rec.syncHash ? { syncHash: syncHashOf(f) } : {}),
-                stdFixes: [...(isarr(rec.stdFixes) ? rec.stdFixes : []), ...fix.changes.map((c) => `存量 ${c.std}：${c.what}`.slice(0, 120))].slice(-20),
+                stdFixes: [...(isarr(rec.stdFixes) ? rec.stdFixes : []), ...fix.changes.map((c) => cutAtChar(`存量 ${c.std}：${c.what}`, 120))].slice(-20),
                 ...(prod ? prod.patch : {}),
             }
             // 帳列只記實際修改之單位(檔頭【處置帳】):md 之單位、記錄之非同步欄位(處置前不存在者不列於 before)
@@ -371,6 +397,7 @@ export async function applyNoteStockFix(deps, plan, opt = {}) {
             // 即記帳(其後之回驗或記錄寫入失敗亦可依帳回退);kca:處置前之 knowledgeChangedAt(連鎖斷言:形式修正不得寫內容變更時刻)
             log({
                 object: 'note', id, stds, changes: fix.changes, titleChanged: fix.titleChanged, contentChanged: fix.contentChanged, body: u.body,
+                split: BODY_SPLIT,
                 before: { kca: rec.knowledgeChangedAt ?? null, consumed: noteConsumedOf(rec), units: u.before, record: recBefore },
                 after: { units: u.after, record: recAfter },
                 file: rec.file,
@@ -473,7 +500,7 @@ export function readNoteStockLedger(file, opt = {}) {
 
 /**
  * 一筆筆記列之回退(檔頭【回退＝撤銷該次處置之效果】):md 之單位與記錄之非同步欄位逐單位比現值,＝after 者寫回 before、其後被改動者不動;
- *   同步欄位以組回之 md 重算
+ *   同步欄位以組回之 md 重算。本文之切法依帳列之 split(無者為舊切法)
  *
  * @param {Object} stores 輸入集合(notes:get／patch／replace)
  * @param {Object} r 輸入筆記列
@@ -491,11 +518,11 @@ async function rollbackNoteRow(stores, r) {
     const md = mdOf(raw)
     if (!md) return { conflict: ['（md 讀不到）'], restoredUnits: [] }
     const mode = r.body === 'whole' ? 'whole' : 'parts'
-    const pm = rollbackPlanOf(noteUnitsOf(md, mode), { before: r.before.units, after: r.after.units })
+    const pm = rollbackPlanOf(noteUnitsOf(md, mode, r.split), { before: r.before.units, after: r.after.units })
     const pr = rollbackPlanOf(cur, { before: r.before.record, after: r.after.record })
     let text = raw
     if (pm.restore.length) {
-        text = composeNoteMd(md, mode, r.before.units, pm.restore)
+        text = composeNoteMd(md, mode, r.before.units, pm.restore, r.split)
         writeFileAtomic(file, text, { fallbackOverwrite: true })
         if (fs.readFileSync(file, 'utf8') !== text) throw new Error('md 還原後回驗不符')
     }

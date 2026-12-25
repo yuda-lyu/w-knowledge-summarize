@@ -4,10 +4,12 @@
 //   ②套用:逐篇以現值重算;md 原子寫、即記帳、回讀驗、記錄 patch(陣列欄先清後寫、逐欄回驗);syncHash 依新 md 重算(原有才寫)、stdFixes 留痕
 //     「存量 SSx」、不寫 knowledgeChangedAt;回傳 applied(titleChanged、contentChanged、consumed、conceptKeys)供呼叫端連鎖下游;renameKeysObsolete
 //   ③修不了者登錄待判(物件 note、該標準、負責者 user、期限 noteHoldDeadlineOf、下一步同筆記同步入口之筆記待判);已有未結或已豁免者不重登;
-//     未開 holds 集合列入 errors
-//   ④處置帳(抓取套件之帳協定):筆記列 { at, object:'note', id, stds, changes, titleChanged, contentChanged, body, before:{ kca, consumed, units, record },
+//     未開 holds 集合列入 errors。讀不到來源章者(沒有關閉之程式碼區塊與其後之圍欄配對)之 SS3、SS4 不動本文而列修不了,標題等照常處置
+//   ④處置帳(抓取套件之帳協定):筆記列 { at, object:'note', id, stds, changes, titleChanged, contentChanged, body, split, before:{ kca, consumed, units, record },
 //     after:{ units, record }, file }——只記實際修改之單位(md 之 front 各鍵與本文之段、記錄之非同步欄位;處置前不存在者不列於 before);待判列
 //     (before:{ hold });回退列;opt.ledgerFile 或 dirs.state 下之 stock-fix.jsonl;皆未給即拋
+//     split 為本文之切法:'sections' 同 mapContentSections(單位 head、section:<章名>#<序>、tail#<序>);無此欄之舊列以舊切法讀,照常可回退
+//     (處置後 md 以 CRLF 重存、或 front matter 後之空行被去掉者亦然)
 //   ⑤連鎖斷言只驗本套件可驗者(syncHash 與 md 一致、knowledgeChangedAt 未被寫、待判已登錄)
 //   ⑥回退＝撤銷該次處置之效果:依帳逆序逐單位還原(＝after 者寫回 before、處置前不存在之鍵刪除;其後被改動之單位不動並報衝突、未修改之單位〔下游投影章、
 //     使用者新章〕不動;同步欄位以組回之 md 重算)、待判列只動同一登錄(titleChanged 取帳列所記);無衝突者附寫回退列;記錄不在者為衝突;讀帳排除
@@ -28,6 +30,7 @@ import { NEUTRAL_RULE } from './tools/stageKit.mjs'
 import { normalizeConcept, holdKey } from '../src/core/capturePackage.mjs'
 import { readMd, writeMd } from '../src/core/md/md.mjs'
 import { noteContentText } from '../src/core/md/noteContent.mjs'
+import { SOURCE_LOST_DETAIL, sourceLostOf } from '../src/core/md/sections.mjs'
 import { resolveSummarizeVocab } from '../src/core/vocab/summarizeVocab.mjs'
 import { syncFieldsOf, syncHashOf } from '../src/stores/noteSync.mjs'
 import { noteHoldDeadlineOf, NOTE_HOLD_NEXT } from '../src/stores/noteHolds.mjs'
@@ -204,13 +207,13 @@ describe('unit-summarize-stockfix', function() {
     // ══════════════════════════ 處置帳與連鎖斷言 ══════════════════════════
     describe('處置帳與連鎖斷言', function() {
 
-        it('帳列形狀:筆記列 { at, object, id, stds, changes, titleChanged, contentChanged, body, before:{ kca, consumed, units, record }, after:{ units, record }, file }——只記實際修改之單位(同步欄位不記);待判列 { at, object, id, stds, before:{ hold }, hold }、回退列 { at, rollbackOf, object, id }', async () => {
+        it('帳列形狀:筆記列 { at, object, id, stds, changes, titleChanged, contentChanged, body, split, before:{ kca, consumed, units, record }, after:{ units, record }, file }——只記實際修改之單位(同步欄位不記);待判列 { at, object, id, stds, before:{ hold }, hold }、回退列 { at, rollbackOf, object, id }', async () => {
             const e = env()
             const r = await applyNoteStockFix(e.deps, await planNoteStockFix(e.deps, {}), { at: AT })
             const note = r.ledger.find((x) => x.object === 'note' && x.id === 'n1')
-            assert.deepEqual(Object.keys(note), ['at', 'object', 'id', 'stds', 'changes', 'titleChanged', 'contentChanged', 'body', 'before', 'after', 'file'])
+            assert.deepEqual(Object.keys(note), ['at', 'object', 'id', 'stds', 'changes', 'titleChanged', 'contentChanged', 'body', 'split', 'before', 'after', 'file'])
             assert.deepEqual([Object.keys(note.before), Object.keys(note.after)], [['kca', 'consumed', 'units', 'record'], ['units', 'record']])
-            assert.deepEqual([note.at, note.stds, note.file, note.before.kca, note.before.consumed, note.body], [AT, ['SS3'], e.file('n1'), null, true, 'parts'])
+            assert.deepEqual([note.at, note.stds, note.file, note.before.kca, note.before.consumed, note.body, note.split], [AT, ['SS3'], e.file('n1'), null, true, 'parts', 'sections'])
             assert.ok(note.changes.every((c) => c.std === 'SS3' && typeof c.what === 'string'))
             assert.deepEqual([note.before.units['front:title'], note.after.units['front:title']], ['动量因子之风险', '動量因子之風險'])
             assert.ok(!('section:來源#0' in note.after.units), '未修改之段不記(來源章之原文標題保持簡體)')
@@ -289,6 +292,102 @@ describe('unit-summarize-stockfix', function() {
         })
     })
 
+    // ══════════════════════════ 處置帳之本文切法(split)══════════════════════════
+    describe('處置帳之本文切法(split)', function() {
+
+        const FRONT = { title: '甲', concepts: ['甲概念', '乙概念'], claim_type: '實證研究', evidence_level: '中', sample_period: '未載明', caveats: [] }
+        const OLD_AT = '2026-10-05T04:00:00+08:00'
+        const PRODUCED = { v: 1, stamp: null, stage: 'standards-fix', seat: null, provider: null, pkg: 'w-knowledge-summarize@1.0.96', at: OLD_AT }
+        const plainBody = (head, kps, tail = []) => [
+            '# 甲', '', '## 一句話重點', '', '重點一句', '', '## 品質與證據標注', '', '- 內容類型：實證研究', '- 證據等級：中', '- 數據樣本期間：未載明', '',
+            head, '', ...kps, '', '## 來源', '', '- 原文標題：甲', ...tail, '',
+        ].join('\n')
+        const QUALITY = '## 品質與證據標注\n\n- 內容類型：實證研究\n- 證據等級：中\n- 數據樣本期間：未載明\n'
+        /** 1.0.96 寫下之帳列(無 split;單位為該版實跑所得):{ 名: { body:處置前之本文, units:[單位鍵, 前, 後] } } */
+        const OLD = {
+            '一般': { body: plainBody('## 核心知識', ['- 风险', '- 要點乙']), units: [['section:核心知識#0', '## 核心知識\n\n- 风险\n- 要點乙\n', '## 核心知識\n\n- 風險\n- 要點乙\n']] },
+            '程式碼區塊內有「## 範例」': {
+                body: plainBody('## 核心知識', ['- 风险', '', '```', '## 範例', '- x', '```', '', '- 样本']),
+                units: [['section:核心知識#0', '## 核心知識\n\n- 风险\n\n```', '## 核心知識\n\n- 風險\n\n```'], ['section:範例#0', '## 範例\n- x\n```\n\n- 样本\n', '## 範例\n- x\n```\n\n- 樣本\n']],
+            },
+            '標題以 ## 結尾': { body: plainBody('## 核心知識 ##', ['- 风险', '- 要點乙']), units: [['section:核心知識 ###0', '## 核心知識 ##\n\n- 风险\n- 要點乙\n', '## 核心知識 ##\n\n- 風險\n- 要點乙\n']] },
+            '章名行尾有空白': { body: plainBody('## 核心知識 ', ['- 风险', '- 要點乙']), units: [['section:核心知識#0', '## 核心知識 \n\n- 风险\n- 要點乙\n', '## 核心知識 \n\n- 風險\n- 要點乙\n']] },
+            '本文以 ## 起首(無一級標題)': {
+                body: '## 一句話重點\n\n风险一句\n\n## 核心知識\n\n- 要點\n\n## 來源\n\n- 原文標題：甲\n',
+                summary: ['风险一句', '風險一句'],
+                units: [['section:一句話重點#0', '## 一句話重點\n\n风险一句\n', '## 一句話重點\n\n風險一句\n']],
+            },
+            '標題縮排': {
+                body: plainBody('  ## 核心知識', ['- 风险', '- 要點乙']),
+                units: [['section:品質與證據標注#0', `${QUALITY}\n  ## 核心知識\n\n- 风险\n- 要點乙\n`, `${QUALITY}\n  ## 核心知識\n\n- 風險\n- 要點乙\n`]],
+            },
+        }
+
+        it('舊帳列(1.0.96 寫下,無 split)之回退(對照):一般、程式碼區塊內有「## 範例」、標題以 ## 結尾、標題縮排、章名行尾有空白、本文以 ## 起首六種皆逐位元組還原、無衝突;處置後以 CRLF 重存、或去掉 front matter 後之空行者亦同', async () => {
+            const asIs = (t) => t
+            const toCrlf = (t) => t.replace(/\n/g, '\r\n')
+            const noBlank = (t) => t.replace('\n---\n\n', '\n---\n')
+            for (const [name0, resave, c] of Object.entries(OLD).flatMap(([k, c]) => [[k, asIs, c], [`${k}:CRLF 重存`, toCrlf, c], [`${k}:無空行`, noBlank, c]])) {
+                const name = name0
+                const dir = `${TMP}/old${++seq}`
+                const file = `${dir}/notes/n.md`
+                writeMd(file, FRONT, c.body)
+                const before = fs.readFileSync(file, 'utf8')
+                const syncHash = syncHashOf(syncFieldsOf(readMd(file)))
+                // 處置後之 md:各單位換成後值、front 加產出鏈之純量鍵(1.0.96 之套用結果)
+                writeMd(file, { ...FRONT, produced_stage: 'standards-fix' }, c.units.reduce((b, [, u0, u1]) => b.replace(u0, u1), c.body))
+                assert.ok(!/风险|样本/.test(fs.readFileSync(file, 'utf8')), '前提:處置後已無簡體字')
+                const kept = fs.readFileSync(file, 'utf8')
+                fs.writeFileSync(file, resave(kept), 'utf8')
+                assert.equal(resave === asIs, fs.readFileSync(file, 'utf8') === kept, '前提:重存後確有不同')
+                if (resave === noBlank) assert.equal(readMd(file).body, c.units.reduce((b, [, u0, u1]) => b.replace(u0, u1), c.body), '前提:本文直接接在 front matter 之後')
+                const after = { stdFixes: ['存量 SS3：內容章轉正體'], produced: PRODUCED, producedHistory: [PRODUCED], producedHistoryDropped: 0 }
+                const notes = memStore([{ id: 'n', title: '甲', concepts: FRONT.concepts, summary: c.summary ? c.summary[1] : '重點一句', file, syncHash, ...after }])
+                const row = {
+                    at: OLD_AT,
+                    object: 'note',
+                    id: 'n',
+                    stds: ['SS3'],
+                    changes: [{ std: 'SS3', what: '內容章轉正體' }],
+                    titleChanged: false,
+                    contentChanged: true,
+                    body: 'parts',
+                    before: { kca: null, consumed: false, units: Object.fromEntries(c.units.map(([k, u0]) => [k, u0])), record: {} },
+                    after: { units: { ...Object.fromEntries(c.units.map(([k, , u1]) => [k, u1])), 'front:produced_stage': 'standards-fix' }, record: after },
+                    file,
+                }
+                const r = await rollbackNoteStockFix({ stores: { notes, holds: memStore([]) }, dirs: { state: `${dir}/state` }, clock, vocab: VOCAB }, [row], { at: '2026-10-05T05:00:00+08:00' })
+                assert.deepEqual([r.restored, r.errors, r.conflicts], [1, [], []], name)
+                assert.equal(fs.readFileSync(file, 'utf8'), before, name)
+                assert.deepEqual(Object.keys(await notes.get('n')).sort(), ['concepts', 'file', 'id', 'summary', 'syncHash', 'title'], `${name}:記錄之處置所增欄位刪除`)
+            }
+        })
+
+        it('新帳列:單位同 mapContentSections 之切法並記 split——程式碼區塊內之 ## 不另成單位;來源章後由一級標題起之段落為 tail#<序>(鍵不含標題文字:標題轉正體仍為同一單位);同名章依序編號;章名本身轉正體者本文為單一單位(whole);皆可回退', async () => {
+            const cases = [
+                ['f1', plainBody('## 核心知識', ['- 风险', '', '```', '## 範例', '- 样本', '```', '', '- 风险二']), ['section:核心知識#0']],
+                ['f2', plainBody('## 核心知識', ['- 要點'], ['', '# 附录', '', '- 风险', '', '## 關聯', '', '- r', '# 附录二', '- 样本']), ['tail#0', 'tail#1']],
+                ['f3', plainBody('  ## 核心知識 ##', ['- 风险']), ['section:核心知識#0']],
+                ['f4', plainBody('## 核心知識', ['- 要點', '', '## 核心知識', '', '- 风险']), ['section:核心知識#1']],
+                ['f6', plainBody('## 核心知識', ['- 要點', '', '## 风险說明', '', '- 甲']), ['body'], 'whole'],
+                ['f5', plainBody('## 核心知識', ['- 要點']).replace('# 甲\n', '# 甲\n\n风险之說明\n'), ['head']],
+            ]
+            const e = env({ more: cases.map(([id, body]) => [id, FRONT, body]) })
+            const raw = Object.fromEntries(cases.map(([id]) => [id, fs.readFileSync(e.file(id), 'utf8')]))
+            const ids = cases.map(([id]) => id)
+            const r = await applyNoteStockFix(e.deps, await planNoteStockFix(e.deps, { stds: ['SS3'], ids }), { at: AT })
+            assert.deepEqual([r.errors, r.ledger.map((x) => x.id)], [[], ids])
+            for (const [i, [id, , keys, mode = 'parts']] of cases.entries()) {
+                const row = r.ledger[i]
+                assert.deepEqual([row.body, row.split, Object.keys(row.after.units).filter((k) => !k.startsWith('front:')), Object.keys(row.before.units)], [mode, 'sections', keys, keys], id)
+                assert.ok(!/风险|样本|附录/.test(readMd(e.file(id)).body), id)
+            }
+            const rb = await rollbackNoteStockFix(e.deps, readNoteStockLedger(e.ledger), { at: '2026-10-05T05:00:00+08:00' })
+            assert.deepEqual([rb.restored, rb.errors, rb.conflicts], [ids.length, [], []])
+            for (const id of ids) assert.equal(fs.readFileSync(e.file(id), 'utf8'), raw[id], id)
+        })
+    })
+
     // ══════════════════════════ 修不了、重算、回退之邊界 ══════════════════════════
     describe('修不了、重算、回退之邊界', function() {
 
@@ -312,6 +411,43 @@ describe('unit-summarize-stockfix', function() {
             assert.deepEqual(r2.errors.map((x) => [x.id, x.object]), [['n7', 'note'], ['n6', 'note']])
             assert.ok(r2.errors.every((x) => /未開 holds 集合，修不了之存量未登錄待判/.test(x.error)))
             assert.deepEqual(r2.applied.map((x) => x.id), ['n6'], '修得了者照修')
+        })
+
+        it('讀不到來源章者(一個多行程式碼要點之結尾圍欄與使用者加在關聯章後之程式碼區塊配對)之 SS3、SS4:預演列修不了並載原因、可修者只有 front;套用後本文(含來源章、關聯章)逐位元組不變、登錄待判、重掃不合格者＝修不了者;回退全數還原;無使用者之區塊者照常處置', async () => {
+            const front = { title: '分类之說明', concepts: ['丁概念', '戊概念', '庚概念 55 號'], evidence_level: '中', claim_type: '實證研究', sample_period: '1990-2020', caveats: ['⚠ 样本 99 檔', '⚠ 無'] }
+            const code = bodyOf({ title: '分類之說明', points: ['- 主序星之分类', '- ```js\nclassify(star)\n```', '- 紅巨星 77 顆'], caveats: ['⚠ 样本 99 檔', '⚠ 無'], srcTitle: '数据之分类 2024', rel: '- [[n1]]：理由 33 则' }).replace('- 原文标题：', '- 原文標題：')
+            const lost = `${code}## 我的附註\n\n\`\`\`py\nprint(1)\n\`\`\`\n`
+            assert.deepEqual([sourceLostOf(lost), sourceLostOf(code)], [true, false], '前提')
+            const e = env({ more: [['c1', front, lost, { docId: 'dc' }], ['c2', front, code, { docId: 'dc' }]] })
+            const docTexts = memStore()
+            await archiveDocText(docTexts, { id: 'dc', title: '分類', text: '重點一句，樣本 2000-2020。', status: 'noted' }, AT)
+            Object.assign(e.deps.stores, { docs: memStore([]), docTexts })
+            const raw = Object.fromEntries(['c1', 'c2'].map((id) => [id, fs.readFileSync(e.file(id), 'utf8')]))
+            const rec0 = structuredClone(await e.notes.get('c1'))
+            const body0 = readMd(e.file('c1')).body
+            const plan = await planNoteStockFix(e.deps, { stds: ['SS3', 'SS4'], ids: ['c1', 'c2'] })
+            assert.deepEqual(plan.unfixable, ['SS3', 'SS4'].map((std) => ({ id: 'c1', std, detail: SOURCE_LOST_DETAIL })))
+            assert.deepEqual(plan.items.map((x) => [x.id, x.stds, x.titleChanged, x.contentChanged]), [['c1', ['SS3', 'SS4'], true, false], ['c2', ['SS3', 'SS4'], true, true]])
+            const r = await applyNoteStockFix(e.deps, plan, { at: AT })
+            assert.deepEqual([r.errors, r.held.map((h) => h.key)], [[], ['SS3', 'SS4'].map((std) => holdKey('note', 'c1', std))])
+            const md1 = readMd(e.file('c1'))
+            assert.equal(md1.body, body0, '本文逐位元組不變')
+            const FRONT1 = ['分類之說明', ['丁概念', '戊概念'], '未載明', ['⚠ 無']]
+            assert.deepEqual([md1.front.title, md1.front.concepts, md1.front.sample_period, md1.front.caveats], FRONT1)
+            const rec1 = await e.notes.get('c1')
+            assert.deepEqual([rec1.title, rec1.concepts, rec1.samplePeriod, rec1.caveats], FRONT1)
+            for (const std of ['SS3', 'SS4']) assert.ok((await e.holds.get(holdKey('note', 'c1', std))).reason.includes(SOURCE_LOST_DETAIL), std)
+            const c2 = readMd(e.file('c2')).body
+            assert.ok(c2.includes('- 主序星之分類') && !c2.includes('77 顆') && c2.endsWith(code.slice(code.indexOf('## 來源')).trimEnd() + '\n'), c2)
+            // 重掃:不合格者只有已列修不了之 c1;再預演不再列可修者
+            const audit = await auditSummarizeStandards({ stores: e.deps.stores, vocab: VOCAB }, { only: ['SS3', 'SS4'] })
+            for (const std of ['SS3', 'SS4']) assert.deepEqual(ids(audit.standards[std].violations).filter((id) => /^c/.test(id)), ['c1'], std)
+            const again = await planNoteStockFix(e.deps, { stds: ['SS3', 'SS4'], ids: ['c1', 'c2'] })
+            assert.deepEqual([again.items, again.unfixable], [[], plan.unfixable])
+            const rb = await rollbackNoteStockFix(e.deps, readNoteStockLedger(e.ledger), { at: '2026-10-05T05:00:00+08:00' })
+            assert.deepEqual([rb.errors, rb.conflicts], [[], []])
+            for (const id of ['c1', 'c2']) assert.equal(fs.readFileSync(e.file(id), 'utf8'), raw[id], id)
+            assert.deepEqual(await e.notes.get('c1'), rec0)
         })
 
         it('逐篇以現值重算:同一計畫套用兩次 → 第二次全列 stale、不寫帳;預演後 md 已被改好者列 stale;記錄或 md 不在者列 errors', async () => {

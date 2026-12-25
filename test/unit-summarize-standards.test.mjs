@@ -20,6 +20,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { memStore, msgOf, archiveDocText } from './tools/captureForTest.mjs'
 import { NEUTRAL_RULE } from './tools/neutralRule.mjs'
+import { H1_FRONT, H1_MATERIAL, H1_NOTES } from './tools/h1Notes.mjs'
 import { resolveSummarizeVocab } from '../src/core/vocab/summarizeVocab.mjs'
 import { noteContentText, originalTitleOf } from '../src/core/md/noteContent.mjs'
 import { PANEL_UNSURE } from '../src/core/standards/panel.mjs'
@@ -67,8 +68,8 @@ describe('unit-summarize-standards', function() {
     // ══════════════════════════ noteStandards ══════════════════════════
     describe('筆記之檢定(standards/noteStandards)', function() {
 
-        it('標準表:SS2、SS3、SS4、SS6、SS11(程式標準;版本不變)', () => {
-            assert.deepEqual(NOTE_STANDARDS.map((s) => [s.id, s.kind, s.v]), [['SS2', 'program', 1], ['SS3', 'program', 2], ['SS4', 'program', 1], ['SS6', 'program', 1], ['SS11', 'program', 1]])
+        it('標準表:SS2、SS3、SS4、SS6、SS11(程式標準)', () => {
+            assert.deepEqual(NOTE_STANDARDS.map((s) => [s.id, s.kind, s.v]), [['SS2', 'program', 2], ['SS3', 'program', 2], ['SS4', 'program', 1], ['SS6', 'program', 1], ['SS11', 'program', 1]])
         })
 
         it('合格筆記:SS2／SS3／SS6 合格、SS11 不適用(非最高級)、SS4 以原文紮根合格', () => {
@@ -84,6 +85,27 @@ describe('unit-summarize-standards', function() {
             for (const w of ['缺一句話重點', '核心知識為空', '概念 1 個', '內容類型「未標注」', '[object Object]', '參數表有空白列']) assert.ok(d.detail.includes(w), `${w} ∈ ${d.detail}`)
         })
 
+        it('SS2 之核心知識以 sectionItemsOf 讀(第 2 版;與下游所讀同一份):以「* 」列點者合格;清單全在程式碼區塊內、只有以圍欄起首之項者為「核心知識為空」;對照:純段落、只有空項仍不合格', () => {
+            const ss2 = (kps) => {
+                const r = by(checkNote({ front: FRONT(), body: BODY({ kps }) }, { vocab: VOCAB }), 'SS2')
+                return [r.status, r.detail]
+            }
+            const EMPTY = ['violation', '核心知識為空']
+            assert.deepEqual(ss2(['* 動量年化超額 8.2%', '* 回測期間 2010-2020']), ['pass', ''], '「* 」列點')
+            assert.deepEqual(ss2(['```', '- 動量年化超額 8.2%', '```']), EMPTY, '清單全在程式碼區塊內')
+            assert.deepEqual(ss2(['- ~~~甲']), EMPTY, '只有以圍欄起首之項')
+            assert.deepEqual(ss2(['動量年化超額 8.2%。']), EMPTY, '對照:純段落')
+            assert.deepEqual(ss2(['- ']), EMPTY, '對照:只有空項')
+            assert.deepEqual(ss2(['- 動量年化超額 8.2%']), ['pass', ''], '對照:其餘欄位皆合格')
+        })
+
+        it('內容章內有一級標題之既有筆記(對照:字面值為改前之實作所得):SS2 合格;SS4 只有含原文沒有之數字者不合格', () => {
+            for (const n of H1_NOTES) {
+                const rs = checkNote({ front: H1_FRONT, body: n.body }, { only: ['SS2', 'SS4'], material: H1_MATERIAL })
+                assert.deepEqual([by(rs, 'SS2').status, by(rs, 'SS4').status, by(rs, 'SS4').detail || ''], ['pass', ...n.ss4], n.name)
+            }
+        })
+
         it('SS3:內容章之簡體與同形字誤用 → 不合格;來源章原文標題、關聯與 ⚠ 投影章不計', () => {
             assert.equal(by(checkNote({ front: FRONT(), body: BODY({ kps: ['- 动量之后仍有效'] }) }, { vocab: VOCAB }), 'SS3').status, 'violation')
             const ok = checkNote({ front: FRONT(), body: BODY({ origTitle: '动量研究（原文為簡體）', tail: '## 關聯\n\n- → [[x-1]] 关联理由\n\n## ⚠ 衝突與反例\n\n- 與 [[y-2]]：反例之后' }) }, { vocab: VOCAB })
@@ -96,6 +118,31 @@ describe('unit-summarize-standards', function() {
             const bad = by(checkNote({ front: FRONT(), body: BODY() }, { vocab: VOCAB, material: '動量研究 2010-2020' }), 'SS4')
             assert.equal(bad.status, 'violation')
             assert.ok(bad.detail.includes('8.2%'), bad.detail)
+        })
+
+        it('SS3、SS4:讀不到來源章之筆記(要點之程式碼區塊與使用者之區塊配對)因內容而不合格者,說明附其原因,下游投影章讀不到者同;只因標題或概念而不合格者、來源章與投影章皆讀得到者不附', () => {
+            const F = '```'
+            const LOST = '（修不了：程式碼區塊未成對，讀不到來源章或下游投影章）'
+            const MAT = '動量研究 8.2% 2010-2020'
+            const tail = `## 我的附註\n\n${F}py\nx\n${F}`
+            const detailOf = (o, front = {}) => {
+                const rs = checkNote({ front: FRONT(front), body: BODY(o) }, { vocab: VOCAB, material: MAT })
+                return ['SS3', 'SS4'].map((s) => by(rs, s).detail)
+            }
+            const kps = ['- 動量之後', `- ${F}js\nfoo()\n${F}`]
+            const bad = { kps, origTitle: '动量研究 1999' }
+            const d = detailOf({ ...bad, tail })
+            assert.ok(/^內容 \d+ 處（动.*）/.test(d[0]) && /^原文沒有之數字：.*1999/.test(d[1]), d.join('\n'))
+            assert.deepEqual(d.map((x) => x.endsWith(LOST)), [true, true], d.join('\n'))
+            assert.deepEqual(detailOf(bad), ['', ''], '對照:讀得到來源章者,原文標題不受檢')
+            assert.deepEqual(detailOf({ ...bad, kps: [...kps, '- 动量 1999'] }).map((x) => [x !== '', x.includes('讀不到')]), [[true, false], [true, false]], '對照:讀得到來源章而內容不合格')
+            // 來源章讀得到而關聯章讀不到
+            const relIn = (end) => ({ tail: `## 我的附註\n\n- ${F}js\nfoo()\n${F}\n\n## 關聯\n\n- [互補] → [[n2]] 动量 1999：理由\n\n${end}` })
+            assert.deepEqual(detailOf(relIn(tail)).map((x) => x.endsWith(LOST)), [true, true])
+            assert.deepEqual(detailOf(relIn('')), ['', ''], '對照:關聯章讀得到')
+            // 只因標題(SS3)、概念(SS4)不合格者:與來源章無關,不附
+            const only = checkNote({ front: FRONT({ title: '动量', concepts: ['動量', '共 1999 檔'] }), body: '## 核心知識\n\n- ```js\nfoo()\n```\n\n## 來源\n\n- 原文標題：甲\n\n## 附註\n\n```\nx\n```\n' }, { material: MAT, only: ['SS3', 'SS4'] })
+            assert.deepEqual(only.map((r) => [r.status, r.detail.includes('讀不到')]), [['violation', false], ['violation', false]], JSON.stringify(only))
         })
 
         it('SS6:計數尾碼、多概念擠一標籤、跨文字系統括號註記 → 不合格;年份、階數參數不誤判', () => {
@@ -452,6 +499,7 @@ describe('unit-summarize-standards', function() {
 
         it('checkFaithVerdictOf／seatFaithVotesOf:faithful(理由可空);unfaithful 理由 ≥10 字;unsure 合法;其餘＝缺票;同編號矛盾(含 unsure 對明確票)→ 缺票', () => {
             assert.deepEqual(checkFaithVerdictOf({ verdict: 'FAITHFUL' }), { verdict: 'faithful', reason: '' })
+            assert.deepEqual(checkFaithVerdictOf({ verdict: 'faithful', reason: ' 與原文\n相符　無誤 ' }), { verdict: 'faithful', reason: '與原文 相符 無誤' }, '理由為單行')
             assert.equal(checkFaithVerdictOf({ verdict: 'unfaithful', reason: '太短' }), null)
             assert.equal(checkFaithVerdictOf({ verdict: 'unsure' }), PANEL_UNSURE)
             assert.equal(checkFaithVerdictOf({ verdict: 'ok' }), null)

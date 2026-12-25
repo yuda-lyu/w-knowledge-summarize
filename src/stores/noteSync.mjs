@@ -10,11 +10,12 @@
 // 【只看下游判定所讀者】正文其他章(核心知識等)之改動不進雜湊——下游之判定不讀它們(讀 md 原文之下游另行處理其變更)。
 
 import isarr from 'wsemi/src/isarr.mjs'
+import strOneline from 'wsemi/src/strOneline.mjs'
 import { summaryTextOf } from '../core/md/md.mjs'
 import { NOTE_SECTION_TITLES } from '../core/md/noteContent.mjs'
-import { sha1 } from '../core/capturePackage.mjs'
+import { sha1, cutAtChar } from '../core/capturePackage.mjs'
 
-const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim()
+const norm = (s) => strOneline(String(s ?? ''))
 
 /**
  * 由 md 讀回同步欄位
@@ -54,7 +55,7 @@ export function syncHashOf(f) {
 }
 
 /**
- * 變更時寫回記錄之欄位(summary 同建立時之 300 字上限)
+ * 變更時寫回記錄之欄位(summary 同建立時之 300 字上限;不切開字元,切點落在字元中間者少 1)
  *
  * @param {Object} f 輸入 syncFieldsOf 之產物
  * @returns {Object} 回傳 { title, concepts, summary }
@@ -64,7 +65,7 @@ export function syncHashOf(f) {
  * // => 恆星分類 300
  */
 export function recordPatchOf(f) {
-    return { title: f.title, concepts: f.concepts, summary: f.summary.slice(0, 300) }
+    return { title: f.title, concepts: f.concepts, summary: cutAtChar(f.summary, 300) }
 }
 
 /**

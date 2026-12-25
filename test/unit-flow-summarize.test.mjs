@@ -6,6 +6,7 @@
 //   F3 第二輪(分類法新增類別、使用者改了筆記之一句話重點):未達標準者附回饋重摘而納入(其待判結案);落點類別之筆記經 AI 重標
 //      (記錄 tagChangedAt、md 改寫);內容變更同步回記錄(knowledgeChangedAt);同一管線之 ctx 旗標 notesTagChanged／notesChanged
 //      為本輪之篇數(跨套件之讀者以記錄欄為準)
+//   F5 截斷後入庫之值不切開字元:摘要與略過理由之切點落在一個字元(代理對)中間者整字不取,真 LMDB 照收(以 slice 截者整筆拒收、該篇無法落地)
 //   F4 待探索線索寫入 frontier(知識文件 doc:<id>、略過文件 skip:<id>);分類法狀態檔與同步水位檔落 <workDir>/state
 // 執行:自套件根 node <mocha> test/unit-flow-summarize.test.mjs(暫存 test/_tmp/flow-summarize-<pid>,測完即刪;不連網、不呼叫真 AI)
 
@@ -225,5 +226,40 @@ describe('unit-flow-summarize', function() {
         for (const c of ai.calls) assert.equal(c.opt?.acceptTruncated, true, c.role)
         assert.ok(ai.calls.every((c) => c.spec && typeof c.spec.use === 'string'), '席位由子階段給(spec)')
         assert.match(ai.calls[0].prompt, /^你是「天文學」知識庫的預篩器/)
+    })
+
+    // ── 截斷落在一個字元(代理對)中間之值(真 LMDB:含半個字元之字串整筆拒收)──
+    describe('截斷後入庫之值不切開字元', function() {
+
+        const NO_TRIAGE = { triage: { enabled: false } }
+        /** 單篇文件跑一輪(另立工作夾),回傳 { rep, doc, notes, files:md 檔名 } */
+        const runOne = async (name, item) => {
+            const dir = `${root}/${name}`
+            const { flow } = buildTestSummarize(dir, { summarize: NO_TRIAGE, aiAdapter: scriptedAi((role, p, o, ts) => (role === 'summarize' ? ts.map((t, i) => item(i + 1, t)) : undefined)) })
+            await seedDocs(flow, [rawDoc('e1')])
+            const rep = await flow.run()
+            const got = await withStores(flow, async (s) => ({ doc: await s.docs.get('e1'), notes: await s.notes.select() }))
+            return { rep, ...got, files: findFiles(`${dir}/knowledge`, '.md') }
+        }
+
+        it('一句話重點之第 300 字為一個字元之前半:記錄之摘要少取該字(299 字)而整篇落地(文件 noted、筆記 1 篇、md 1 檔且重點全文保留)', async () => {
+            const summary = `${'重'.repeat(299)}\u{1F600}點`
+            const r = await runOne('cut-summary', (i, t) => itemOf(i, t, { summary }))
+            assert.deepEqual([r.doc.status, r.notes.length, r.files.length], ['noted', 1, 1], JSON.stringify(r.doc))
+            assert.equal(r.notes[0].summary, '重'.repeat(299))
+            assert.equal(summaryTextOf(readMd(r.notes[0].file)), summary, 'md 不截斷')
+        })
+
+        it('略過理由之第 150 字為一個字元之前半:理由少取該字(149 字)而照常轉 skip', async () => {
+            const r = await runOne('cut-reason', (i) => ({ index: i, relevant: false, reason: `${'理'.repeat(149)}\u{1F600}由` }))
+            assert.deepEqual([r.doc.status, r.doc.skipReason, r.notes.length, r.files.length], ['skip', '理'.repeat(149), 0, 0], JSON.stringify(r.doc))
+        })
+
+        it('對照:無切開之虞者取滿上限(略過理由 150 字、記錄之摘要 300 字)', async () => {
+            const skip = await runOne('full-reason', (i) => ({ index: i, relevant: false, reason: '理'.repeat(170) }))
+            assert.deepEqual([skip.doc.status, skip.doc.skipReason], ['skip', '理'.repeat(150)])
+            const note = await runOne('full-summary', (i, t) => itemOf(i, t, { summary: '重'.repeat(320) }))
+            assert.deepEqual(note.notes.map((x) => x.summary), ['重'.repeat(300)])
+        })
     })
 })

@@ -4,7 +4,8 @@
 //   對外契約:createNoteRestoreGate(deps) 回 { check, hold }(形狀見下方 JSDoc)。
 // 【判定與同步入口同一組】(ops/syncNotes)①確定性修正——noteFixOf(SS2 無內容之壞行、SS3 正體、SS6 概念標籤〔擠標籤須各段皆為
 //   既有概念〕、SS11 明確自承無最高證據等級之要件者降級〔詞彙表之證據規則〕;有原文者另 SS4——含原文沒有之數字之清單行逐條移除,同新進閘;
-//   只動內容章、[[連結]] 與網址不轉;同步入口不做 SS4 之移除——使用者之編修為真理,交待判);②checkNote 判定修正後之筆記(有原文
+//   只動內容章、[[連結]] 與網址不轉;讀不到來源章或投影章者 SS3、SS4 不動本文〔noteStockFix 之【程式寫入之行不改】〕,仍不合格者依下述處置;
+//   同步入口不做 SS4 之移除——使用者之編修為真理,交待判);②checkNote 判定修正後之筆記(有原文
 //   〔抓取套件之原文另存〕時含 SS4;無原文者不檢 SS4)。
 // 【分類欄位(SS9)】先依現行分類法做確定性對應(stores/taxonomy 之 taxonomyFixOf):類別、內容類型、證據等級之改名對照 → 新名;類別仍在
 //   清單外(封存期間已退役或錯過重標)→ 後備類別、原值存 categoryRaw(同摘要新進之 categoryOf)。有變更者寫 tagChangedAt(同重標)。
@@ -14,7 +15,7 @@
 // 【詞彙】deps.vocab 給了須為本套件解析後之詞彙表(建立時即驗,未經解析即拋);未給 → 依賴詞彙之判定略過(清單檢查、SS11)。
 
 import isarr from 'wsemi/src/isarr.mjs'
-import { docTextOf } from '../core/capturePackage.mjs'
+import { docTextOf, cutAtChar } from '../core/capturePackage.mjs'
 import { syncFieldsOf, syncHashOf, recordPatchOf } from '../stores/noteSync.mjs'
 import { knownConceptOf } from '../stores/knownConcepts.mjs'
 import { syncNoteHolds } from '../stores/noteHolds.mjs'
@@ -73,7 +74,7 @@ export function createNoteRestoreGate(deps = {}) {
                     ...fix.recordPatch,
                     ...recordPatchOf(f),
                     ...(record.syncHash ? { syncHash: syncHashOf(f) } : {}),
-                    stdFixes: [...(isarr(record.stdFixes) ? record.stdFixes : []), ...changes.map((c) => `還原 ${c.std}：${c.what}`.slice(0, 120))].slice(-20),
+                    stdFixes: [...(isarr(record.stdFixes) ? record.stdFixes : []), ...changes.map((c) => cutAtChar(`還原 ${c.std}：${c.what}`, 120))].slice(-20),
                 }
                 : {}
             const rec1 = { ...record, ...recordPatch }

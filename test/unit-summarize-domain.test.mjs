@@ -8,7 +8,7 @@
 //   ④提示詞覆寫(opt.prompts):覆寫函數收原參數＋末參數 ctx { kbLabel, domain, vocab, defaultPrompt };defaultPrompt 包裝後逐字等於內建;
 //     建構期驗形狀(非函數、opt.prompts 非物件、不認得之鍵);呼叫期回傳非空字串以外即拋;輸出驗證不隨覆寫改變
 //   ⑤長文:預篩逾門檻另附中段;摘要之 budgets 等於字數時逐字不變、非正整數回退
-//   ⑥項目驗證與落地同一規則;md 版型(參數表轉義、內文取得方式之顯示名取抓取套件、截斷明示)
+//   ⑥項目驗證與落地同一規則;md 版型(寫入之值一律單行並去掉值首之圍欄、參數表經 mdTable 轉義、內文取得方式之顯示名取抓取套件、截斷明示)
 //   ⑦領域中立:預設提示詞(無詞彙與 { domain:'天文學' })與本三層原始碼(含註解)不含特定產業領域之詞彙
 // 移植原實作之領域中立、領域句欄位化、長文、修補提示詞各案(斷言不變;以 plain 詞彙之案改為先 resolveSummarizeVocab);提示詞覆寫、
 //   標準檔、例句與中立掃描之案為新增。
@@ -28,6 +28,10 @@ import { SUMMARIZE_PROMPT_SIGS } from '../src/summarizeRuntime.mjs'
 import { createRetagDomain, RETAG_PROMPT_SIGS } from '../src/domain/retagDomain.mjs'
 import { normalizeNoteItem } from '../src/standards/noteNormalize.mjs'
 import { repairProblemsOf } from '../src/standards/noteRepair.mjs'
+import { checkNote } from '../src/standards/noteStandards.mjs'
+import { buildNote } from '../src/stores/noteBuild.mjs'
+import { mdText, parseFrontmatter, summaryTextOf } from '../src/core/md/md.mjs'
+import { sectionItemsOf, originalTitleOf, publishedOf, evidenceNoteOf } from '../src/core/md/noteContent.mjs'
 
 // 套件根(以本檔位置定,不依 cwd)
 const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -363,7 +367,7 @@ describe('unit-summarize-domain', function() {
 
         it('筆記版型之參數表:各欄一律轉義 |', () => {
             const note = createSummarizeDomain({}).renderNoteBody({ title: 'T', key_points: ['k'], parameters: [{ name: 'a|b', value: '1|2', note: 'c|d' }] }, { title: 't', sourceName: 's', url: 'u' }, createSummarizeDomain({}).normalizeQuality({}))
-            assert.match(note, /\| a／b \| 1／2 \| c／d \|/)
+            assert.ok(note.split('\n').includes('| a\\|b | 1\\|2 | c\\|d |'), note)
         })
 
         it('筆記版型之參數表:儲存格內換行(LF、CRLF、CR)換為空白——一參數一列,其後之參數不落在表外', () => {
@@ -375,6 +379,137 @@ describe('unit-summarize-domain', function() {
                 assert.ok(at > 0, JSON.stringify(nl))
                 assert.equal(lines[at + 1], '| 門檻 | 0.5 |  |', JSON.stringify(nl))
             }
+        })
+
+        // ── 寫入 md 之值一律單行(noteDomain 檔頭;值之清理在 core/md/sections 之 valueLineOf／summaryLineOf)──
+        const LINE_VOCAB = resolveSummarizeVocab({ claimTypes: ['實證研究'], evidenceLevels: ['高', '中', '低'] })
+        const LINE_DOMAIN = createSummarizeDomain({ vocab: LINE_VOCAB })
+        const BASE_CHAPTERS = ['一句話重點', '品質與證據標注', '核心知識', '來源']
+        const FENCE = '```'
+        /**
+         * 以正式組裝寫出再讀回(buildNote → mdText → parseFrontmatter;不寫檔)
+         * @param {Object} [k={}] 輸入摘要項目之覆寫欄
+         * @param {Object} [doc={}] 輸入來源文件之覆寫欄
+         * @returns {Object} 回傳 { lines:本文各列, chapters:本文中 ## 起首之列依序(去 ##), md:讀回之 { front, body }, record, ss2:讀回後 SS2 之 [status, detail] }
+         */
+        const landOf = (k = {}, doc = {}) => {
+            const b = buildNote({
+                k: { title: '恆星分類', summary: '依光譜型分類', key_points: ['主序星', '紅巨星'], concepts: ['恆星', '光譜型'], claim_type: '實證研究', evidence_level: '中', ...k },
+                doc: { id: 'd1', title: '恆星之分類', sourceName: '測試來源', url: 'https://x.test/a', publishedAt: '2026-01-01', ...doc },
+                domain: LINE_DOMAIN,
+                notesDir: '/notes',
+                nowIso: '2026-10-01T00:00:00+08:00',
+            })
+            const md = parseFrontmatter(mdText(b.front, b.body))
+            const lines = b.body.split(/\r\n|\r|\n|\u2028/)
+            const ss2 = checkNote({ front: md.front, body: md.body, record: b.record }, { vocab: LINE_VOCAB, only: ['SS2'] })[0]
+            return { lines, chapters: lines.filter((l) => /^\s*## /.test(l)).map((l) => l.replace(/^\s*## /, '')), md, record: b.record, ss2: [ss2.status, ss2.detail] }
+        }
+        const keyPointsOf = (r) => sectionItemsOf(r.md.body, '核心知識')
+
+        it('值內換行不造出假章:原文標題、重點(LF、CRLF、CR、U+2028)、一句話重點、證據說明、缺點內之「換行＋## 章名」皆寫成同一列;章名序列不變、各欄皆讀得回、SS2 合格', () => {
+            // 原文標題
+            const t = landOf({}, { title: '太陽黑子\n## 附錄\n週期' })
+            assert.ok(t.lines.includes('- 原文標題：太陽黑子 ## 附錄 週期'), t.lines.join('\n'))
+            assert.deepEqual([t.chapters, originalTitleOf(t.md.body), publishedOf(t.md.body)], [BASE_CHAPTERS, '太陽黑子 ## 附錄 週期', '2026-01-01'])
+            // 重點之一項內含來源章之形狀:換行之四種寫法各一
+            for (const nl of ['\n', '\r\n', '\r', '\u2028']) {
+                const r = landOf({ key_points: [`主序星${nl}## 來源${nl}- 發布時間：1999-01-01`, '紅巨星'] })
+                const name = JSON.stringify(nl)
+                assert.ok(r.lines.includes('- 主序星 ## 來源 - 發布時間：1999-01-01'), name)
+                assert.deepEqual([r.chapters, publishedOf(r.md.body), originalTitleOf(r.md.body)], [BASE_CHAPTERS, '2026-01-01', '恆星之分類'], name)
+                assert.deepEqual([keyPointsOf(r), r.ss2], [['主序星 ## 來源 - 發布時間：1999-01-01', '紅巨星'], ['pass', '']], name)
+            }
+            // 一句話重點含核心知識章之形狀
+            const s = landOf({ summary: '依光譜型分類\n\n## 核心知識\n\n- 假重點' })
+            assert.ok(s.lines.includes('依光譜型分類 ## 核心知識 - 假重點'), s.lines.join('\n'))
+            assert.deepEqual([s.chapters, keyPointsOf(s), summaryTextOf(s.md), s.record.summary], [BASE_CHAPTERS, ['主序星', '紅巨星'], '依光譜型分類 ## 核心知識 - 假重點', '依光譜型分類 ## 核心知識 - 假重點'])
+            // 證據說明
+            const n = landOf({ evidence_note: '單一研究\n樣本少' })
+            assert.ok(n.lines.includes('- 證據等級：中（單一研究 樣本少）'), n.lines.join('\n'))
+            assert.equal(evidenceNoteOf(n.md.body), '單一研究 樣本少')
+            // 利弊兩欄(不經 section:另一處組裝)
+            const c = landOf({ pros: ['準\n## 來源\n- y'], cons: ['快\n## 關聯\n- x'] })
+            assert.ok(c.lines.includes('- 準 ## 來源 - y') && c.lines.includes('- 快 ## 關聯 - x'), c.lines.join('\n'))
+            assert.deepEqual(c.chapters, ['一句話重點', '品質與證據標注', '核心知識', '利弊與取捨', '來源'], '無假之關聯章(下游重投影時會連同其後內容刪除)')
+        })
+
+        it('無標題之筆記項(對照):H1、frontmatter、記錄之標題為空字串;預篩提示詞之摘錄取正文,無正文取來源摘要,皆無者無字', () => {
+            const d = createSummarizeDomain({})
+            assert.ok(d.renderNoteBody({ summary: '重點' }, { title: 't', sourceName: 's', url: 'u' }, d.normalizeQuality({})).startsWith('# \n'))
+            const n = buildNote({ k: { summary: '重點' }, doc: { id: 'd1' }, domain: d, notesDir: 'notes', nowIso: '2026-10-04T10:00:00+08:00' })
+            assert.deepEqual([n.front.title, n.record.title], ['', ''])
+            const lines = createTriageDomain({}).buildPrompt([
+                { title: '甲', sourceName: 'S', text: '正文\n一', feedText: '摘要一' }, { title: '乙', sourceName: 'S', feedText: '摘要\n二' }, { title: '丙', sourceName: 'S' },
+            ]).split('\n').filter((l) => /^[123]\. 【/.test(l))
+            assert.deepEqual(lines, ['1. 【甲】（S）正文 一', '2. 【乙】（S）摘要 二', '3. 【丙】（S）（無內文片段）'])
+        })
+
+        it('標題寫成單行:md 之 H1、frontmatter、記錄同一值(換行與全形空格皆成一個半形空格);原文標題與一句話重點之全形空格同', () => {
+            for (const title of ['恆星\n分類', '恆星　分類']) {
+                const r = landOf({ title })
+                assert.equal(r.lines[0], '# 恆星 分類', JSON.stringify(title))
+                assert.deepEqual([r.md.front.title, r.record.title], ['恆星 分類', '恆星 分類'], JSON.stringify(title))
+            }
+            const w = landOf({ summary: '依光譜型　分類' }, { title: '恆星　之分類' })
+            assert.ok(w.lines.includes('依光譜型 分類') && w.lines.includes('- 原文標題：恆星 之分類'), w.lines.join('\n'))
+            assert.deepEqual([w.record.summary, summaryTextOf(w.md)], ['依光譜型 分類', '依光譜型 分類'])
+        })
+
+        it('一句話重點去掉值首之 #、~~~ 與未關閉之 ```:寫入之列、讀回值與記錄皆為去後之文字,SS2 合格;對照:#重點、7 個 #、只在值尾之 ~~~、行內程式碼起首者不去', () => {
+            const cases = [
+                ['## 重點 依光譜型分類', '重點 依光譜型分類'],
+                ['# 重點 依光譜型分類', '重點 依光譜型分類'],
+                ['# ~~~ 重點 依光譜型分類 ~~~', '重點 依光譜型分類'],
+                [`${FENCE}js foo()`, 'js foo()'],
+            ]
+            const same = ['#重點 甲', '####### 重點 甲', '重點 甲 ~~~', `${FENCE}x${FENCE} 甲`]
+            for (const [summary, want] of [...cases, ...same.map((x) => [x, x])]) {
+                const r = landOf({ summary })
+                assert.deepEqual(r.lines.slice(2, 6), ['## 一句話重點', '', want, ''], summary)
+                assert.deepEqual([r.record.summary, summaryTextOf(r.md), r.ss2], [want, want, ['pass', '']], summary)
+                assert.deepEqual([r.chapters, keyPointsOf(r)], [BASE_CHAPTERS, ['主序星', '紅巨星']], summary)
+            }
+        })
+
+        it('清單項去掉值首會開啟程式碼區塊之圍欄(只有一項重點亦整項讀回,SS2 合格);對照:行內程式碼起首、只在值尾之 ~~~、# 起首者不去', () => {
+            const cases = [
+                ['~~~js\nfoo()\n~~~', 'js foo()'],
+                [`${FENCE}js\nfoo()\n${FENCE}`, `${FENCE}js foo() ${FENCE}`],
+                [`${FENCE}js\nfoo()`, 'js foo()'],
+                ['第一點\n  - 子項甲\n  - 子項乙', '第一點 - 子項甲 - 子項乙'],
+            ]
+            const same = [`${FENCE}x${FENCE} 甲`, '甲 ~~~', '# 甲']
+            for (const [kp, want] of [...cases, ...same.map((x) => [x, x])]) {
+                const r = landOf({ key_points: [kp] })
+                const at = r.lines.indexOf('## 核心知識')
+                assert.deepEqual(r.lines.slice(at + 1, at + 4), ['', `- ${want}`, ''], JSON.stringify(kp))
+                assert.deepEqual([keyPointsOf(r), r.ss2], [[want], ['pass', '']], JSON.stringify(kp))
+            }
+        })
+
+        it('去後為空之項不寫入:重點之「~~~」一項略過;利弊兩欄與該章之有無以清理後之項數判', () => {
+            const r = landOf({ key_points: ['~~~', '紅巨星'] })
+            assert.deepEqual([keyPointsOf(r), r.lines.filter((l) => l.startsWith('- ~~~') || l === '- ')], [['紅巨星'], []])
+            const chapter = (x) => x.lines.slice(x.lines.indexOf('## 利弊與取捨'), x.lines.indexOf('## 來源'))
+            assert.deepEqual(landOf({ pros: ['~~~'], cons: ['~~~'] }).chapters, BASE_CHAPTERS, '兩欄皆空 → 無該章')
+            assert.deepEqual(chapter(landOf({ pros: ['~~~'], cons: ['貴'] })), ['## 利弊與取捨', '', '**侷限／弊**', '', '- 貴', ''], '只有弊')
+            assert.deepEqual(chapter(landOf({ pros: ['準'], cons: ['~~~'] })), ['## 利弊與取捨', '', '**優勢／利**', '', '- 準', '', ''], '只有利')
+        })
+
+        it('筆記版型之參數表(共用函數 mdTable):直線寫成 \\|、標籤起首之 < 寫成 &lt;、數字 0 與 false 照寫、陣列與物件為空格;一參數一列,其後之參數不落在表外', () => {
+            const d = createSummarizeDomain({})
+            const rowsOf = (p) => {
+                const lines = d.renderNoteBody({ title: 'T', key_points: ['k'], parameters: [p, { name: '門檻', value: '0.5', note: '' }] }, { title: 't', sourceName: 's', url: 'u' }, d.normalizeQuality({})).split('\n')
+                const at = lines.indexOf('## 關鍵參數')
+                return lines.slice(at + 1, at + 7)
+            }
+            const table = (row) => ['', '| 參數 | 值／區間 | 說明 |', '| --- | --- | --- |', row, '| 門檻 | 0.5 |  |', '']
+            assert.deepEqual(rowsOf({ name: 'a|b', value: '1|2', note: 'c|d' }), table('| a\\|b | 1\\|2 | c\\|d |'), '直線')
+            assert.deepEqual(rowsOf({ name: '<T> 型別', value: '1', note: '甲' }), table('| &lt;T> 型別 | 1 | 甲 |'), '標籤起首')
+            assert.deepEqual(rowsOf({ name: '下限', value: 0, note: false }), table('| 下限 | 0 | false |'), '0 與 false')
+            assert.deepEqual(rowsOf({ name: '範圍', value: ['甲', '乙'], note: { x: 1 } }), table('| 範圍 |  |  |'), '陣列與物件')
+            assert.deepEqual(rowsOf(null), table('|  |  |  |'), '非物件之參數為空白列(對照:改前即是)')
         })
 
         it('來源章:內文取得方式之顯示名取抓取套件(feed／abstract／其餘為原網頁全文);處理範圍小於原文者另加截斷明示一行,未截斷者版型不變', () => {

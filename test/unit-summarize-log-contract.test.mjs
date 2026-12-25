@@ -2,11 +2,14 @@
 //   須對得上本套件實際產出之日誌與 report
 // 規則(出自 logContract 檔頭):
 //   ①SUMMARIZE_LOG_KNOWN／SUMMARIZE_LOG_MUST_SEE 之每一條皆須在本套件之實際日誌(WARN 行)出現;已知字樣命中之行除非另含必看字樣,否則不列;
-//     必看字樣為純文字、行內含已知字樣亦須見;兩者為摘要專屬者、批次機制之 AI_BATCH_*(含套用前覆核)與抓取套件核心件之 CORE_LOG_* 之聯集
+//     必看字樣為純文字、行內含已知字樣亦須見;兩者為摘要專屬者、批次機制之 AI_BATCH_*(含套用前覆核)與抓取套件核心件之 CORE_LOG_* 之聯集。
+//     抓取套件核心件之 CORE_LOG_MUST_SEE 由該套件以實際日誌驗證(鎖檔、逾時而未落定之階段等,本套件之情境不產生),本檔只驗其中經批次失敗之行出現之
+//     「本機網路不通」;其餘各項驗其與已知字樣同在一行時仍命中必看字樣
 //   ②不收過寬之字樣(只寫「預篩」者會吞掉摘要段「…皆無預篩結果…」之設定錯誤警告)、不收已無發出者之字樣
 //   ③SUMMARIZE_LOG_PARSE 之正則解析實際日誌檔之段落完成行與積壓行,所得數字＝該輪 report 之 detail／stats
 //   ④SUMMARIZE_REPORT_KEYS:階段名、子階段鍵、統計鍵與實際 report 一致;各子階段 detail 之鍵集＝實際 report(含各條件路徑)之聯集——
 //     實際 report 不得有未列之鍵,列了之鍵亦須在某一實際 report 出現
+//   ⑤一筆日誌一列:摘要段日誌之標題與模型之值(類別、標籤)含換行者壓成單行再寫——巡檢逐列判讀,必看字樣、等級與原因須在同一列
 // 執行:自套件根 node <mocha> test/unit-summarize-log-contract.test.mjs(暫存 test/_tmp/summarize-log-contract-<pid>,測完即刪;真 LMDB、
 //   AI 為替身或指向無人監聽之埠 8841,不連外網)
 
@@ -17,16 +20,15 @@ import { memStore, scanSource, acquireLock, genClockTZ } from './tools/captureFo
 import {
     PKG_ROOT, DEAD_PORT, logsOf, tmpRoot, removeRoots, resetConceptFold, rawDoc, itemOf, scriptedAi, buildTestSummarize, withStores, seedDocs, subReport, fileLogFactory,
 } from './tools/summarizeTestKit.mjs'
-import { defineMw } from '../src/core/capturePackage.mjs'
 import { resolveSummarizeSettings } from '../src/core/summarizeSettings.mjs'
 import { createSummarizeDomain } from '../src/domain/noteDomain.mjs'
-import { stageSummarize } from '../src/stages/noteStage.mjs'
+import { stageSummarize, mwRenderNote } from '../src/stages/noteStage.mjs'
 import { SUMMARIZE_DOC_STATUS } from '../src/stores/docStatus.mjs'
 import { TAXONOMY_STATE_FILE } from '../src/stores/taxonomy.mjs'
 import { createSummarizeObject, SUMMARIZE_STAGE_KEYS } from '../src/summarizeObject.mjs'
 import { SUMMARIZE_LOG_KNOWN, SUMMARIZE_LOG_MUST_SEE, SUMMARIZE_LOG_PARSE, SUMMARIZE_REPORT_KEYS } from '../src/logContract.mjs'
 import { AI_BATCH_LOG_KNOWN, AI_BATCH_REVIEW_LOG_KNOWN, AI_BATCH_LOG_MUST_SEE } from '../src/core/stages/aiBatchStage.mjs'
-import { CORE_LOG_KNOWN, CORE_LOG_MUST_SEE } from '../src/core/capturePackage.mjs'
+import { CORE_LOG_KNOWN, CORE_LOG_MUST_SEE, defineMw, makeMsg, runChainOverMsgs } from '../src/core/capturePackage.mjs'
 
 const KNOWN = new RegExp(SUMMARIZE_LOG_KNOWN.join('|'))
 const MUST_SEE = new RegExp(SUMMARIZE_LOG_MUST_SEE.join('|'))
@@ -203,13 +205,24 @@ describe('unit-summarize-log-contract', function() {
             assert.deepEqual(miss, [], `未在實際日誌出現之已知字樣(情境未涵蓋或字樣已改):\n${lines.join('\n')}`)
         })
 
-        it('①必看字樣:每一條皆命中實際日誌之 WARN 行;行首為已知字樣者(批次 AI 失敗＋本機網路不通)仍須見', () => {
+        it('①必看字樣:本套件之日誌所出者(抓取套件核心件之各項只驗「本機網路不通」)每一條皆命中實際日誌之 WARN 行;行首為已知字樣者(批次 AI 失敗＋本機網路不通)仍須見', () => {
             const lines = warnLines()
-            const miss = SUMMARIZE_LOG_MUST_SEE.filter((p) => !lines.some((l) => l.includes(p)))
+            const own = SUMMARIZE_LOG_MUST_SEE.filter((p) => !CORE_LOG_MUST_SEE.includes(p) || p === '本機網路不通')
+            assert.ok(own.includes('本機網路不通'), '前提:本套件之必看字樣含「本機網路不通」')
+            const miss = own.filter((p) => !lines.some((l) => l.includes(p)))
             assert.deepEqual(miss, [], `未在實際日誌出現之必看字樣:\n${lines.join('\n')}`)
             const net = lines.find((l) => l.includes('本機網路不通'))
             assert.ok(KNOWN.test(net) && MUST_SEE.test(net), `斷網之行之行首為已知之「批次 AI 失敗」,仍須見:${net}`)
             assert.match(net, /^WARN 批次 AI 失敗（本機網路不通（不計此次之失敗）：/)
+        })
+
+        it('①必看字樣:抓取套件核心件之 CORE_LOG_MUST_SEE 每一項,與已知字樣同在一行(「略過本輪」之行)時仍命中本套件之必看字樣——巡檢照列', () => {
+            assert.ok(CORE_LOG_MUST_SEE.length > 1, '前提:不只「本機網路不通」一項')
+            for (const p of CORE_LOG_MUST_SEE) {
+                const line = `WARN 管道[知識摘要] 略過本輪：${p}（示意）`
+                assert.ok(KNOWN.test(line), `前提:該行命中已知字樣:${line}`)
+                assert.ok(MUST_SEE.test(line), `仍須見:${line}`)
+            }
         })
 
         it('實際日誌之代表行逐字:未涵蓋與整批失敗之終態、預篩放行、逐項鏈異常、分類法守門、md 讀不到、時間預算守門、覆核中止、略過本輪、調度層事件', () => {
@@ -260,6 +273,59 @@ describe('unit-summarize-log-contract', function() {
             assert.ok(logCalls >= 40, `日誌呼叫之行過少(掃描空洞):${logCalls}`)
             assert.deepEqual(hits, [])
             assert.deepEqual(warnLines().filter((l) => RETIRED.some((p) => new RegExp(p).test(l))), [])
+        })
+    })
+
+    // ══════════════════════════ 一筆一列 ══════════════════════════
+    describe('一筆日誌一列', function() {
+
+        const TITLE = '甲文件\n乙副標\r\n丙'
+
+        /** 以真實日誌檔跑一輪,回傳日誌之各列 */
+        const rowsOf = async (name, cfg, docs) => {
+            const dir = dirOf(name)
+            let flow = null
+            ;({ flow } = buildTestSummarize(dir, { ...cfg, logFactory: fileLogFactory(() => flow) }))
+            await seedDocs(flow, docs)
+            const rep = await flow.run()
+            return fs.readFileSync(rep.summaryFile.replace(/-run\.json$/, '-run.log'), 'utf8').split('\n').filter(Boolean)
+        }
+        /** 模型只回一項(標題含換行者,替身自提示詞解析所得之標題不全,故明給) */
+        const oneItem = (o = {}) => scriptedAi((role) => (role === 'summarize' ? [itemOf(1, '甲', o)] : undefined))
+        const boom = defineMw({
+            name: 'boom',
+            handle: async () => {
+                throw new Error('寫入層\n壞了')
+            },
+        })
+        const SCENARIOS = {
+            略過: [{ summarize: NO_TRIAGE, aiAdapter: oneItem({ relevant: false, reason: '例行公告\n第二行' }) }, {}, /摘要：略過\[甲文件 乙副標 丙\] → 保留線索 0 筆$/],
+            清單外類別: [{ summarize: NO_TRIAGE, aiAdapter: oneItem({ category: '新類\n別' }) }, {}, /摘要分類\[[^\]]+\]：「新類 別」不在分類清單，落「[^」]+」（原值存 categoryRaw）$/],
+            可疑標籤: [{ summarize: NO_TRIAGE, aiAdapter: oneItem({ concepts: ['研究\n方法（甲）', '適用條件'] }) }, {}, /摘要標籤可疑\[[^\]]+\]：「研究 方法[（(]甲[）)]」（括號說明或多概念/],
+            批次失敗之終態: [{ summarize: NO_TRIAGE, aiAdapter: scriptedAi(() => 'fail') }, { summarizeTries: 2 }, /WARN.* 摘要：\[甲文件 乙副標 丙\] 摘要批次失敗.*（第 3 次），標為 summarize-failed$/],
+            逐項鏈異常: [{ summarize: NO_TRIAGE, aiAdapter: oneItem(), stageOpts: { summarize: { tap: { persistNote: { before: [boom] } } } } }, {}, /WARN.* 摘要：\[甲文件 乙副標 丙\] 逐項鏈異常：.*寫入層 壞了.*（第 1 次；程式或寫入問題，不標終態，修復後重做）$/],
+        }
+
+        it('⑤標題、類別、標籤含換行者:日誌檔之每一列皆以時刻與等級起首(無斷列),該筆之字樣與原因同在一列;警告之行其必看或已知字樣亦在該列', async () => {
+            for (const [name, [cfg, doc, re]] of Object.entries(SCENARIOS)) {
+                const rows = await rowsOf(`row${Object.keys(SCENARIOS).indexOf(name)}`, cfg, [rawDoc('r1', { title: TITLE, ...doc })])
+                const broken = rows.filter((l) => !/^\[[^\]]+\] (?:INFO|WARN|ERROR) +\S/.test(l))
+                assert.deepEqual(broken, [], name)
+                const hit = rows.filter((l) => re.test(l))
+                assert.equal(hit.length, 1, `${name}\n${rows.join('\n')}`)
+                if (/WARN/.test(hit[0])) assert.ok(KNOWN.test(hit[0]) || MUST_SEE.test(hit[0]), hit[0])
+            }
+        })
+
+        it('⑤自訂契約所給之標籤與類別照原樣傳入者亦壓成單行(內建契約之標籤於組裝時已為單行)', async () => {
+            const lg = logsOf().factory()
+            const contract = { kind: 'x', fields: {}, standards: [], buildNote: () => ({ record: { id: 'x1', docId: 'd1' }, md: null, concepts: ['概念\n甲、\n概念乙'], category: '其\n他', categoryRaw: '新\n類' }) }
+            const msg = makeMsg('doc', { doc: { id: 'd1' }, _aiItem: {}, _domain: { contract } })
+            await runChainOverMsgs({ chain: [mwRenderNote()], ctx: { deps: { dirs: {}, clock: { iso8: () => 'T0' } }, log: lg }, msgs: [msg] })
+            assert.deepEqual(lg.lines, [
+                'INFO 摘要標籤可疑[x1]：「概念 甲、 概念乙」（括號說明或多概念；只計數，清理見 suggestConceptRenames）',
+                'INFO 摘要分類[x1]：「新 類」不在分類清單，落「其 他」（原值存 categoryRaw）',
+            ])
         })
     })
 

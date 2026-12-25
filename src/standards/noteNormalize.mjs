@@ -17,7 +17,8 @@
 
 import isobj from 'wsemi/src/isobj.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
-import { resolveLocale, scriptOf, cutAtBoundary, strOf } from '../core/capturePackage.mjs'
+import strOneline from 'wsemi/src/strOneline.mjs'
+import { resolveLocale, scriptOf, cutAtBoundary, cutAtChar, strOf } from '../core/capturePackage.mjs'
 import { conceptLabelProblem, CONCEPT_COUNT, conceptCountDetail, standardsVocabOf } from './noteStandards.mjs'
 
 /** 清單欄位(AI 輸出;依摘要提示詞) */
@@ -105,7 +106,7 @@ export function contractFieldProblems(item, fields) {
 }
 
 /**
- * 訊息用之短文字(壓空白、去頭尾空白;逾 n 字截斷並加「…」)——納入閘之移除紀錄、修補紀錄與待判原因同一寫法
+ * 訊息用之短文字(壓空白、去頭尾空白;逾 n 字截斷並加「…」,不切開字元)——納入閘之移除紀錄、修補紀錄與待判原因同一寫法
  *
  * @param {*} s 輸入文字
  * @param {Integer} [n=40] 輸入字數上限
@@ -115,8 +116,8 @@ export function contractFieldProblems(item, fields) {
  * // => 甲 乙 一二三…
  */
 export function shortText(s, n = 40) {
-    const t = String(s ?? '').replace(/\s+/g, ' ').trim()
-    return t.length > n ? `${t.slice(0, n)}…` : t
+    const t = strOneline(String(s ?? ''))
+    return t.length > n ? `${cutAtChar(t, n)}…` : t
 }
 
 /**

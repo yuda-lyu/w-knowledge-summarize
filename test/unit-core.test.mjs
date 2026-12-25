@@ -12,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { memStore, setConceptFold, conceptFoldsOf } from './tools/captureForTest.mjs'
 import { renderFrontmatter, parseFrontmatter, writeMd, mdText, readMd, section, sectionOf, dropSection, summaryTextOf, SUMMARY_SECTION } from '../src/core/md/md.mjs'
 import { NON_CONTENT_SECTIONS, noteContentText, sectionBodyOf, sectionItemsOf, originalTitleOf, publishedOf, evidenceNoteOf, noteMaterialText } from '../src/core/md/noteContent.mjs'
+import * as SECTIONS from '../src/core/md/sections.mjs'
 import { PANEL_UNSURE, PANEL_WHY, PANEL_WHY_LABELS, decidePanel, needThird, panelSeats } from '../src/core/standards/panel.mjs'
 import { PANEL_SCHEMA, panelGroupOf, panelFindingsOf, panelSameProviderWarnings, panelSeatRowsOf } from '../src/core/standards/panelConfig.mjs'
 import { PANEL_STAGES, PANEL_THIRD_STOP, runPanelPage } from '../src/core/standards/panelRun.mjs'
@@ -162,6 +163,89 @@ describe('unit-core', function() {
             writeMd(f, { title: 'T' }, '# T\n\n## 一句話重點\n\n只有一章')
             assert.equal(summaryTextOf(readMd(f)), '只有一章')
         })
+
+        // ── 切章(core/md/sections 之 sectionsOf;sectionOf、dropSection 皆經之)──
+        const FENCE = '```'
+
+        it('sectionOf:程式碼區塊內之 ## 不是章(真章在其後亦取真章);標題可縮排 1 至 3 格、可有結尾之 #;空標題 ## 亦止住前一章', () => {
+            const fenced = `前言\n\n## 範例\n\n${FENCE}\n## 核心知識\n- 假\n${FENCE}\n\n## 核心知識\n\n- 真\n\n## 來源\n\n- x`
+            const start = fenced.lastIndexOf('## 核心知識')
+            assert.deepEqual(sectionOf(fenced, '核心知識'), { start, end: fenced.indexOf('\n## 來源'), text: '## 核心知識\n\n- 真\n' })
+            assert.equal(sectionOf(fenced, '範例').text, `## 範例\n\n${FENCE}\n## 核心知識\n- 假\n${FENCE}\n`, '含區塊之章不被區塊內之 ## 切斷')
+            for (const sp of [' ', '   ']) {
+                const body = `## 甲\n\n內容甲\n\n${sp}## 乙\n\n內容乙\n\n## 丙\n\n內容丙`
+                assert.deepEqual([sectionOf(body, '甲').text, sectionOf(body, '乙').text], ['## 甲\n\n內容甲\n', `${sp}## 乙\n\n內容乙\n`], `縮排 ${sp.length} 格`)
+            }
+            assert.equal(sectionOf('## 甲 ##\n\n內容甲\n\n## 乙\n\n內容乙', '甲').text, '## 甲 ##\n\n內容甲\n', '結尾之 #')
+            assert.equal(sectionOf('## 甲\n\n內容甲\n\n##\n\n無題之文', '甲').text, '## 甲\n\n內容甲\n', '空標題')
+        })
+
+        it('sectionOf:來源章與下游投影章止於一級標題;章名後接註記之投影章同;章名相符而為一級標題者不是章', () => {
+            for (const title of ['來源', '關聯', '⚠ 衝突與反例', '關聯 (3)']) {
+                const body = `## ${title}\n\n- 原文標題：甲\n\n# 附錄\n\n附錄之文\n\n## 後章\n\n- r`
+                assert.equal(sectionOf(body, title).text, `## ${title}\n\n- 原文標題：甲\n`, title)
+            }
+            assert.equal(sectionOf('## 甲\n\n內容\n\n# 關聯\n\n文', '關聯'), null, '一級標題「關聯」不是投影章')
+        })
+
+        it('sectionOf(對照):內容章不止於一級標題;縮排四格不是標題;未關閉之程式碼區塊不吞其後之章;CRLF 下 start／end 對原字串', () => {
+            assert.equal(sectionOf('## 甲\n\n內容甲\n\n# 小標\n\n小標之文\n\n## 乙\n\nx', '甲').text, '## 甲\n\n內容甲\n\n# 小標\n\n小標之文\n')
+            const four = '## 甲\n\n    ## 乙\n\n內容'
+            assert.deepEqual([sectionOf(four, '乙'), sectionOf(four, '甲').text], [null, four])
+            const open = `## 甲\n\n${FENCE}\n例\n\n## 乙\n\n內容乙`
+            assert.deepEqual([sectionOf(open, '甲').text, sectionOf(open, '乙').text], [`## 甲\n\n${FENCE}\n例\n`, '## 乙\n\n內容乙'])
+            const crlf = '前言\r\n\r\n## 甲\r\n\r\n內容甲\r\n\r\n## 來源\r\n\r\n- 原文標題：乙\r\n'
+            for (const [title, text] of [['甲', '## 甲\r\n\r\n內容甲\r\n\r'], ['來源', '## 來源\r\n\r\n- 原文標題：乙\r\n']]) {
+                const s = sectionOf(crlf, title)
+                assert.deepEqual([crlf.slice(s.start, s.end), s.text], [text, text], title)
+            }
+        })
+
+        it('重算下游投影章之用法(反覆移除至無此章,再附新章;連續 3 次):區塊內之「## 關聯」與其後之要點、投影章後之「# 附錄」皆保留,投影章只有一個;投影章之標題縮排或以 ## 結尾者不疊出兩章', () => {
+            const project = (body) => {
+                let b = body
+                for (let i = 0; i < 9 && sectionOf(b, '關聯'); i++) b = dropSection(b, '關聯')
+                return `${b}\n\n## 關聯\n\n- 新連結\n`
+            }
+            const chaptersOf = (b) => b.split('\n').filter((l) => /^ {0,3}## 關聯/.test(l)).length
+            const inFence = `## 核心知識\n\n${FENCE}\n## 關聯\n- 例\n${FENCE}\n- 區塊後之要點\n\n## 關聯\n\n- 舊連結\n\n# 附錄\n\n附錄之文`
+            let a = inFence
+            for (let i = 0; i < 3; i++) a = project(a)
+            assert.equal(a, `## 核心知識\n\n${FENCE}\n## 關聯\n- 例\n${FENCE}\n- 區塊後之要點\n\n# 附錄\n\n附錄之文\n\n## 關聯\n\n- 新連結\n`)
+            for (const head of ['  ## 關聯', '## 關聯 ##']) {
+                let b = `## 核心知識\n\n- 甲\n\n${head}\n\n- 舊連結`
+                for (let i = 0; i < 3; i++) b = project(b)
+                assert.deepEqual([b, chaptersOf(b)], ['## 核心知識\n\n- 甲\n\n## 關聯\n\n- 新連結\n', 1], head)
+            }
+        })
+
+        it('section:陣列之各項壓成單行、去掉值首之圍欄,去後為空者略過(全空者無此章);字串內容照寫(對照)', () => {
+            assert.equal(section('重點', ['甲\n## 乙\n- 丙', '~~~', '~~~js\nfoo()\n~~~', '甲　乙']), '## 重點\n\n- 甲 ## 乙 - 丙\n- js foo()\n- 甲 乙')
+            assert.equal(section('重點', ['~~~']), '')
+            assert.equal(section('重點', '第一行\n第二行'), '## 重點\n\n第一行\n第二行', '字串內容之路徑不改')
+        })
+
+        it('sectionOf:來源章後之同名一級標題段在二級標題之前者,仍取二級標題之章;dropSection 只移除該章', () => {
+            const body = '## 來源\n\n- 甲\n# 關聯\n\n- 乙\n\n## 關聯\n\n- 丙\n'
+            assert.equal(sectionOf(body, '關聯')?.text.trim(), '## 關聯\n\n- 丙')
+            assert.equal(sectionOf('## 來源\n\n- 甲\n# 關聯\n\n- 乙\n', '關聯'), null)
+            assert.ok(dropSection(body, '關聯').includes('# 關聯\n\n- 乙') && !dropSection(body, '關聯').includes('丙'))
+        })
+
+        it('sectionOf、dropSection、summaryTextOf:同名之章取第一個', () => {
+            const body = '## 一句話重點\n\n先\n\n## 核心知識\n\n- 甲\n\n## 一句話重點\n\n後'
+            assert.equal(sectionOf(body, '一句話重點').text, '## 一句話重點\n\n先\n')
+            assert.equal(dropSection(body, '一句話重點'), '## 核心知識\n\n- 甲\n\n## 一句話重點\n\n後')
+            assert.equal(summaryTextOf({ front: {}, body }), '先')
+        })
+
+        it('section(對照):陣列中轉字串後為空之項(null、0、false、空白)略過', () => {
+            assert.equal(section('甲', [0, false, null, ' ', '乙']), '## 甲\n\n- 乙')
+        })
+
+        it('summaryTextOf:一句話重點章之標題縮排或以 ## 結尾者亦讀得到(標題行不計入)', () => {
+            for (const head of ['  ## 一句話重點', '## 一句話重點 ##', '##\t一句話重點']) assert.equal(summaryTextOf({ front: {}, body: `# T\n\n${head}\n\n依光譜型分類\n\n## 核心知識\n\n- k` }), '依光譜型分類', head)
+        })
     })
 
     // ══════════════════════════ md/noteContent ══════════════════════════
@@ -194,6 +278,11 @@ describe('unit-core', function() {
             assert.equal(originalTitleOf(null), '')
             assert.equal(noteContentText(body), '# 標題\n\n## 一句話重點\n\n重點\n')
             assert.deepEqual(NON_CONTENT_SECTIONS, ['來源', '關聯', '⚠ 衝突與反例'])
+        })
+
+        it('sectionBodyOf:章標題縮排或以 ## 結尾者標題行不計入;CRLF 檔之多行章內文不帶 \\r', () => {
+            for (const head of ['  ## 核心知識 ##', '## 核心知識', '##\t核心知識']) assert.equal(sectionBodyOf(`${head}\n\n文字`, '核心知識'), '文字', head)
+            assert.equal(sectionBodyOf('## 核心知識\r\n\r\n甲\r\n乙\r\n', '核心知識'), '甲\n乙')
         })
 
         it('sectionItemsOf:某章之條列項(「- 」「* 」起首之行,去前綴與頭尾空白、略空項與非條列行);無此章回 [];CRLF 容之——下游讀條列章之讀法只此一份', () => {
@@ -254,11 +343,143 @@ describe('unit-core', function() {
             assert.equal(noteMaterialText('# T\n\n## 核心知識\n\n- k'), '\n# T\n\n## 核心知識\n\n- k', '無來源章 → 原文標題為空')
             assert.equal(noteMaterialText(null), '\n')
         })
+
+        // ── 清單項(core/md/sections 之 listItemsOf)──
+        const FENCE = '```'
+        const itemsIn = (lines) => sectionItemsOf(`## 核心知識\n\n${lines.join('\n')}\n\n## 來源\n\n- x`, '核心知識')
+
+        it('sectionItemsOf:程式碼區塊內之清單列不是項(反引號與波浪、頂層與項內),區塊後之項照讀', () => {
+            for (const mark of [FENCE, '~~~']) {
+                assert.deepEqual(itemsIn(['- 甲', '', mark, '- 例', '* 例二', mark, '', '- 乙']), ['甲', '乙'], `頂層 ${mark}`)
+                assert.deepEqual(itemsIn(['- 甲', `  ${mark}js`, '  - 例', `  ${mark}`, '- 乙']), ['甲', '乙'], `項內 ${mark}`)
+            }
+        })
+
+        it('sectionItemsOf:圍欄與清單記號同一行者(其間 1、2、3 個空白)——該列不是項,區塊內之列亦不是,區塊後之項照讀', () => {
+            for (const mark of [FENCE, '~~~']) {
+                for (const n of [1, 2, 3]) {
+                    const pad = ' '.repeat(n)
+                    assert.deepEqual(itemsIn([`-${pad}${mark}`, '  - 例', `  ${mark}`, '- 乙']), ['乙'], `${mark},${n} 個空白`)
+                }
+            }
+            assert.deepEqual(itemsIn(['- ~~~甲', '- ~~~', '- 乙']), ['乙'], '以圍欄起首之項')
+        })
+
+        it('sectionItemsOf:章之標題縮排、以 ## 結尾、## 後為 Tab 者亦讀得到;清單記號後為 Tab 或全形空格者照讀(對照)', () => {
+            for (const head of ['  ## 核心知識', '## 核心知識 ##', '##\t核心知識', '##  核心知識　']) assert.deepEqual(sectionItemsOf(`${head}\n\n- 甲\n- 乙\n\n## 來源\n\n- x`, '核心知識'), ['甲', '乙'], head)
+            assert.deepEqual(itemsIn(['-\t甲', '-　乙', '\t- 丙']), ['甲', '乙', '丙'])
+        })
+
+        it('sectionItemsOf(對照):行內程式碼起首之項照讀;未關閉之區塊不吞其後之項;項間之一級標題行不影響', () => {
+            assert.deepEqual(itemsIn([`- ${FENCE}x${FENCE} 甲`, '- 乙']), [`${FENCE}x${FENCE} 甲`, '乙'])
+            assert.deepEqual(itemsIn(['- 甲', FENCE, '- 乙', '- 丙']), ['甲', '乙', '丙'])
+            assert.deepEqual(itemsIn(['- 甲', '# 小標', '- 乙']), ['甲', '乙'])
+        })
+
+        it('sectionItemsOf:既有筆記之兩個多行程式碼要點(值照原樣寫入,結尾圍欄在行首)——兩者之結尾與起首配成一對,其間之項讀不到(Markdown 之區塊規則;檔頭【已知限制】)', () => {
+            assert.deepEqual(itemsIn([`- ${FENCE}js`, 'foo()', FENCE, '- 乙', `- ${FENCE}js`, 'bar()', FENCE, '- 丙']), ['丙'])
+        })
+
+        it('noteContentText:程式碼區塊內之「## 來源」不是來源章;來源章後由一級標題起之段落算內容(標題恰為「關聯」亦然);各章間之空行不變', () => {
+            const body = `# 標題\n\n## 核心知識\n\n${FENCE}\n## 來源\n${FENCE}\n- 甲\n\n## 來源\n\n- 原文標題：乙\n\n# 關聯\n\n尾文\n\n## 關聯\n\n- r\n`
+            assert.equal(noteContentText(body), `# 標題\n\n## 核心知識\n\n${FENCE}\n## 來源\n${FENCE}\n- 甲\n\n# 關聯\n\n尾文\n`)
+            assert.equal(noteContentText(body.replace(/\n/g, '\r\n')), noteContentText(body), 'CRLF 檔同')
+            assert.equal(originalTitleOf(body), '乙')
+        })
     })
 
     // ══════════════════════════ standards/panel ══════════════════════════
     // 規格:兩席明確且一致、供應者不同才成立;兩席不一致 → 第三席(與成對之那票不同供應者)裁定;仍無多數 → 未能判定(入待判登錄);
     //   兩份成交之供應者相同 → 不算獨立;未能判定不算合格
+    describe('md/sections(內部檔:切章、清單項與寫入值之單行化)', function() {
+
+        const { SOURCE_LOST_DETAIL, isNonContent, sectionsOf, joinSections, sourceLostOf, listItemsOf, valueLineOf, summaryLineOf } = SECTIONS
+
+        it('sectionsOf:各段之 level、title、text、sep(與下一段之間之換行不入 text)依序相接即原文,位移對原字串;joinSections 篩選後末段不補換行;無內容為空陣列', () => {
+            const body = '# 太陽\n\n## 核心知識\n\n- 甲\n# 小標\n\n## 來源\n\n- 乙\n# 附錄\n'
+            const ss = sectionsOf(body)
+            assert.deepEqual(ss.map((s) => [s.level, s.title, s.text, s.sep]), [
+                [0, '', '# 太陽\n', '\n'],
+                [2, '核心知識', '## 核心知識\n\n- 甲\n# 小標\n', '\n'],
+                [2, '來源', '## 來源\n\n- 乙', '\n'],
+                [1, '附錄', '# 附錄\n', ''],
+            ])
+            assert.deepEqual(ss.map((s) => body.slice(s.start, s.end)), ss.map((s) => s.text))
+            assert.equal(joinSections(ss), body)
+            assert.equal(joinSections(ss.slice(0, 2)), '# 太陽\n\n## 核心知識\n\n- 甲\n# 小標\n')
+            assert.deepEqual([sectionsOf(''), sectionsOf(null), sectionsOf(undefined), noteContentText(null)], [[], [], [], ''])
+        })
+
+        it('isNonContent:章名相同或其後接半形空格與註記者;只以該字樣起首之章名(來源說明、關聯性)為內容章,不止於一級標題', () => {
+            assert.deepEqual(['來源', '來源 (2)', '關聯', '⚠ 衝突與反例 (3)', '來源說明', '關聯性', '來源（二）'].map((title) => isNonContent({ level: 2, title })), [true, true, true, true, false, false, false])
+            assert.equal(isNonContent({ level: 1, title: '來源' }), false)
+            const body = '## 來源說明\n\n- 甲\n# 小標\n\n## 關聯性\n\n- 乙\n# 附錄\n'
+            assert.deepEqual([sectionsOf(body).map((s) => [s.level, s.title]), noteContentText(body)], [[[2, '來源說明'], [2, '關聯性']], body])
+        })
+
+        it('sectionsOf:來源章後之連續一級標題段併為一段;該段帶 afterSource(來源章之後 true、投影章之後 false),其餘之段不帶', () => {
+            assert.deepEqual(sectionsOf('## 來源\n- u\n# 附一\na\n# 附二\nb').map((s) => [s.level, s.title, s.text]), [[2, '來源', '## 來源\n- u'], [1, '附一', '# 附一\na\n# 附二\nb']])
+            const ss = sectionsOf('# 太陽\n\n## 來源 (2)\n- u\n# 附一\na\n\n## 關聯\n- r\n# 附二\nb')
+            assert.deepEqual(ss.map((s) => [s.level, s.title, s.afterSource]), [[0, '', undefined], [2, '來源 (2)', undefined], [1, '附一', true], [2, '關聯', undefined], [1, '附二', false]])
+        })
+
+        it('sourceLostOf:來源章標題落在程式碼區塊內(沒有關閉之圍欄與其後之圍欄配對)而切章得不到來源章者為真;讀得到、本來就沒有來源章、章名不同、標題後第一個非空行不是原文標題行者為假', () => {
+            const F = '```'
+            const lostBy = (head, nl = '\n', first = '- 原文標題：乙') => ['## 核心知識', '', '- 甲', F, '', head, '', first, '', '## 附註', '', F, 'x', F, ''].join(nl)
+            const lost = lostBy('## 來源')
+            assert.deepEqual(sectionsOf(lost).map((s) => s.title), ['核心知識'], '前提:來源章併入核心知識')
+            assert.equal(SOURCE_LOST_DETAIL, '修不了：程式碼區塊未成對，讀不到來源章或下游投影章')
+            for (const head of ['## 來源', '  ## 來源 ##', '##\t來源', '## 來源 (2)']) assert.equal(sourceLostOf(lostBy(head)), true, head)
+            for (const nl of ['\r\n', '\r']) assert.equal(sourceLostOf(lostBy('## 來源', nl)), true, JSON.stringify(nl))
+            for (const head of ['# 來源', '## 來源說明', '    ## 來源', '來源', '## 出處']) assert.equal(sourceLostOf(lostBy(head)), false, head)
+            for (const first of ['- 甲書', '原文標題：乙', '* 原文標題：乙', '- [[n2]]', '']) assert.equal(sourceLostOf(lostBy('## 來源', '\n', first)), false, first)
+            assert.equal(sourceLostOf(`## 核心知識\n\n- 甲\n\n${F}md\n## 來源\n- 甲書\n${F}\n`), false, '無來源章,成對之區塊內有同名之標題')
+            assert.equal(sourceLostOf(`${lost}\n## 來源\n\n- 原文標題：丙\n`), false, '另有讀得到之來源章')
+            assert.equal(sourceLostOf('## 核心知識\n\n- 甲\n\n## 來源\n\n- 原文標題：乙\n'), false)
+            assert.deepEqual([null, undefined, '', 0].map(sourceLostOf), [false, false, false, false])
+        })
+
+        it('sourceLostOf:來源章讀得到而下游投影章之標題落在程式碼區塊內者亦為真(兩章逐章判);讀得到、標題後第一個非空行不是含連結之清單行、章名不同者為假', () => {
+            const F = '```'
+            const by = (head, first, tail = '') => ['## 來源', '', '- 原文標題：甲', '', '## 附註', '', F, '', head, '', first, '', '## 另記', '', F, 'x', F, tail].join('\n')
+            const [REL, CONF] = ['- [互補] → [[n2]] 乙：理由', '- 與 [[n3]] 丙：理由']
+            assert.deepEqual(sectionsOf(by('## 關聯', REL)).map((s) => s.title), ['來源', '附註'], '前提:關聯章併入附註,來源章讀得到')
+            for (const [head, first] of [['## 關聯', REL], ['## 關聯 (2)', REL], ['## ⚠ 衝突與反例', CONF]]) assert.equal(sourceLostOf(by(head, first)), true, head)
+            assert.equal(sourceLostOf(by('## ⚠ 衝突與反例', CONF, `\n## 關聯\n\n${REL}\n`)), true, '關聯章讀得到而衝突章讀不到')
+            assert.equal(sourceLostOf(by('## 關聯', REL, `\n## 關聯\n\n${REL}\n`)), false, '另有讀得到之關聯章')
+            for (const [head, first] of [['## 關聯', '- 乙'], ['## 關聯', '見 [[n2]]'], ['## 關聯', '- 原文標題：甲'], ['## 關聯性', REL], ['# 關聯', REL]]) assert.equal(sourceLostOf(by(head, first)), false, `${head} ${first}`)
+            assert.equal(sourceLostOf(`## 來源\n\n- 原文標題：甲\n\n## 關聯\n\n${REL}\n\n## ⚠ 衝突與反例\n\n${CONF}\n`), false)
+        })
+
+        it('listItemsOf:縮排四格以上與以 Tab 縮排之項照讀;一級標題以控制字元起首者不是項;無內容為空陣列', () => {
+            assert.deepEqual(listItemsOf('- 甲\n    - 深\n\t- 丙'), ['甲', '深', '丙'])
+            assert.deepEqual(listItemsOf('# \u0001甲\n- 乙'), ['乙'])
+            assert.deepEqual([listItemsOf(null), listItemsOf(undefined), listItemsOf('')], [[], [], []])
+        })
+
+        it('listItemsOf:項內區塊之列以 Tab 縮排者不是項;「+ 」起首之行不是項(版型只寫「- 」)', () => {
+            assert.deepEqual(listItemsOf('- ```js\n\t- 區塊內\n  ```\n- 乙'), ['乙'])
+            assert.deepEqual(listItemsOf('+ 加\n- 甲'), ['甲'])
+        })
+
+        it('valueLineOf、summaryLineOf:null、undefined 為空字串,其餘非字串轉字串', () => {
+            for (const f of [valueLineOf, summaryLineOf]) assert.deepEqual([f(null), f(undefined), f(0), f(false)], ['', '', '0', 'false'])
+        })
+
+        it('valueLineOf、summaryLineOf:四個以上記號之圍欄(波浪者連同值尾、反引號而其後已無反引號者)與連續之圍欄皆去掉;四至六個 # 亦去掉', () => {
+            for (const f of [valueLineOf, summaryLineOf]) {
+                assert.deepEqual(['~~~~js\nfoo()\n~~~~', '~~~ ~~~ x', '````js\nfoo()', '~~~~~'].map(f), ['js foo()', 'x', 'js foo()', ''])
+            }
+            assert.deepEqual(['#### 重點', '###### 重點', '####### 重點'].map(summaryLineOf), ['重點', '重點', '####### 重點'])
+            assert.equal(valueLineOf('#### 重點'), '#### 重點', '清單項內之 # 不是標題')
+        })
+
+        it('預設匯出與具名匯出同一份(各模組之慣例)', () => {
+            const { default: whole, ...named } = SECTIONS
+            assert.deepEqual({ ...whole }, named)
+        })
+    })
+
     describe('standards/panel(判定小組)', function() {
 
         const V = (seat, provider, verdict) => ({ seat, provider, verdict })

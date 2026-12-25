@@ -8,7 +8,9 @@ import fs from 'fs'
 import isobj from 'wsemi/src/isobj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import isstr from 'wsemi/src/isstr.mjs'
+import strOneline from 'wsemi/src/strOneline.mjs'
 import { writeFileAtomic } from '../capturePackage.mjs'
+import { sectionsOf, valueLineOf } from './sections.mjs'
 
 /** 換行類字元:\r\n、單獨 \r、\n、U+2028、U+2029(後兩者以碼位組 RegExp,避免編輯器把跳脫序列存成實體字元而使正則字面值失效) */
 const LINE_BREAKS = new RegExp(`\\r\\n|[\\r\\n${String.fromCharCode(0x2028, 0x2029)}]`, 'g')
@@ -200,66 +202,64 @@ export function readMd(file) {
 /**
  * 以 md 章節組裝：section('標題', 內容) → '## 標題\n\n內容' 或空字串(內容為陣列時逐項轉為 - 開頭清單,過濾空白項)
  *
+ * 【陣列項一律單行】各項壓成單行(值內換行會造出假章或假清單項)並去掉值首之圍欄(該項會讀不到;sections.mjs 之 valueLineOf),去掉後為空者不寫入;
+ *   項內自帶之子清單因此併入該項。字串內容不改寫(可為多行):來自模型或網頁者由呼叫端先壓單行
+ *
  * @param {String} title 輸入章節標題字串
- * @param {*} content 輸入章節內容，字串則直接使用(去頭尾空白)，陣列則逐項轉字串、去空白、過濾空值後轉為清單，其餘視為空
+ * @param {*} content 輸入章節內容，字串則直接使用(去頭尾空白)，陣列則逐項轉字串、壓成單行、去值首之圍欄、過濾空值後轉為清單，其餘視為空
  * @returns {String} 回傳組好之章節字串，內容為空時回傳空字串(呼叫端可用 .filter(Boolean) 濾掉)
  * @example
  * console.log(JSON.stringify(section('重點', ['a', '', 'b'])))
  * // => "## 重點\n\n- a\n- b"
+ *
+ * console.log(JSON.stringify(section('重點', ['甲\n## 乙', '~~~js\nfoo()\n~~~', '~~~'])))
+ * // => "## 重點\n\n- 甲 ## 乙\n- js foo()"
  *
  * console.log(section('重點', ''))
  * // =>
  */
 export function section(title, content) {
     const c = Array.isArray(content)
-        ? content.filter((x) => String(x || '').trim()).map((x) => `- ${String(x).trim()}`).join('\n')
+        ? content.filter((x) => String(x || '').trim()).map((x) => valueLineOf(x)).filter(Boolean).map((x) => `- ${x}`).join('\n')
         : String(content || '').trim()
     if (!c) return ''
     return `## ${title}\n\n${c}`
 }
 
 /**
- * 跳脫正規表示式特殊字元,供 sectionOf 動態組出比對標題用的 RegExp
- *
- * @param {*} s 輸入任意值(轉字串後跳脫)
- * @returns {String} 回傳已跳脫正規表示式特殊字元之字串
- */
-const reEscape = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-
-/**
- * 找出 H2 章節「## title」的範圍：自標題起、到下一個 H2 之前(或檔尾)。找不到回 null。
+ * 找出 H2 章節「## title」的範圍：自標題起、到下一個 H2 之前(或檔尾)；來源章與下游投影章止於一級標題。找不到回 null。
  *
  * 【為何要「到下一個 H2 為止」】章節操作若一律延伸到檔尾,只在該章節恰為最後一章時正確；
  *   筆記之各章可能由不同階段於不同時機寫入(如摘要之後才由下游追加之章)、先後順序不定,
  *   延伸到檔尾會把後面的章節一起算進來——已存在之章被誤判為「已寫過」而漏寫,或被連同剝掉。
  *
- * 【章名行容 CRLF】章名後可接 \r(Windows 換行):只容空白與 tab 時,CRLF 檔(如 git core.autocrlf＝true 重新 checkout 之檔)
- *   找不到既有章,依章名清除再追加者會清不掉舊章、追加出重複章。
+ * 【來源章與投影章止於一級標題】其後由一級標題起之段落不是程式所寫:下游重算投影章時先清舊章,延伸到下一個 H2 會把該段一併刪除。
+ * 【切章】經 sections.mjs 之 sectionsOf:程式碼區塊內之 ## 不算章;標題可縮排 1 至 3 格、可有結尾之 #。同名章取第一個。
+ * 【章名行容 CRLF】CRLF 檔(如 git core.autocrlf＝true 重新 checkout 之檔)照樣找得到既有章,否則依章名清除再追加者會清不掉舊章、追加出重複章。
+ *   本函數不轉換換行:位移對傳入之原字串,呼叫端據以切取。
  *
  * @param {*} body 輸入 md 本文，null／undefined 視為空字串
  * @param {String} title 輸入章節標題字串(不含 ## 前綴)
- * @returns {Object|null} 找到時回傳 { start:Number, end:Number, text:String }(end 為下一章之前的換行位置,不含)；找不到回傳 null
+ * @returns {Object|null} 找到時回傳 { start:Number, end:Number, text:String }(end 為下一段之前的換行位置,不含；text 即原字串之該段)；找不到回傳 null
  * @example
  * const body = '前言\n\n## 甲\n\n內容甲\n\n## 乙\n\n內容乙'
  * console.log(sectionOf(body, '甲'))
  * // => { start: 4, end: 14, text: '## 甲\n\n內容甲\n' }
  *
+ * console.log(sectionOf('```\n## 甲\n```\n\n  ## 甲 ##\n\n真', '甲'))
+ * // => { start: 14, end: 26, text: '  ## 甲 ##\n\n真' }
+ *
  * console.log(sectionOf('無此章節', '甲'))
  * // => null
  */
 export function sectionOf(body, title) {
-    const src = String(body || '')
-    const m = new RegExp('(^|\\n)## ' + reEscape(title) + '[ \\t]*\\r?(?:\\n|$)').exec(src)
-    if (!m) return null
-    const start = m.index + (m[1] ? 1 : 0)
-    const rest = src.slice(start + 3)
-    const nx = rest.search(/\n## /)
-    const end = nx < 0 ? src.length : start + 3 + nx
-    return { start, end, text: src.slice(start, end) }
+    const s = sectionsOf(body).find((x) => x.level === 2 && x.title === title)
+    return s ? { start: s.start, end: s.end, text: s.text } : null
 }
 
 /**
- * 移除 H2 章節「## title」(僅該章,不動其後章節),回傳整理過空行的正文(下游重算其投影章時先清舊章)
+ * 移除 H2 章節「## title」(僅該章,不動其後章節),回傳整理過空行的正文(下游重算其投影章時先清舊章)；章之範圍同 sectionOf:
+ *   移除來源章或投影章時,其後由一級標題起之段落保留
  *
  * @param {*} body 輸入 md 本文，null／undefined 視為空字串
  * @param {String} title 輸入章節標題字串(不含 ## 前綴)
@@ -268,6 +268,9 @@ export function sectionOf(body, title) {
  * const body = '前言\n\n## 甲\n\n內容甲\n\n## 乙\n\n內容乙'
  * console.log(JSON.stringify(dropSection(body, '甲')))
  * // => "前言\n\n## 乙\n\n內容乙"
+ *
+ * console.log(JSON.stringify(dropSection('## 來源\n\n- x\n\n# 附錄\n\n文', '來源')))
+ * // => "# 附錄\n\n文"
  */
 export function dropSection(body, title) {
     const src = String(body || '')
@@ -288,13 +291,13 @@ export const SUMMARY_SECTION = '一句話重點'
  * @returns {String|null} 回傳全文(CRLF 轉 LF、去章名行、空白類字元壓成單一空白);md 無效或無此章回 null
  * @example
  * console.log(summaryTextOf({ front: {}, body: '# T\n\n## 一句話重點\n\n第一行\n第二行\n\n## 核心知識\n\n- k' }))
- * // => '第一行 第二行'
+ * // => 第一行 第二行
  */
 export function summaryTextOf(md) {
     if (!isobj(md)) return null
     const sec = sectionOf(String(md.body || '').replace(/\r\n/g, '\n'), SUMMARY_SECTION)
     if (!sec) return null
-    return sec.text.replace(/^## [^\n]*\n?/, '').replace(/\s+/g, ' ').trim()
+    return strOneline(sec.text.replace(/^[^\n]*\n?/, ''))
 }
 
 export default { renderFrontmatter, parseFrontmatter, writeMd, mdText, readMd, section, sectionOf, dropSection, SUMMARY_SECTION, summaryTextOf }

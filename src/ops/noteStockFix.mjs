@@ -7,6 +7,9 @@
 // 【只動內容】內容章(去程式產生之來源章與下游投影之章——core/md/noteContent 之 NON_CONTENT_SECTIONS)、標題(front＋H1)、概念、
 //   樣本期間與限制(front)、證據等級;`[[連結]]` 與網址不轉(他篇 id、外部網址不是本篇之文字;抓取套件之 toTwKeepLinks——SS3 之檢查
 //   同一定義,不計此類片段)。
+// 【程式寫入之行不改(SS3、SS4)】①讀不到來源章或投影章者(沒有關閉之程式碼區塊與其後之圍欄配對;sections.mjs 之 sourceLostOf):該章併入內容章而分不開,
+//   本文一律不動、本文須改者列修不了(SOURCE_LOST_DETAIL);front(標題、概念、樣本期間、限制)照常處置。②來源章被一級標題切斷者(原文標題含換行加「# 」):
+//   其後之段落照內容處置,惟以來源章欄名(NOTE_SOURCE_LABELS)起首之清單行不刪不改,其中有須改者列修不了。
 // 【分群鍵斷言】SS3 轉正體之概念,逐個斷言 normalizeConcept 分群鍵不變;變了即不改該概念(記 skipped)——轉正體不得暗中改分群;
 //   SS6 之修正(去尾碼、拆標籤、去括號註記)本就改分群,變更列 conceptKeys 供呼叫端列出受影響之下游產物。
 // 【SS6 之三類】①去計數尾碼 ②擠標籤須各段(修正後)皆為既有概念才拆(ctx.knownConcept;不符則原樣、列為修不了)、保序、第一段為主概念、
@@ -17,8 +20,9 @@
 
 import isarr from 'wsemi/src/isarr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
-import { NON_CONTENT_SECTIONS, NOTE_SECTION_TITLES, NOTE_QUALITY_LABELS, noteContentText, evidenceNoteOf } from '../core/md/noteContent.mjs'
-import { scriptOf, normalizeConcept } from '../core/capturePackage.mjs'
+import { NOTE_SECTION_TITLES, NOTE_SOURCE_LABELS, NOTE_QUALITY_LABELS, noteContentText, sectionBodyOf, sectionItemsOf, evidenceNoteOf } from '../core/md/noteContent.mjs'
+import { SOURCE_LOST_DETAIL, isNonContent, sectionsOf, joinSections, sourceLostOf } from '../core/md/sections.mjs'
+import { scriptOf, normalizeConcept, cutAtChar } from '../core/capturePackage.mjs'
 import { ungroundedNumbers } from '../core/standards/numbers.mjs'
 import { normConcepts, NOTE_PLACEHOLDERS } from '../standards/noteNormalize.mjs'
 import { conceptLabelProblem, CONCEPT_COUNT, standardsVocabOf } from '../standards/noteStandards.mjs'
@@ -28,24 +32,31 @@ import { RENAME_FIELDS, rewriteFieldOf } from '../stores/taxonomy.mjs'
 export const NOTE_FIX_STDS = Object.freeze(['SS2', 'SS3', 'SS4', 'SS6', 'SS11'])
 
 /**
- * 只對內容章(與 H1 所在之開頭段)套用 fn;非內容章(來源章與下游投影之章)原樣
+ * 只對內容章(與 H1 所在之開頭段)套用 fn;非內容章(來源章與下游投影之章)原樣。來源章與投影章止於一級標題,其後由一級標題起之段落算內容、亦套用
  *
  * @param {*} body 輸入 md 本文
- * @param {Function} fn 輸入 (段落文字) => 新文字
+ * @param {Function} fn 輸入 (段落文字, 該段) => 新文字;該段取其 level(0:第一個二級標題之前;2:章;1:來源章或投影章之後由一級標題起之段落)
+ *   與 title(章名;level 0 為 '')——標題行之寫法不一(可縮排、可有結尾之 #),不由文字解讀;level 1 者另有 afterSource(前一章為來源章)
  * @returns {String} 回傳新本文
  * @example
  * let body = '# 標題\n\n## 核心知識\n\n- 甲\n\n## 來源\n\n- 乙'
  * console.log(JSON.stringify(mapContentSections(body, (p) => p.replace(/- /g, '* '))))
  * // => "# 標題\n\n## 核心知識\n\n* 甲\n\n## 來源\n\n- 乙"
+ *
+ * console.log(JSON.stringify(mapContentSections(`${body}\n\n# 附錄`, (p, s) => `${s.level}:${s.title}`)))
+ * // => "0:\n2:核心知識\n## 來源\n\n- 乙\n\n1:附錄"
  */
 export function mapContentSections(body, fn) {
-    const parts = String(body ?? '').replace(/\r\n/g, '\n').split(/\n(?=## )/)
-    const isNon = (p) => NON_CONTENT_SECTIONS.some((h) => p.startsWith(`## ${h}\n`) || p === `## ${h}` || p.startsWith(`## ${h} `))
-    return parts.map((p) => (isNon(p) ? p : fn(p))).join('\n')
+    return joinSections(sectionsOf(String(body ?? '').replace(/\r\n/g, '\n')).map((s) => (isNonContent(s) ? s : { ...s, text: fn(s.text, s) })))
 }
 
 const isObjLine = (l) => l.includes('[object Object]')
 const isEmptyParamRow = (l) => /^\|\s*\|\s*\|\s*\|\s*$/.test(l)
+
+// 來源章被一級標題切斷者:其後之段落中以來源章欄名起首之清單行(檔頭【程式寫入之行不改】②)
+const SOURCE_LINE_RE = new RegExp(`^\\s*[-*]\\s*(?:${Object.values(NOTE_SOURCE_LABELS).join('|')})：`)
+const isSourceLine = (l, s) => s.afterSource === true && SOURCE_LINE_RE.test(l)
+const SOURCE_CUT_DETAIL = '修不了：來源章被一級標題切斷，其後之來源欄位行不改'
 
 /**
  * 一篇筆記之存量確定性修正
@@ -96,6 +107,8 @@ export function noteFixOf(md, record = {}, ctx = {}) {
         if (objN) changes.push({ std: 'SS2', what: `刪 [object Object] 行 ${objN}` })
         if (rowN) changes.push({ std: 'SS2', what: `刪參數表空白列 ${rowN}` })
     }
+    // 讀不到來源章或投影章者:SS3、SS4 不動本文(檔頭【程式寫入之行不改】①)
+    const srcLost = (stds.has('SS3') || stds.has('SS4')) && sourceLostOf(body)
 
     // SS3:標題(front＋H1 在內容段)、內容章、樣本期間、限制
     const title0 = String(front.title ?? '')
@@ -105,9 +118,22 @@ export function noteFixOf(md, record = {}, ctx = {}) {
             front.title = t
             changes.push({ std: 'SS3', what: `標題「${title0}」→「${t}」` })
         }
-        const b = mapContentSections(body, toTwKeepLinks)
-        if (b !== body) {
-            changes.push({ std: 'SS3', what: '內容章轉正體' })
+        let cut = false
+        const b = mapContentSections(body, (p, s) => {
+            if (!s.afterSource) return toTwKeepLinks(p)
+            return p.split('\n').map((l) => {
+                const tl = toTwKeepLinks(l)
+                if (tl === l || !isSourceLine(l, s)) return tl
+                cut = true
+                return l
+            }).join('\n')
+        })
+        if (srcLost) {
+            if (b !== body || cut) skipped.push({ std: 'SS3', what: SOURCE_LOST_DETAIL })
+        }
+        else {
+            if (b !== body) changes.push({ std: 'SS3', what: '內容章轉正體' })
+            if (cut) skipped.push({ std: 'SS3', what: SOURCE_CUT_DETAIL })
             body = b
         }
         if (typeof front.sample_period === 'string') {
@@ -155,24 +181,29 @@ export function noteFixOf(md, record = {}, ctx = {}) {
     }
     // SS4:數字紮根於原文(須 ctx.material——原文標題＋摘要當時送出之內文,與 checkNote 同一 noteMaterialOf;未給不修)。與新進閘同一處置
     //   (standards/noteGate.dropUngrounded):內容章之清單行與參數列含原文沒有之數字者逐條移除、樣本期間改缺值字樣、概念與限制同;
-    //   標題、一句話重點、非清單之行有之,或移除後核心知識為空、概念不足下限 → 修不了(skipped;呼叫端登錄待判),SS4 部分全數不改。
-    //   改後以同一判定複驗,仍有則同修不了
+    //   標題、一句話重點、非清單之行有之,或移除後核心知識讀不到任何一項、概念不足下限 → 修不了(skipped;呼叫端登錄待判),SS4 部分全數不改。
+    //   改後以同一判定複驗,仍有則同修不了。不改之行(檔頭【程式寫入之行不改】)不計入複驗,另列修不了
     if (stds.has('SS4') && typeof ctx.material === 'string') {
         const g = (s) => ungroundedNumbers(String(s ?? ''), ctx.material)
         const fatal = new Set()
         const removed = []
+        const cut = []
         if (g(front.title).length) fatal.add('標題')
-        const nb = mapContentSections(body, (p) => {
-            const heading = (p.match(/^## (.+)$/m) || [])[1] || ''
+        const dropLines = (p, s) => {
+            const heading = s.title
             return p.split('\n').map((l, i) => {
-                if (i === 0 && l.startsWith('## ')) return l
+                if (i === 0 && s.level === 2) return l
                 const nums = g(l)
                 if (!nums.length) return l
+                if (isSourceLine(l, s)) {
+                    cut.push(l)
+                    return l
+                }
                 if (/^# /.test(l)) {
                     fatal.add('標題')
                     return l
                 }
-                if (heading === NOTE_SECTION_TITLES.summary) {
+                if (s.level === 2 && heading === NOTE_SECTION_TITLES.summary) {
                     fatal.add(NOTE_SECTION_TITLES.summary)
                     return l
                 }
@@ -181,28 +212,37 @@ export function noteFixOf(md, record = {}, ctx = {}) {
                     return l.replace(new RegExp(`(${NOTE_QUALITY_LABELS.samplePeriod}：).*`), `$1${NOTE_PLACEHOLDERS.samplePeriod}`)
                 }
                 if (/^\s*[-*]\s/.test(l) || /^\s*\|/.test(l)) {
-                    removed.push(`${heading || '開頭'}：${l.trim().slice(0, 50)}（${nums.join('、')}）`)
+                    removed.push(`${heading || '開頭'}：${cutAtChar(l.trim(), 50)}（${nums.join('、')}）`)
                     return null
                 }
                 fatal.add(`${heading || '開頭'}之非清單行`)
                 return l
             }).filter((l) => l !== null).join('\n')
-        })
+        }
+        const nb = srcLost ? body : mapContentSections(body, dropLines)
         const keep = concepts.filter((c) => !g(c).length)
         if (keep.length < concepts.length) removed.push(`概念：${concepts.filter((c) => g(c).length).join('、')}`)
         if (keep.length < CONCEPT_COUNT.min) fatal.add(`概念（移除後不足 ${CONCEPT_COUNT.min} 個）`)
-        // 核心知識章之清單行數(依章切分;同 mapContentSections 之切法)
+        // 核心知識:該章有清單行、處置後有變、且處置後讀不到任何一項 → 不改。不以處置前後之項數比較:全在程式碼區塊內或全以圍欄起首者,處置前即讀得 0 項,
+        //   會被刪空
         const KP = NOTE_SECTION_TITLES.keyPoints
-        const kpOf = (b) => (b.split(/\n(?=## )/).find((x) => x.startsWith(`## ${KP}\n`) || x === `## ${KP}`) || '').split('\n').filter((l) => /^\s*[-*]\s/.test(l)).length
-        if (kpOf(body) > 0 && kpOf(nb) === 0) fatal.add(`${KP}（皆含原文沒有之數字）`)
+        const [kp0, kp1] = [body, nb].map((b) => sectionBodyOf(b, KP))
+        if (kp0 !== kp1 && /^\s*[-*]\s/m.test(kp0) && !sectionItemsOf(nb, KP).length) fatal.add(`${KP}（皆含原文沒有之數字）`)
+        const cvs = isarr(front.caveats) ? front.caveats.filter((c) => !(typeof c === 'string' && g(c).length)) : null
+        const spNums = typeof front.sample_period === 'string' && front.sample_period !== NOTE_PLACEHOLDERS.samplePeriod ? g(front.sample_period) : []
+        // 不動本文者:front 之樣本期間與限制不隨本文之行,單獨列計
+        if (srcLost) {
+            if (spNums.length) removed.push(`樣本期間（${spNums.join('、')}）→ ${NOTE_PLACEHOLDERS.samplePeriod}`)
+            if (cvs && cvs.length !== front.caveats.length) removed.push(`限制：${front.caveats.filter((c) => !cvs.includes(c)).map((c) => cutAtChar(c.trim(), 50)).join('、')}`)
+        }
         if (!fatal.size && (removed.length || nb !== body)) {
-            const cvs = isarr(front.caveats) ? front.caveats.filter((c) => !(typeof c === 'string' && g(c).length)) : null
-            const left = g(`${noteContentText(nb)}\n${keep.join('\n')}`)
+            const rest = srcLost ? '' : noteContentText(cut.length ? mapContentSections(nb, (p, s) => p.split('\n').filter((l) => !isSourceLine(l, s)).join('\n')) : nb)
+            const left = g(`${rest}\n${keep.join('\n')}`)
             if (left.length) skipped.push({ std: 'SS4', what: `修不了：移除後仍有原文沒有之數字（${left.slice(0, 6).join('、')}）` })
             else {
                 body = nb
                 concepts = keep
-                if (nb.includes(`數據樣本期間：${NOTE_PLACEHOLDERS.samplePeriod}`) && typeof front.sample_period === 'string' && front.sample_period !== NOTE_PLACEHOLDERS.samplePeriod && g(front.sample_period).length) {
+                if (spNums.length && (srcLost || nb.includes(`${NOTE_QUALITY_LABELS.samplePeriod}：${NOTE_PLACEHOLDERS.samplePeriod}`))) {
                     front.sample_period = NOTE_PLACEHOLDERS.samplePeriod
                     recordPatch.samplePeriod = NOTE_PLACEHOLDERS.samplePeriod
                 }
@@ -214,6 +254,8 @@ export function noteFixOf(md, record = {}, ctx = {}) {
             }
         }
         else if (fatal.size) skipped.push({ std: 'SS4', what: `修不了：${[...fatal].join('、')}含原文沒有之數字` })
+        if (srcLost && g(noteContentText(body)).length) skipped.push({ std: 'SS4', what: SOURCE_LOST_DETAIL })
+        if (cut.length) skipped.push({ std: 'SS4', what: SOURCE_CUT_DETAIL })
     }
 
     const conceptsChanged = JSON.stringify(concepts) !== JSON.stringify(c0)

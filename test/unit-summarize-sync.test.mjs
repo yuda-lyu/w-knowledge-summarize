@@ -24,10 +24,13 @@ import WOrm from 'w-orm-lmdb/src/WOrmLmdb.mjs'
 import W from 'w-data-pipeline/src/WDataPipeline.mjs'
 import { memStore, setConceptFold, archiveDocText } from './tools/captureForTest.mjs'
 import { recLog, NEUTRAL_RULE } from './tools/stageKit.mjs'
-import { readMd, writeMd, mdText } from '../src/core/md/md.mjs'
+import { H1_FRONT, H1_NOTES } from './tools/h1Notes.mjs'
+import { readMd, writeMd, mdText, summaryTextOf } from '../src/core/md/md.mjs'
+import { sectionItemsOf } from '../src/core/md/noteContent.mjs'
 import { resolveSummarizeVocab } from '../src/core/vocab/summarizeVocab.mjs'
 import { createSummarizeDomain } from '../src/domain/noteDomain.mjs'
 import { buildNote } from '../src/stores/noteBuild.mjs'
+import { syncFieldsOf, syncHashOf } from '../src/stores/noteSync.mjs'
 import { syncNotes, NOTE_SYNC_STATE } from '../src/ops/syncNotes.mjs'
 import { stageSync } from '../src/stages/syncStage.mjs'
 
@@ -254,6 +257,23 @@ describe('unit-summarize-sync', function() {
             assert.deepEqual([r2.read, r2.changed], [2, 0], '往返穩定:重讀後雜湊相同')
         })
 
+        it('內容章內有一級標題之既有筆記(對照:字面值為改前之實作所得):摘要、核心知識之清單項、同步雜湊不變——記錄存有改前之雜湊者,重讀後不報內容變更', async () => {
+            const dir = `${TMP}/h1-${++seq}`
+            const recs = H1_NOTES.map((n, i) => {
+                const file = `${dir}/notes/h${i}.md`
+                writeMd(file, H1_FRONT, n.body)
+                return { id: `h${i}`, title: H1_FRONT.title, concepts: H1_FRONT.concepts, summary: n.summary, file, syncHash: n.hash }
+            })
+            for (const [i, n] of H1_NOTES.entries()) {
+                const md = readMd(recs[i].file)
+                assert.deepEqual([summaryTextOf(md), sectionItemsOf(md.body, '核心知識'), syncHashOf(syncFieldsOf(md))], [n.summary, n.items, n.hash], n.name)
+            }
+            const notes = memStore(recs)
+            const r = await syncNotes({ stores: { notes }, dirs: { state: `${dir}/state` }, clock: tclock, log: recLog() })
+            assert.deepEqual([r.read, r.backfilled, r.changed], [H1_NOTES.length, 0, 0])
+            assert.ok((await notes.select()).every((n) => !n.knowledgeChangedAt))
+        })
+
         it('真 LMDB:概念變短與清空須真正寫回(集合 patch 為深合併、陣列依索引合併——[甲,乙]→[丙] 不得殘留成 [丙,乙]);回驗實際欄位', async () => {
             const dir = `${TMP}/lmdb${++seq}`
             const b = buildNote({ k: { title: '甲', concepts: ['甲概念', '乙概念'], summary: '重點', key_points: ['k'] }, doc: DOC, domain: D0, notesDir: `${dir}/notes`, nowIso: '2026-10-01T00:00:00+08:00' })
@@ -332,6 +352,60 @@ describe('unit-summarize-sync', function() {
             assert.deepEqual([rep.detail.mdMissing, rep.stats.fail], [1, 0])
             assert.ok(e.log.lines.some((l) => /^WARN 筆記同步：1 篇筆記之 md 讀不到（記錄仍在；例 .+）——不自動視為刪除/.test(l)))
             assert.deepEqual(await stageSync({ enabled: false }).run(ctx), { ok: true, stats: { in: 0, out: 0, skip: 0, fail: 0, aiCalls: 0 }, detail: { disabled: true }, summary: '' })
+        })
+
+        it('日誌一筆一列:水位檔為含換行之壞 JSON、front matter 之值含單獨之 CR 者,各筆日誌皆為單行,原因與其後之字樣在同一列;逾上限者截短', async () => {
+            const e = envC(['甲', '乙'].map((title) => ({ title, concepts: ['a', 'b'], summary: 's', key_points: ['k'] })))
+            Object.assign(e.deps, { stores: { ...e.deps.stores, holds: memStore() }, vocab: D0.vocab })
+            await syncNotes(e.deps)
+            fs.writeFileSync(`${e.deps.dirs.state}/${NOTE_SYNC_STATE}`, '{\n  "scannedAtMs": x\n}')
+            // 甲:概念可轉正體(寫回 md 後值內之 CR 即成空格);乙:無可確定修正者,內容類型不在清單
+            const [a, b] = await e.notes.select()
+            for (const [n, re, line] of [[a, /^concepts: .*$/m, 'concepts: ["数据\r甲", "b"]'], [b, /^concepts: .*(\n[^]*?)^claim_type: .*$/m, `concepts: ["c", "b"]$1claim_type: "實證\r${'長'.repeat(200)}"`]]) {
+                fs.writeFileSync(n.file, fs.readFileSync(n.file, 'utf8').replace(re, line))
+                later(n.file)
+            }
+            assert.deepEqual([readMd(a.file).front.concepts, readMd(b.file).front.concepts, readMd(b.file).front.claim_type.slice(0, 3)], [['数据\r甲', 'b'], ['c', 'b'], '實證\r'], '前提:值含 CR')
+            e.log.lines.length = 0
+            setConceptFold((s) => s.replace(/數據/g, '数据')) // 正體與簡體同一分群鍵,概念才會轉正體
+            try {
+                assert.equal((await syncNotes(e.deps)).changed, 2)
+            }
+            finally {
+                setConceptFold(null)
+            }
+            const { lines } = e.log
+            assert.deepEqual(lines.filter((l) => /[\r\n]/.test(l)), [])
+            const one = (re) => assert.equal(lines.filter((l) => re.test(l)).length, 1, `${re}\n${lines.join('\n')}`)
+            one(/^WARN 筆記同步：水位檔損壞（Unexpected token .+），本次全量讀$/)
+            one(/^INFO 筆記同步：\[[^\]]+\] 確定性修正 \d+ 處（SS3 概念「数据 甲」→「數據 甲」）——已寫回 md$/)
+            one(/^INFO 筆記同步：\[[^\]]+\] 仍未達檢定標準（SS2 內容類型「實證 長+\.\.\.）——已登錄待判（使用者），同步照做$/)
+        })
+
+        it('標題含單獨之 CR、U+2028 等空白而有確定性修正者:照常寫回並同步,不以回驗不符中止;其後之筆記照常處理,下一輪不再視為變更', async () => {
+            const e = envC(['甲', '乙'].map((title) => ({ title, concepts: ['a', 'b'], summary: 's', key_points: ['k'] })))
+            Object.assign(e.deps, { vocab: D0.vocab })
+            await syncNotes(e.deps)
+            const [a, b] = await e.notes.select()
+            const LS = String.fromCharCode(0x2028)
+            for (const [n, title] of [[a, `甲\r丙${LS}丁`], [b, '乙二']]) {
+                fs.writeFileSync(n.file, fs.readFileSync(n.file, 'utf8').replace(/^title: .*$/m, `title: "${title}"`).replace(/^concepts: .*$/m, 'concepts: ["数据", "b"]'))
+                later(n.file)
+            }
+            assert.equal(readMd(a.file).front.title, `甲\r丙${LS}丁`, '前提:讀回之標題含 CR')
+            setConceptFold((s) => s.replace(/數據/g, '数据'))
+            try {
+                const r = await syncNotes(e.deps)
+                assert.deepEqual([r.changed, r.stdFixed], [2, 2])
+                for (const n of [a, b]) later(n.file, 10)
+                assert.equal((await syncNotes(e.deps)).changed, 0, '下一輪不再視為變更')
+            }
+            finally {
+                setConceptFold(null)
+            }
+            const [a2, b2] = [a, b].map((n) => readMd(n.file).front)
+            assert.deepEqual([a2.title, a2.concepts, b2.title, b2.concepts], ['甲 丙 丁', ['數據', 'b'], '乙二', ['數據', 'b']])
+            assert.deepEqual((await e.notes.select()).map((n) => n.title), ['甲 丙 丁', '乙二'], '記錄與 md 一致')
         })
 
         it('子階段之日誌:內容變更計 ctx 旗標 notesChanged(同一管線內累計);已有下游處理時刻者之附註指記錄欄(不指他工作);md 讀不到之 WARN 不指執行端之工具', async () => {

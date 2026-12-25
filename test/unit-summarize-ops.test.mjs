@@ -3,7 +3,8 @@
 // 規則(出自各檔檔頭與 JSDoc):
 //   ①noteFixOf:只動內容章(來源與下游投影之章原樣、連結與網址不轉);SS3 轉正體(概念之分群鍵須不變,變者不改並記 skipped);SS6 去尾碼／
 //     拆擠標籤(各段皆既有概念)／去跨文字括號、SS2 截至上限與刪壞行;SS11 之降級取詞彙表之證據規則(未給詞彙或規則未啟用 → 不修;
-//     詞彙給了而未經本套件解析 → 拋);SS4 須材料,與新進閘同一處置、修後複驗
+//     詞彙給了而未經本套件解析 → 拋);SS4 須材料,與新進閘同一處置、修後複驗。SS3、SS4 不改程式寫入之行:讀不到來源章或投影章者本文一律不動(列修不了,
+//     front 照常處置);來源章被一級標題切斷者,其後以來源章欄名起首之清單行不刪不改
 //   ②ingestNotes:deps／items 型別;入庫(md 落地、notes 索引、doc 登記 noted);重複網址、筆記檔已存在皆略過並留訊息;文件 id 與管線同一去重身分
 //   ③noteRestoreGate:對外介面 { check, hold };deps.vocab 缺席 → 依賴詞彙之判定略過、給了而未經本套件解析 → 建立即拋;修正後之記錄同步欄位與
 //     stdFixes「還原 SSx」、syncHash 原有才寫、不寫 knowledgeChangedAt;待判(使用者、經「還原筆記」)
@@ -21,8 +22,11 @@ import { fileURLToPath } from 'node:url'
 import W from 'w-data-pipeline/src/WDataPipeline.mjs'
 import { memStore, scanSource, genClockTZ, DEFAULT_DEDUP, DOC_STATUSES, archiveDocText, setConceptFold, toTwKeepLinks } from './tools/captureForTest.mjs'
 import { NEUTRAL_RULE } from './tools/stageKit.mjs'
+import { H1_FRONT, H1_MATERIAL, H1_NOTES } from './tools/h1Notes.mjs'
 import { normalizeConcept, captureIdentityOf, SKIP_KIND_MATERIAL } from '../src/core/capturePackage.mjs'
 import { readMd, writeMd } from '../src/core/md/md.mjs'
+import { NOTE_SOURCE_LABELS, originalTitleOf } from '../src/core/md/noteContent.mjs'
+import { SOURCE_LOST_DETAIL, sourceLostOf } from '../src/core/md/sections.mjs'
 import { resolveSummarizeVocab } from '../src/core/vocab/summarizeVocab.mjs'
 import { checkNote } from '../src/standards/noteStandards.mjs'
 import { createSummarizeDomain } from '../src/domain/noteDomain.mjs'
@@ -49,6 +53,15 @@ const bodyOf = (o = {}) => [
     '## 來源', '', `- 原文标题：${o.srcTitle || '原文标题保持简体'}`, '- 網址：https://example.com/数据', '',
     ...(o.rel ? ['## 關聯', '', o.rel, ''] : []),
 ].join('\n')
+
+/** 使用者自加之章,內有一個程式碼區塊 */
+const USER_BLOCK = '## 我的附註\n\n```py\nprint(1)\n```\n'
+/** 一個多行程式碼要點(值照原樣寫入,結尾圍欄在行首)、來源章與關聯章之筆記;其後再接 USER_BLOCK 者,兩處之圍欄配對,來源章與關聯章落在區塊內 */
+const CODE_BODY = bodyOf({
+    title: '標題', points: ['- 主序星之分类', '- ```js\nclassify(star)\n```', '- 紅巨星 77 顆'], caveats: ['⚠ 样本 99 檔', '⚠ 無'], srcTitle: '数据之分类 2024', rel: '- [[n2]]：理由 33 则',
+}).replace('- 原文标题：', '- 原文標題：')
+/** 某行(含)以後之各行 */
+const linesFrom = (body, head) => body.slice(body.indexOf(head)).split('\n')
 
 // ops 與 stages 兩層之原始碼(本工作包;含常數模組)
 const SOURCES = [
@@ -144,6 +157,195 @@ describe('unit-summarize-ops', function() {
             assert.match(allKp.skipped.map((s) => s.what).join(), /核心知識/)
             // 未給材料 → 不修 SS4
             assert.deepEqual(noteFixOf(md, {}, { stds: ['SS4'], vocab: VOCAB }).changes, [])
+        })
+
+        it('noteFixOf SS4:處置後核心知識讀不到任何一項者修不了(只剩空項、程式碼區塊內之列、以圍欄起首之項;本文不變);對照:處置前即讀不到項者亦修不了、仍有一項者照刪該行', () => {
+            const MAT = '標題\n重點一句，樣本 2000-2020。'
+            const fixOf = (points) => {
+                const body = bodyOf({ points })
+                const f = noteFixOf({ front: { title: '標題', concepts: ['動量', '回測'] }, body }, {}, { stds: ['SS4'], vocab: VOCAB, material: MAT })
+                return { f, same: f.body === body }
+            }
+            const NO = [[], [{ std: 'SS4', what: '修不了：核心知識（皆含原文沒有之數字）含原文沒有之數字' }], true]
+            const cases = {
+                '另有空項': ['- 共 99 項', '- '],
+                '另有區塊內之列': ['- 共 99 項', '', '```', '- x', '```'],
+                '另有以圍欄起首之項': ['- 共 99 項', '- ~~~甲'],
+                '只有該項(對照)': ['- 共 99 項'],
+                '只有以圍欄起首之項(對照)': ['- ~~~共 99 項'],
+                '只有區塊內之列(對照)': ['```', '- 共 99 項', '```'],
+            }
+            for (const [name, points] of Object.entries(cases)) {
+                const { f, same } = fixOf(points)
+                assert.deepEqual([f.changes, f.skipped, same], NO, name)
+            }
+            const { f } = fixOf(['- 共 99 項', '- 甲'])
+            assert.deepEqual([f.skipped, f.changes.map((c) => c.what), f.body], [[], ['移除含原文沒有之數字 1 處（核心知識：- 共 99 項（99））'], bodyOf({ points: ['- 甲'] })], '對照:仍有一項者照刪該行')
+        })
+
+        it('noteFixOf SS4:核心知識之標題縮排或以 ## 結尾者,處置後讀不到項亦修不了(改前刪行而留下空章)', () => {
+            for (const head of ['  ## 核心知識', '## 核心知識 ##']) {
+                const body = bodyOf({ points: ['- 共 99 項'] }).replace('## 核心知識', head)
+                const f = noteFixOf({ front: { title: '標題', concepts: ['動量', '回測'] }, body }, {}, { stds: ['SS4'], vocab: VOCAB, material: '標題\n重點一句，樣本 2000-2020。' })
+                assert.deepEqual([f.changes, f.skipped.map((s) => s.std), f.body === body], [[], ['SS4'], true], head)
+            }
+        })
+
+        it('noteFixOf SS4:內容章內有一級標題之既有筆記(對照:字面值為改前之實作所得)——合格者不改;該段含原文沒有之數字者刪該行,章名記其所屬之章', () => {
+            for (const n of H1_NOTES) {
+                const f = noteFixOf({ front: H1_FRONT, body: n.body }, {}, { stds: ['SS4'], material: H1_MATERIAL })
+                const bad = n.ss4[0] === 'violation'
+                assert.deepEqual([f.changes.map((c) => c.what), f.skipped, f.body], [bad ? ['移除含原文沒有之數字 1 處（核心知識：- 共 99 項（99））'] : [], [], bad ? n.body.replace('- 共 99 項\n', '') : n.body], n.name)
+            }
+        })
+
+        it('mapContentSections:來源章、投影章之後由一級標題起之段落算內容(SS3、SS4 皆及之,SS4 之章名記該一級標題);回呼之第二參數為該段(level、title);程式碼區塊內之「## 來源」不是來源章;CRLF 轉為 LF', () => {
+            const tail = `${bodyOf({ points: ['- 甲'] })}# 附录\n\n- 数据 99\n`
+            const s3 = noteFixOf({ front: { title: '標題', concepts: ['動量', '回測'] }, body: tail }, {}, { stds: ['SS3'], vocab: VOCAB })
+            assert.ok(s3.body.endsWith('- 網址：https://example.com/数据\n# 附錄\n\n- 數據 99\n') && s3.body.includes('原文标题保持简体'), s3.body)
+            const s4 = noteFixOf({ front: { title: '標題', concepts: ['動量', '回測'] }, body: tail }, {}, { stds: ['SS4'], vocab: VOCAB, material: '標題\n重點一句，樣本 2000-2020。' })
+            assert.deepEqual([s4.changes.map((c) => c.what), s4.skipped], [['移除含原文沒有之數字 1 處（附录：- 数据 99（99））'], []])
+            assert.ok(s4.body.endsWith('# 附录\n\n'), JSON.stringify(s4.body.slice(-40)))
+            const seen = []
+            const body = '# 標題\n\n  ## 核心知識 ##\n\n```\n## 來源\n```\n- 甲\n\n## 來源\n\n- 乙\n# 關聯\n\n## 關聯\n\n- 丙'
+            const out = mapContentSections(body.replace(/\n/g, '\r\n'), (p, s) => {
+                seen.push([s.level, s.title])
+                return p.toUpperCase()
+            })
+            assert.deepEqual([seen, out], [[[0, ''], [2, '核心知識'], [1, '關聯']], body])
+        })
+
+        it('noteFixOf SS4:核心知識為段落(無清單行)而他章之清單行含原文沒有之數字——照刪該行,不因核心知識讀不到項而列修不了(對照);來源章後之一級標題本身含之者修不了;本文為 null 者視為空字串', () => {
+            const MAT = '標題\n重點一句，樣本 2000-2020。'
+            const fixOf = (body) => noteFixOf({ front: { title: '標題', concepts: ['動量', '回測'] }, body }, {}, { stds: ['SS4'], vocab: VOCAB, material: MAT })
+            const para = fixOf(bodyOf({ points: ['一段文字'] }).replace('## 來源', '## 限制\n\n- 共 99 項\n- 乙\n\n## 來源'))
+            assert.deepEqual([para.changes.map((c) => c.what), para.skipped], [['移除含原文沒有之數字 1 處（限制：- 共 99 項（99））'], []])
+            // 核心知識之清單列全在程式碼區塊內而本次未動到該章者同
+            const block = fixOf(bodyOf({ points: ['```', '- x', '```'] }).replace('## 來源', '## 限制\n\n- 共 99 項\n- 乙\n\n## 來源'))
+            assert.deepEqual([block.changes.map((c) => c.what), block.skipped], [['移除含原文沒有之數字 1 處（限制：- 共 99 項（99））'], []])
+            const head = fixOf(`${bodyOf()}# 附錄 99\n\n- 乙\n`)
+            assert.deepEqual([head.changes, head.skipped.map((s) => s.what)], [[], ['修不了：標題含原文沒有之數字']])
+            assert.equal(mapContentSections(null, (p) => p), '')
+        })
+
+        it('noteFixOf SS4:一句話重點章內有一級標題者,該段含原文沒有之數字仍屬一句話重點(修不了);來源章後之一級標題「一句話重點」不是該章(其清單行照刪)', () => {
+            const MAT = '標題\n重點一句，樣本 2000-2020。'
+            const fixOf = (body) => noteFixOf({ front: { title: '標題', concepts: ['動量', '回測'] }, body }, {}, { stds: ['SS4'], vocab: VOCAB, material: MAT })
+            const inside = fixOf(bodyOf({ summary: '重點一句\n\n補充\n- 共 99 項' }))
+            assert.deepEqual([inside.changes, inside.skipped.map((s) => s.what)], [[], ['修不了：一句話重點含原文沒有之數字']])
+            const after = fixOf(`${bodyOf()}# 一句話重點\n\n- 共 99 項\n- 乙\n`)
+            assert.deepEqual([after.changes.map((c) => c.what), after.skipped], [['移除含原文沒有之數字 1 處（一句話重點：- 共 99 項（99））'], []])
+        })
+
+        it('noteFixOf SS4:核心知識之清單行以「* 」起首而皆含原文沒有之數字者亦修不了(本文不變)', () => {
+            const body = bodyOf({ points: ['* 含 99 之項', '* 含 98 之項'] })
+            const f = noteFixOf({ front: { title: '標題', concepts: ['動量', '回測'] }, body }, {}, { stds: ['SS4'], vocab: VOCAB, material: '標題\n重點一句，樣本 2000-2020。' })
+            assert.deepEqual([f.changes, f.skipped.map((s) => s.what), f.body === body], [[], ['修不了：核心知識（皆含原文沒有之數字）含原文沒有之數字'], true])
+        })
+
+        it('noteFixOf SS3、SS4:讀不到來源章者(要點之程式碼區塊與使用者之區塊配對)本文一字不動、列修不了;標題、概念、樣本期間、限制照常處置;重跑無新變更', () => {
+            const MAT = '標題\n重點一句，樣本 2015-2020。'
+            const body = CODE_BODY + USER_BLOCK
+            const front = { title: '标题', concepts: ['動量', '回測', '概念 55 號'], sample_period: '2000-2020年后', caveats: ['⚠ 样本 99 檔', '⚠ 無'] }
+            const LOST = (std) => ({ std, what: SOURCE_LOST_DETAIL })
+            assert.deepEqual([sourceLostOf(body), sourceLostOf(CODE_BODY)], [true, false], '前提')
+            const fixOf = (md, stds) => noteFixOf(md, {}, { stds, vocab: VOCAB, material: MAT })
+            const s3 = fixOf({ front, body }, ['SS3'])
+            assert.deepEqual([s3.body, s3.contentChanged, s3.titleChanged], [body, false, true])
+            assert.deepEqual([s3.changes.map((c) => c.what), s3.skipped], [['標題「标题」→「標題」', '樣本期間轉正體', '限制轉正體'], [LOST('SS3')]])
+            assert.deepEqual([s3.front.title, s3.recordPatch], ['標題', { samplePeriod: '2000-2020年後', caveats: ['⚠ 樣本 99 檔', '⚠ 無'] }])
+            const s4 = fixOf({ front, body }, ['SS4'])
+            assert.deepEqual([s4.body, s4.contentChanged, s4.skipped], [body, false, [LOST('SS4')]])
+            assert.deepEqual(s4.changes.map((c) => c.what), ['移除含原文沒有之數字 3 處（概念：概念 55 號；樣本期間（2000）→ 未載明；限制：⚠ 样本 99 檔）'])
+            assert.deepEqual([s4.front.concepts, s4.front.sample_period, s4.front.caveats, s4.recordPatch], [['動量', '回測'], '未載明', ['⚠ 無'], { samplePeriod: '未載明', caveats: ['⚠ 無'] }])
+            // 重跑:front 已處置,只餘本文之修不了
+            for (const [std, f] of [['SS3', s3], ['SS4', s4]]) assert.deepEqual([fixOf(f, [std]).changes, fixOf(f, [std]).skipped], [[], [LOST(std)]], std)
+            // 樣本期間之數字有依據而限制有違反者:只處置限制;概念之轉正體照常
+            const kept = fixOf({ front: { ...front, title: '標題', concepts: ['動量', '回測'], sample_period: '2015-2020' }, body }, ['SS4'])
+            assert.deepEqual([kept.front.sample_period, kept.front.caveats, kept.recordPatch], ['2015-2020', ['⚠ 無'], { caveats: ['⚠ 無'] }])
+            const cs = fixOf({ front: { title: '標題', concepts: ['风险', '动量'] }, body }, ['SS3'])
+            assert.deepEqual([cs.front.concepts, cs.changes.map((c) => c.what)], [['風險', '动量'], ['概念「风险」→「風險」']])
+            assert.deepEqual(cs.skipped.map((s) => s.what), [SOURCE_LOST_DETAIL, '概念「动量」轉正體會改分群鍵（动量 → 動量），不改'])
+            // 標題含原文沒有之數字、概念移除後不足者:SS4 之 front 亦不改,兩項原因皆列
+            const fatal = fixOf({ front: { ...front, title: '標題 66' }, body }, ['SS4'])
+            assert.deepEqual([fatal.changes, fatal.skipped, fatal.front.concepts], [[], [{ std: 'SS4', what: '修不了：標題含原文沒有之數字' }, LOST('SS4')], front.concepts])
+            // 本文(含併入之來源章)本來就合格者:只處置 front,不列修不了
+            const clean = `${bodyOf({ points: ['- 主序星', '- ```js\nclassify(star)\n```'], srcTitle: '分類' }).replace('- 原文标题：', '- 原文標題：')}${USER_BLOCK}`
+            assert.equal(sourceLostOf(clean), true, '前提')
+            const MAT2 = '標題\n重點一句，樣本 2000-2020。'
+            for (const std of ['SS3', 'SS4']) {
+                const f = noteFixOf({ front: { title: std === 'SS3' ? '标题' : '標題', concepts: front.concepts }, body: clean }, {}, { stds: [std], vocab: VOCAB, material: MAT2 })
+                assert.deepEqual([f.changes.length, f.skipped, f.body === clean], [1, [], true], std)
+            }
+        })
+
+        it('noteFixOf SS3、SS4:來源章讀得到而下游投影章讀不到者(該章前後兩處使用者之圍欄配對)本文一字不動、列修不了;來源章另被一級標題切斷者只列讀不到之原因', () => {
+            const REL = '- [前置概念] → [[n2]] 2019 年巡天：样本 731 顆'
+            const fixOf = (body, std) => noteFixOf({ front: { title: '標題', concepts: ['動量', '回測'] }, body }, {}, { stds: [std], vocab: VOCAB, material: '標題\n重點一句，樣本 2000-2020。' })
+            const bodyWith = (head, rel) => `${head}## 我的附註\n\n- \`\`\`js\nclassify(star)\n\`\`\`\n\n## 關聯\n\n${rel}\n\n${USER_BLOCK}`
+            const srcOk = bodyOf({ points: ['- 主序星之分类', '- 紅巨星 77 顆'], srcTitle: '甲' }).replace('- 原文标题：', '- 原文標題：')
+            const body = bodyWith(srcOk, REL)
+            assert.deepEqual([originalTitleOf(body), sourceLostOf(body), sourceLostOf(body.replace(USER_BLOCK, ''))], ['甲', true, false], '前提:來源章讀得到、關聯章讀不到')
+            for (const std of ['SS3', 'SS4']) {
+                const f = fixOf(body, std)
+                assert.deepEqual([f.changes, f.skipped, f.body === body, f.contentChanged], [[], [{ std, what: SOURCE_LOST_DETAIL }], true, false], std)
+            }
+            // 對照:同一筆記而關聯章讀得到者,內容章照常處置、關聯章不變
+            const ok = body.replace(USER_BLOCK, '')
+            assert.deepEqual([fixOf(ok, 'SS3').body.includes('- 主序星之分類'), fixOf(ok, 'SS4').body.includes('77 顆')], [true, false])
+            for (const std of ['SS3', 'SS4']) assert.ok(fixOf(ok, std).body.includes(REL), std)
+            // 來源章被一級標題切斷、關聯章又讀不到:須改者只有來源欄位行,本文亦不動,只列讀不到之原因
+            const cut = bodyWith(bodyOf({ srcTitle: '甲' }).replace('- 原文标题：甲\n- 網址：https://example.com/数据\n', '- 原文標題：甲\n# 附錄\n- 發布時間：数据 70\n'), '- [互補] → [[n3]] 乙：方法相通')
+            for (const std of ['SS3', 'SS4']) {
+                const f = fixOf(cut, std)
+                assert.deepEqual([f.changes, f.skipped, f.body === cut], [[], [{ std, what: SOURCE_LOST_DETAIL }], true], std)
+            }
+        })
+
+        it('noteFixOf SS3、SS4:無來源章而成對之程式碼區塊內有「## 來源」一行者不算讀不到,內容章照常處置', () => {
+            const own = bodyOf({ points: ['- 主序星之分类', '- 紅巨星 77 顆'] })
+            const body = `${own.slice(0, own.indexOf('## 來源'))}## 範例\n\n\`\`\`md\n## 來源\n- 甲書\n\`\`\`\n`
+            const f = noteFixOf({ front: { title: '標題', concepts: ['動量', '回測'] }, body }, {}, { stds: ['SS3', 'SS4'], vocab: VOCAB, material: '標題\n重點一句，樣本 2000-2020。' })
+            assert.deepEqual([f.skipped, f.changes.map((c) => c.std)], [[], ['SS3', 'SS4']])
+            assert.equal(f.body, body.replace('分类', '分類').replace('- 紅巨星 77 顆\n', ''))
+        })
+
+        it('noteFixOf SS3、SS4(對照):同一筆記而無使用者之區塊者,來源章讀得到——內容章照常處置,來源章與關聯章各行不變', () => {
+            const front = { title: '標題', concepts: ['動量', '回測'], sample_period: '2000-2020', caveats: ['⚠ 無'] }
+            const f = noteFixOf({ front, body: CODE_BODY }, {}, { stds: ['SS3', 'SS4'], vocab: VOCAB, material: '標題\n重點一句，樣本 2000-2020。' })
+            assert.deepEqual([f.skipped, f.changes.map((c) => c.std)], [[], ['SS3', 'SS4']])
+            assert.ok(f.body.includes('- 主序星之分類\n') && !f.body.includes('77 顆') && !f.body.includes('99 檔'), f.body)
+            assert.deepEqual(linesFrom(f.body, '## 來源'), linesFrom(CODE_BODY, '## 來源'))
+        })
+
+        it('noteFixOf SS3、SS4:來源章被一級標題切斷者(原文標題含換行加「# 」),其後以來源章欄名起首之清單行不刪不改、列修不了;該段之其餘清單行與內容章照常處置', () => {
+            const MAT = '標題\n重點一句，樣本 2000-2020。'
+            const rows = [...Object.values(NOTE_SOURCE_LABELS).map((label, i) => `${i % 2 ? '*' : '-'} ${label}：数据 ${70 + i}`), `  - ${NOTE_SOURCE_LABELS.published}：数据 76`]
+            const bodyWith = (points, tail) => bodyOf({ points, srcTitle: '太陽黑子' }).replace('- 原文标题：太陽黑子\n- 網址：https://example.com/数据\n', `- 原文標題：太陽黑子\n# 附錄\n週期\n${tail.join('\n')}\n`)
+            // 欄名須緊接全形冒號:以欄名起首之他字(來源說明)是使用者之行
+            const body = bodyWith(['- 主序星之分类', '- 紅巨星 77 顆'], [...rows, '- 來源說明：约 92 顆', '- 使用者之记 88 则'])
+            const fixOf = (b, stds) => noteFixOf({ front: { title: '標題', concepts: ['動量', '回測'] }, body: b }, {}, { stds, vocab: VOCAB, material: MAT })
+            const CUT = '修不了：來源章被一級標題切斷，其後之來源欄位行不改'
+            const s3 = fixOf(body, ['SS3'])
+            assert.deepEqual([s3.changes.map((c) => c.what), s3.skipped], [['內容章轉正體'], [{ std: 'SS3', what: CUT }]])
+            assert.equal(s3.body, bodyWith(['- 主序星之分類', '- 紅巨星 77 顆'], [...rows, '- 來源說明：約 92 顆', '- 使用者之記 88 則']))
+            const s4 = fixOf(body, ['SS4'])
+            assert.deepEqual([s4.changes.map((c) => c.what), s4.skipped], [['移除含原文沒有之數字 3 處（核心知識：- 紅巨星 77 顆（77）；附錄：- 來源說明：约 92 顆（92）；附錄：- 使用者之记 88 则（88））'], [{ std: 'SS4', what: CUT }]])
+            assert.equal(s4.body, bodyWith(['- 主序星之分类'], rows))
+            // 只餘來源欄位行者:不改、列原因
+            for (const std of ['SS3', 'SS4']) {
+                const f = fixOf(bodyWith(['- 主序星'], rows), [std])
+                assert.deepEqual([f.changes, f.skipped, f.contentChanged], [[], [{ std, what: CUT }], false], std)
+            }
+            // 移除後仍有他處含原文沒有之數字者,SS4 照舊全數不改
+            const left = fixOf(bodyWith(['- 主序星', '- 紅巨星 77 顆'], rows).replace('## 核心知識', '## 補充 55\n\n- 甲\n\n## 核心知識'), ['SS4'])
+            assert.deepEqual([left.changes, left.skipped.map((s) => s.what)], [[], ['修不了：移除後仍有原文沒有之數字（55）', CUT]])
+            // 對照:投影章後之一級標題段、內容章內之同形清單行不是來源章之行,照常處置
+            const other = `${bodyOf({ points: ['- 主序星', '- 來源：数据 77'], srcTitle: '甲', rel: '- [[n2]]' })}# 附錄\n\n- 來源：数据 88\n`
+            const o3 = fixOf(other, ['SS3'])
+            assert.deepEqual([o3.skipped, o3.body.includes('- 來源：數據 77'), o3.body.includes('- 來源：數據 88')], [[], true, true])
+            const o4 = fixOf(other, ['SS4'])
+            assert.deepEqual([o4.skipped, o4.body.includes('77'), o4.body.includes('88')], [[], false, false])
         })
 
         it('noteFixOf 之詞彙:未給 → SS11 不修(其餘照修);詞彙未給證據規則(本套件預設)→ SS11 不修;給了而未經本套件解析 → 拋;可修之標準以凍結常數列出', () => {
@@ -288,6 +490,20 @@ describe('unit-summarize-ops', function() {
             assert.deepEqual(h, { held: ['SS2'], noHolds: false })
             const rec = await holds.get('note:n3:SS2')
             assert.deepEqual([rec.owner, /^還原筆記後未達檢定標準（SS2）：〈乙〉/.test(rec.reason)], ['user', true])
+        })
+
+        it('check、hold:讀不到來源章之筆記——本文一字不動(含 SS4)、標題照修;不合格者列 SS3、SS4 並登錄待判,載明原因', async () => {
+            const docs = memStore([{ id: 'd1', status: 'noted', text: '' }])
+            const docTexts = memStore()
+            await archiveDocText(docTexts, { id: 'd1', text: '重點一句，樣本 2000-2020。', status: 'noted', title: '標題' }, NOW)
+            const holds = memStore()
+            const g = createNoteRestoreGate({ stores: { notes: memStore(), docs, docTexts, holds }, vocab: VOCAB, clock: fixed })
+            const body = CODE_BODY + USER_BLOCK
+            const r = await g.check({ record: { id: 'n1', title: '标题', docId: 'd1' }, md: { front: { title: '标题', concepts: ['動量', '回測'], claim_type: '實證研究', evidence_level: '中' }, body } })
+            assert.deepEqual([r.md.body === body, r.contentChanged, r.titleChanged, r.md.front.title], [true, false, true, '標題'])
+            assert.deepEqual(r.violations.map((v) => [v.std, v.detail.endsWith(`（${SOURCE_LOST_DETAIL}）`)]), [['SS3', true], ['SS4', true]])
+            assert.deepEqual(await g.hold({ id: 'n1', title: '標題', file: 'n1.md' }, r.results), { held: ['SS3', 'SS4'], noHolds: false })
+            for (const std of ['SS3', 'SS4']) assert.ok((await holds.get(`note:n1:${std}`)).reason.includes(SOURCE_LOST_DETAIL), std)
         })
     })
 

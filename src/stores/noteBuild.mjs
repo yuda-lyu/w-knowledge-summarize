@@ -14,7 +14,9 @@ import path from 'path'
 import isobj from 'wsemi/src/isobj.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
-import { slugify, checkKeys } from '../core/capturePackage.mjs'
+import strOneline from 'wsemi/src/strOneline.mjs'
+import { slugify, checkKeys, cutAtChar } from '../core/capturePackage.mjs'
+import { summaryLineOf } from '../core/md/sections.mjs'
 import { SUMMARIZE_VOCAB_DEFAULT } from '../core/vocab/summarizeVocab.mjs'
 import { cleanStrList, NOTE_LIST_FIELDS, NOTE_TEXT_FIELDS } from '../standards/noteNormalize.mjs'
 import { CONCEPT_COUNT, NOTE_STANDARDS } from '../standards/noteStandards.mjs'
@@ -192,21 +194,27 @@ export function buildNote(o) {
     const { k, doc, domain, notesDir, nowIso } = o
     const chars = isobj(o.chars) ? o.chars : {}
     const locale = isobj(o.locale) ? o.locale : (isobj(domain.locale) ? domain.locale : null)
+    // 標題與一句話重點:front matter、記錄與 md 本文(renderNoteBody)寫同一單行值;slug 之輸入不變(既有 slug 不變)
+    const title = strOneline(String(k.title ?? ''))
     const slug = slugify(k.title, doc.id, isestr(locale?.slug) ? { chars: locale.slug } : {})
     const file = path.join(notesDir, `${slug}.md`)
-    // 只收字串或數字元素(物件元素會成 "[object Object]";驗證端 isValidItem 同一清洗規則);至多 CONCEPT_COUNT.max 個
-    const concepts = cleanStrList(k.concepts).slice(0, CONCEPT_COUNT.max)
+    // 只收字串或數字元素(物件元素會成 "[object Object]";驗證端 isValidItem 同一清洗規則);至多 CONCEPT_COUNT.max 個。概念與限制之各項、樣本期間同標題:
+    //   front matter 與記錄寫同一單行值(值內之換行於 front matter 讀回時即成空格,記錄照原值則兩者不同)
+    const concepts = cleanStrList(k.concepts).map((c) => strOneline(c)).slice(0, CONCEPT_COUNT.max)
     const q = domain.normalizeQuality(k)
+    const lineOf = (v) => (typeof v === 'string' ? strOneline(v) : v)
+    const caveats = isarr(q.caveats) ? q.caveats.map(lineOf) : q.caveats
+    const samplePeriod = lineOf(q.samplePeriod)
     const { category, categoryRaw } = categoryOf(k.category, domain.vocab)
     const front = {
-        title: k.title,
+        title,
         slug,
         category,
         concepts,
         claim_type: q.claimType,
         evidence_level: q.evidenceLevel,
-        sample_period: q.samplePeriod,
-        caveats: q.caveats,
+        sample_period: samplePeriod,
+        caveats,
         source_name: doc.sourceName,
         source_url: doc.url,
         published: doc.publishedAt || '',
@@ -216,16 +224,16 @@ export function buildNote(o) {
     }
     const record = {
         id: slug,
-        title: k.title,
+        title,
         category,
         // 清單外類別之原值(分類法擴充之候選依據;見檔頭)
         ...(categoryRaw ? { categoryRaw } : {}),
         concepts,
-        summary: String(k.summary || '').slice(0, 300),
+        summary: cutAtChar(summaryLineOf(k.summary), 300),
         claimType: q.claimType,
         evidenceLevel: q.evidenceLevel,
-        caveats: q.caveats,
-        samplePeriod: q.samplePeriod,
+        caveats,
+        samplePeriod,
         sourceUrl: doc.url,
         sourceName: doc.sourceName,
         docId: doc.id,

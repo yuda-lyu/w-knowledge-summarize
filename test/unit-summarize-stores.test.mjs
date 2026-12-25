@@ -19,9 +19,18 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { memStore, setConceptFold, requestRetry, waiveHold } from './tools/captureForTest.mjs'
 import { slugify } from '../src/core/capturePackage.mjs'
+import { readMd, writeMd } from '../src/core/md/md.mjs'
+import { evidenceMessagesOf } from '../src/core/standards/evidenceRules.mjs'
 import { resolveSummarizeVocab } from '../src/core/vocab/summarizeVocab.mjs'
 import { holdKey, putHold } from '../src/core/capturePackage.mjs'
 import { createSummarizeDomain } from '../src/domain/noteDomain.mjs'
+import { createTriageDomain } from '../src/domain/triageDomain.mjs'
+import { shortText } from '../src/standards/noteNormalize.mjs'
+import { planNoteStockFix, applyNoteStockFix } from '../src/standards/stockFix.mjs'
+import { noteFixOf } from '../src/ops/noteStockFix.mjs'
+import { createNoteRestoreGate } from '../src/ops/noteRestoreGate.mjs'
+import { reviveFailedDocs } from '../src/ops/reviveFailed.mjs'
+import { syncNotes } from '../src/ops/syncNotes.mjs'
 import { categoryOf, buildNote } from '../src/stores/noteBuild.mjs'
 import { syncFieldsOf, syncHashOf, recordPatchOf, diffLabelOf } from '../src/stores/noteSync.mjs'
 import { knownConceptOf } from '../src/stores/knownConcepts.mjs'
@@ -84,6 +93,25 @@ describe('unit-summarize-stores', function() {
             const plain = buildNote({ k: { ...k, category: '方法' }, doc, domain, notesDir: `${TMP}/nb`, nowIso: NOW })
             assert.deepEqual(['categoryRaw' in plain.record, 'sourceChars' in plain.record, plain.category], [false, false, '方法'], '清單內類別不存原值;未給處理範圍不記')
         })
+
+        it('buildNote:概念與限制之各項、樣本期間壓成單行——記錄、回傳值、front matter 同值,且等於寫出之 md 讀回之值;自組領域之限制與樣本期間含非字串或未給者照原樣', () => {
+            const domain = createSummarizeDomain({ vocab: VOCAB })
+            const k = { title: '甲', summary: '重點', key_points: ['k'], concepts: ['主序星\n分類', ' 赫羅圖\t甲　乙 '], caveats: ['樣本\r\n有限', '無  對照'], sample_period: '2001\n至\r\n2020　年', category: '方法' }
+            const doc = { id: 'd1', title: '甲', url: '', sourceName: '' }
+            const n = buildNote({ k, doc, domain, notesDir: `${TMP}/nl`, nowIso: NOW })
+            const want = [['主序星 分類', '赫羅圖 甲 乙'], ['樣本 有限', '無 對照']]
+            assert.deepEqual([[n.record.concepts, n.record.caveats], [n.front.concepts, n.front.caveats], n.concepts], [want, want, want[0]])
+            writeMd(n.file, n.front, n.body)
+            const md = readMd(n.file)
+            assert.deepEqual([md.front.concepts, md.front.caveats], want, 'md 讀回同值')
+            assert.ok(['- ⚠ 樣本 有限', '- ⚠ 無 對照'].every((l) => md.body.split('\n').includes(l)), md.body)
+            const period = '2001 至 2020 年'
+            assert.deepEqual([n.record.samplePeriod, n.front.sample_period, md.front.sample_period], [period, period, period])
+            assert.ok(md.body.split('\n').includes(`- 數據樣本期間：${period}`), md.body)
+            const own = (q) => buildNote({ k, doc, domain: { ...domain, normalizeQuality: () => ({ ...domain.normalizeQuality(k), ...q }), renderNoteBody: () => '' }, notesDir: TMP, nowIso: NOW }).record
+            assert.deepEqual([own({ caveats: [1, '甲\n乙', null] }).caveats, own({ caveats: undefined }).caveats], [[1, '甲 乙', null], undefined])
+            assert.deepEqual([own({ samplePeriod: 2020 }).samplePeriod, own({ samplePeriod: undefined }).samplePeriod], [2020, undefined])
+        })
     })
 
     // ══════════════════════════ noteSync ══════════════════════════
@@ -105,6 +133,8 @@ describe('unit-summarize-stores', function() {
             assert.equal(diffLabelOf(rec, { title: 'B', concepts: [], summary: '新' }), '標題、概念、一句話重點')
             assert.equal(diffLabelOf(rec, { title: 'A', concepts: ['甲'], summary: '舊重點（續）' }), '內容')
             assert.equal(syncFieldsOf({ front: {}, body: '# 無章' }).summary, '')
+            assert.deepEqual(syncFieldsOf({ front: { title: ' 甲 \n 乙 ', concepts: ['丙  丁', '丙\t丁', null] }, body: '# 無章' }), { title: '甲 乙', concepts: ['丙 丁'], summary: '' }, '標題與概念為單行,壓後相同者去重,空者略過')
+            assert.equal(syncFieldsOf({ front: {} }).title, '')
         })
     })
 
@@ -515,6 +545,116 @@ describe('unit-summarize-stores', function() {
             assert.throws(() => createMaterialPolicy({ patterns: [{ p: '(' }] }), /summarize\.refetch\.patterns\[0\] 樣式不合法/)
             assert.throws(() => createMaterialPolicy({ patterns: ['abc'] }), /summarize\.refetch\.patterns\[0\] 須為 RegExp/)
             assert.ok(MATERIAL_PROBLEM_PATTERNS_DEFAULT.length > 0)
+        })
+    })
+
+    // ══════════════════════════ 截斷後入庫之值 ══════════════════════════
+    // 規則:截斷後入庫者一律經抓取套件之 cutAtChar——切點落在一個字元(代理對)中間時整字不取。以 slice 截者留下半個字元,LMDB 拒收整筆。
+    //   (記錄之摘要與略過理由兩處在 unit-flow-summarize 以真 LMDB 驗)
+    describe('截斷後入庫之值不切開字元(切點落在一個字元中間者整字不取)', function() {
+        const E = '\u{1F600}'
+        const body = (title) => `# ${title}\n\n## 一句話重點\n\n重點\n\n## 核心知識\n\n- 要點\n\n## 來源\n\n- 原文標題：甲\n`
+        const check = (value, want) => assert.deepEqual([value.isWellFormed(), value], [true, want])
+        // 修正說明「<入口> SS3：標題「…」→「…」」之上限 120 字:入口兩字時標題自第 11 字起,標題之第 110 字為 E 即切在其中間
+        const TITLE = `风${'丁'.repeat(108)}${E}尾`
+        const fixCut = (via) => `${via} SS3：標題「风${'丁'.repeat(108)}`
+        const seedNote = (name, title = TITLE, extra = {}) => {
+            const file = `${TMP}/cut-${name}/notes/n.md`
+            writeMd(file, { title, concepts: ['甲概念', '乙概念'], claim_type: '實證研究', evidence_level: '中' }, body(title))
+            const notes = memStore([{ id: 'n', title, concepts: ['甲概念', '乙概念'], summary: '重點', file, syncHash: 'x', ...extra }])
+            return { file, notes, deps: { stores: { notes, holds: memStore([]) }, dirs: { state: `${TMP}/cut-${name}/state` }, clock: { iso8: () => NOW } } }
+        }
+
+        it('記錄之摘要(同步回記錄:recordPatchOf,300 字)', () => {
+            check(recordPatchOf({ title: 'T', concepts: [], summary: `${'重'.repeat(299)}${E}點` }).summary, '重'.repeat(299))
+        })
+
+        it('素材問題之命中片段(problemOf,40 字)與退回說明內之理由(refetchPatchOf,150 字)', () => {
+            const p = createMaterialPolicy({ patterns: [{ p: '破損.*' }] })
+            check(p.problemOf(`破損${'文'.repeat(37)}${E}尾`), `破損${'文'.repeat(37)}`)
+            const reason = `內文為亂碼${'文'.repeat(144)}${E}尾`
+            check(p.refetchPatchOf({ id: 'd', textFrom: 'article' }, reason, { nowIso: NOW, capture: { browser: { perRun: 3 } } }).lastError, `摘要回報素材問題（亂碼）：內文為亂碼${'文'.repeat(144)}`)
+        })
+
+        it('終態文件重開之原錯誤(reviveFailedDocs 之 revivedFrom,120 字)', async () => {
+            const docs = memStore([{ id: 'd', status: 'summarize-failed', url: 'u', text: '原文', lastError: `${'錯'.repeat(119)}${E}尾` }])
+            assert.equal((await reviveFailedDocs({ docs }, { match: () => true, nowIso: NOW, apply: true })).revived, 1)
+            check((await docs.get('d')).revivedFrom, '錯'.repeat(119))
+        })
+
+        it('修正說明 stdFixes(120 字)之三個入口:筆記同步、存量處置、還原筆記', async () => {
+            const sync = seedNote('sync')
+            assert.equal((await syncNotes(sync.deps)).stdFixed, 1)
+            check((await sync.notes.get('n')).stdFixes[0], fixCut('同步'))
+
+            const stock = seedNote('stock')
+            const r = await applyNoteStockFix(stock.deps, await planNoteStockFix(stock.deps, { stds: ['SS3'] }), { at: NOW })
+            assert.deepEqual([r.errors, r.applied.length], [[], 1])
+            check((await stock.notes.get('n')).stdFixes[0], fixCut('存量'))
+
+            const back = await createNoteRestoreGate({ stores: { notes: memStore([]) }, clock: { iso8: () => NOW } }).check({ record: { id: 'n', title: TITLE }, md: { front: { title: TITLE, concepts: ['甲概念', '乙概念'] }, body: body(TITLE) } })
+            check(back.recordPatch.stdFixes[0], fixCut('還原'))
+        })
+
+        it('對照:無切開之虞者取滿上限,他欄照寫;無值者為空字串(記錄之摘要 300、命中片段 40、退回理由 150、重開之原錯誤 120、攔下理由 60、限制原文 60)', async () => {
+            assert.deepEqual(recordPatchOf({ title: 'T', concepts: ['甲'], summary: '重'.repeat(320) }), { title: 'T', concepts: ['甲'], summary: '重'.repeat(300) })
+            const p = createMaterialPolicy({ patterns: [{ p: '破損.*' }] })
+            assert.equal(p.problemOf(`破損${'文'.repeat(60)}`), `破損${'文'.repeat(38)}`)
+            const patchOf = (reason, nowIso) => p.refetchPatchOf({ id: 'd', textFrom: 'article' }, reason, { nowIso, capture: { browser: { perRun: 3 } } })
+            const full = patchOf(`內文為亂碼${'文'.repeat(200)}`, NOW)
+            assert.equal(full.lastError, `摘要回報素材問題（亂碼）：內文為亂碼${'文'.repeat(145)}`)
+            // 退回時刻:有給照寫,未給為空(同抓取套件之 refetchRequestOf)
+            const at = (x) => Object.entries(x).filter(([, v]) => v === NOW).map(([k]) => k)
+            assert.ok(at(full).length >= 1, `前提:退回欄位含時刻 ${JSON.stringify(full)}`)
+            const none = patchOf('內文為亂碼')
+            assert.deepEqual(at(full).map((k) => none[k] || ''), at(full).map(() => ''))
+            // 樣式命中而片段為空(只含前瞻)者不算命中
+            assert.equal(createMaterialPolicy({ patterns: [{ p: '(?=破損)' }] }).problemOf('破損'), '')
+            const docs = memStore([{ id: 'd', status: 'summarize-failed', url: 'u', text: '原文', lastError: '錯'.repeat(140) }, { id: 'e', status: 'summarize-failed', url: 'v', text: '原文' }])
+            assert.equal((await reviveFailedDocs({ docs }, { match: () => true, apply: true })).revived, 2)
+            assert.deepEqual([(await docs.get('d')).revivedFrom, (await docs.get('d')).revivedAt, (await docs.get('e')).revivedFrom], ['錯'.repeat(120), '', ''])
+            assert.equal(createTriageDomain({}).reasonOf({ reason: '理'.repeat(80) }), '理'.repeat(60))
+            assert.equal(evidenceMessagesOf({ subject: '外部驗證', check: '外部驗證' }).violation('高', '限'.repeat(80)), `證據等級「高」卻自承：${'限'.repeat(60)}`)
+        })
+
+        it('對照:修正說明 stdFixes 取滿 120 字、只留最近 20 筆(既有者在前)——筆記同步、存量處置、還原筆記同', async () => {
+            const title = `风${'丁'.repeat(150)}`
+            const full = (via) => `${via} SS3：標題「风${'丁'.repeat(109)}`
+            const old = Array.from({ length: 20 }, (_, i) => `既有 ${i}`)
+            // 標題與本文各一筆
+            const want = (via) => [...old.slice(2), full(via), `${via} SS3：內容章轉正體`]
+            assert.equal(full('同步').length, 120, '前提')
+
+            const sync = seedNote('full-sync', title, { stdFixes: old })
+            assert.equal((await syncNotes(sync.deps)).stdFixed, 1)
+            assert.deepEqual((await sync.notes.get('n')).stdFixes, want('同步'))
+
+            const stock = seedNote('full-stock', title, { stdFixes: old })
+            const r = await applyNoteStockFix(stock.deps, await planNoteStockFix(stock.deps, { stds: ['SS3'] }), { at: NOW })
+            assert.deepEqual([r.errors, r.applied.length], [[], 1])
+            assert.deepEqual((await stock.notes.get('n')).stdFixes, want('存量'))
+
+            const back = await createNoteRestoreGate({ stores: { notes: memStore([]) }, clock: { iso8: () => NOW } }).check({ record: { id: 'n', title, stdFixes: old }, md: { front: { title, concepts: ['甲概念', '乙概念'] }, body: body(title) } })
+            assert.deepEqual(back.recordPatch.stdFixes, want('還原'))
+        })
+
+        it('SS4 移除紀錄內之該行(noteFixOf,50 字)', () => {
+            const full = noteFixOf({ front: { title: '甲', concepts: ['甲概念', '乙概念'] }, body: body('甲').replace('- 要點', `- 要點\n- 共 99 項${'文'.repeat(60)}`) }, {}, { stds: ['SS4'], material: '甲\n重點 要點' })
+            assert.deepEqual(full.changes.map((c) => c.what), [`移除含原文沒有之數字 1 處（核心知識：- 共 99 項${'文'.repeat(42)}（99））`], '取滿 50 字')
+            const line = `- 共 99 項${'文'.repeat(41)}${E}尾`
+            const f = noteFixOf({ front: { title: '甲', concepts: ['甲概念', '乙概念'] }, body: body('甲').replace('- 要點', `- 要點\n${line}`) }, {}, { stds: ['SS4'], material: '甲\n重點 要點' })
+            assert.equal(f.changes.length, 1, JSON.stringify(f.skipped))
+            check(f.changes[0].what, `移除含原文沒有之數字 1 處（核心知識：- 共 99 項${'文'.repeat(41)}（99））`)
+        })
+
+        it('訊息用短文字(shortText,預設 40 字;刪節號照舊)、預篩攔下之理由(reasonOf,60 字)、證據規則訊息內之限制原文(60 字)', () => {
+            check(shortText(`${'甲'.repeat(39)}${E}乙`), `${'甲'.repeat(39)}…`)
+            check(createTriageDomain({}).reasonOf({ reason: `${'理'.repeat(59)}${E}由` }), '理'.repeat(59))
+            const m = evidenceMessagesOf({ subject: '外部驗證', check: '外部驗證' })
+            const caveat = `${'限'.repeat(59)}${E}制`
+            check(m.violation('高', caveat), `證據等級「高」卻自承：${'限'.repeat(59)}`)
+            check(m.undetermined(caveat), `caveat 涉及外部驗證而未明確自承(須判讀)：${'限'.repeat(59)}`)
+            check(m.downgradeChange('高', '中', caveat), `證據等級「高」→「中」（自承：${'限'.repeat(59)}）`)
         })
     })
 })

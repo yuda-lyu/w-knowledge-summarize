@@ -75,8 +75,8 @@ A general-purpose pipeline for summarizing knowledge: triage, note-taking, relab
 | mdText | front, body | 組 md 全文(frontmatter＋本文),與 writeMd 寫出者逐字相同(供寫前計算雜湊,如核心 md 之手改偵測) |
 | readMd | file | 讀 md 檔並解析 frontmatter;file 非有效字串、讀取失敗或解析拋錯皆回 null(維持「失敗回 null」語意) |
 | section | title, content | 以 md 章節組裝：section('標題', 內容) → '## 標題\n\n內容' 或空字串(內容為陣列時逐項轉為 - 開頭清單,過濾空白項) |
-| sectionOf | body, title | 找出 H2 章節「## title」的範圍：自標題起、到下一個 H2 之前(或檔尾)。找不到回 null。 |
-| dropSection | body, title | 移除 H2 章節「## title」(僅該章,不動其後章節),回傳整理過空行的正文(下游重算其投影章時先清舊章) |
+| sectionOf | body, title | 找出 H2 章節「## title」的範圍：自標題起、到下一個 H2 之前(或檔尾)；來源章與下游投影章止於一級標題。找不到回 null。 |
+| dropSection | body, title | 移除 H2 章節「## title」(僅該章,不動其後章節),回傳整理過空行的正文(下游重算其投影章時先清舊章)；章之範圍同 sectionOf: |
 | summaryTextOf | md | 讀回筆記 md 之「一句話重點」全文(單一實作:摘要之內容同步欄位,及下游工作讀取筆記重點全文;記錄之 summary 有 300 字上限,不足以代表全文) |
 | noteContentText | body | 筆記之內容章(去掉 NON_CONTENT_SECTIONS 之章——來源章與下游投影章;保留「# 標題」行) |
 | sectionBodyOf | body, title | 某章之內文(去章標題行;無此章回 '') |
@@ -108,7 +108,7 @@ A general-purpose pipeline for summarizing knowledge: triage, note-taking, relab
 | buildNote | o, o.k, o.doc, o.domain, o.notesDir, o.nowIso, [o.chars], [o.locale] | 組裝一篇筆記(不落地):slug、md 路徑、frontmatter、本文、筆記索引記錄 |
 | syncFieldsOf | md | 由 md 讀回同步欄位 |
 | syncHashOf | f | 同步雜湊 |
-| recordPatchOf | f | 變更時寫回記錄之欄位(summary 同建立時之 300 字上限) |
+| recordPatchOf | f | 變更時寫回記錄之欄位(summary 同建立時之 300 字上限;不切開字元,切點落在字元中間者少 1) |
 | diffLabelOf | rec, f | 兩組欄位之差異描述(日誌用) |
 | knownConceptOf | stores | 讀既有概念集合,回傳判定函數 |
 | packDocsByChars | items, opt, opt.batchSize, opt.charsPerDoc | 依字數打包文件為批次 |
@@ -151,7 +151,7 @@ A general-purpose pipeline for summarizing knowledge: triage, note-taking, relab
 | noteMaterialOf | src, [record], [body] | 數字紮根之材料:原文標題＋摘要當時送出之內文(processedChars 有值者只取前段——與摘要提示詞之截斷同一位置)。 |
 | cleanStrList | v | 清洗字串清單(驗證與落地同一規則):只收字串或數字元素、去頭尾空白、濾空;物件元素丟棄(否則落地成 "[object Object]") |
 | contractFieldProblems | item, fields | 契約欄位之形狀問題(domain.contract.fields 之判定;單一實作——摘要之納入閘與自組契約皆據以判 SS2): |
-| shortText | s, [n] | 訊息用之短文字(壓空白、去頭尾空白;逾 n 字截斷並加「…」)——納入閘之移除紀錄、修補紀錄與待判原因同一寫法 |
+| shortText | s, [n] | 訊息用之短文字(壓空白、去頭尾空白;逾 n 字截斷並加「…」,不切開字元)——納入閘之移除紀錄、修補紀錄與待判原因同一寫法 |
 | flattenEl | x | 清單元素攤平為字串(物件之值以「：」串接;巢狀陣列以「、」串接;布林／null 為空) |
 | normConcepts | raw, fixes, [opt] | 概念標籤之確定性修正(計數尾碼、括號外分隔、跨文字系統之括號註記;轉正體、去重、至多 CONCEPT_COUNT.max 個)——新進(normalizeNoteItem) |
 | normalizeNoteItem | it, [opt] | 摘要項目之確定性正規化(不修改輸入) |
@@ -183,7 +183,7 @@ A general-purpose pipeline for summarizing knowledge: triage, note-taking, relab
 | categoryProposals | stores, [opt] | 類別提案:彙整筆記之 categoryRaw(模型給之清單外類別) |
 | syncNotes | deps, [opt] | 掃描筆記內容變更並同步回記錄(雜湊不同者先過筆記標準;檔頭) |
 | createNoteRestoreGate | deps | 建立還原筆記之標準閘 |
-| mapContentSections | body, fn | 只對內容章(與 H1 所在之開頭段)套用 fn;非內容章(來源章與下游投影之章)原樣 |
+| mapContentSections | body, fn | 只對內容章(與 H1 所在之開頭段)套用 fn;非內容章(來源章與下游投影之章)原樣。來源章與投影章止於一級標題,其後由一級標題起之段落算內容、亦套用 |
 | noteFixOf | md, [record], [ctx] | 一篇筆記之存量確定性修正 |
 | reviveFailedDocs | stores, cfg, cfg.match, cfg.nowIso, [cfg.apply] | 重開 summarize-failed 之文件(依 match 篩選;預設預演) |
 | ingestNotes | deps, deps.stores, deps.dirs, deps.clock, deps.domain, deps.identity, [deps.stamp], items | 批次將人工／代理撰寫之知識筆記寫入庫(md 檔＋notes 索引＋docs 同步登記為 noted), |
@@ -434,6 +434,8 @@ fs.rmSync(workDir, { recursive: true, force: true }) //清掉示範用之目錄
 npm i w-knowledge-summarize
 ```
 
+需 Node.js 24 以上(wsemi 之要求)。
+
 依賴套件(`dependencies`,隨本套件一併安裝):w-knowledge-capture、wsemi。
 
 | 外部程式 | 用途 | 沒有時 |
@@ -683,7 +685,7 @@ createKnowledgeSummarize({
 
 - **新進即受標準**:摘要之納入閘、修補後重閘、人工匯入、筆記同步、還原筆記、存量處置與掃描呼叫**同一判定**(`checkNote`;輸入為落地形態之 md 與記錄)——掃描之結果即現行標準下存量之真實違反數。未達標準之新進者不納入、附回饋重摘,逾次登錄待判(`<物件>:<id>:<標準>`)。
 - **存量掃描(唯讀)**:`auditSummarizeStandards({ stores, vocab }, { only, material, maxIds })` → 逐標準之總量、合格／不合格／未能判定／不適用／已豁免與 id;AI 標準(SS5、SS9、SS14)只計待判(`ai.<標準>.open／waived`;來源集合未給者為 `null`,不報為零)。`vocab` 給了須為 `resolveSummarizeVocab` 之產物(否則拋)。**管線每輪掃描**:`summarize.standards.scanEachRun: true`(預設關;大庫耗時)——管線之後、執行摘要之前掃 SS2／SS3／SS4／SS6／SS11,計數入 `run.json` 之 `standards`(本輪已逾時間預算者略過,失敗只留 WARN)。
-- **存量處置**:`planNoteStockFix(deps, { stds, ids, limit, material })`(預演,不寫;`stds` 為處置之標準,SS4 須原文——範圍含 SS4 才讀)→ `applyNoteStockFix`(逐篇以現值重算再寫:md 原子寫、記錄先清陣列欄再寫並回驗、逐筆記於存量處置帳 `stock-fix.jsonl`〔抓取套件之帳協定,四工作與宿主同一本帳〕;修不了者〔未修之標準,與有修正而仍有殘留者——擠標籤未拆之段、SS3 轉正體會改分群鍵而不改之概念;後者之 `detail` 為不改之理由〕以抓取套件之存量待判件登錄待判,故套用後重掃之不合格＝修不了者;失敗之件逐件隔離、記 `{ id, object, error }`)→ `verifyNoteStockChain`(套用後之連鎖斷言:記錄之同步雜湊＝現行 md、未寫 `knowledgeChangedAt`、待判已登錄)→ `rollbackNoteStockFix`(依帳逆序回退;讀帳 `readNoteStockLedger` 遇無法解析之列即拒,`allowBad` 才略過;回退之 `titleChanged` 取帳列所記;回退＝撤銷該次處置之效果:帳列記該次所改之單位〔front 之鍵、章前文字、各章〕,逐單位三態——其後被改動者報 `conflicts` 不覆寫、他單位照回,下游之投影章與使用者新增之章不動,`acceptCurrent` 記取代列)。修法即新進閘之同一確定性修正(`noteFixOf`:SS2 壞行、SS3 正體、SS4 移除原文沒有之數字〔須原文〕、SS6 拆擠標籤〔各段皆既有概念才拆〕、SS11 嚴式命中降一級)。**寫入者由呼叫端負責取執行鎖、備份與同意**;不碰下游(回傳 `applied` 之 `titleChanged`／`contentChanged`／`consumed`／`conceptKeys` 供呼叫端連鎖)。
+- **存量處置**:`planNoteStockFix(deps, { stds, ids, limit, material })`(預演,不寫;`stds` 為處置之標準,SS4 須原文——範圍含 SS4 才讀)→ `applyNoteStockFix`(逐篇以現值重算再寫:md 原子寫、記錄先清陣列欄再寫並回驗、逐筆記於存量處置帳 `stock-fix.jsonl`〔抓取套件之帳協定,四工作與宿主同一本帳〕;修不了者〔未修之標準,與有修正而仍有殘留者——擠標籤未拆之段、SS3 轉正體會改分群鍵而不改之概念、讀不到來源章而不動之本文;後者之 `detail` 為不改之理由〕以抓取套件之存量待判件登錄待判,故套用後重掃之不合格＝修不了者;失敗之件逐件隔離、記 `{ id, object, error }`)→ `verifyNoteStockChain`(套用後之連鎖斷言:記錄之同步雜湊＝現行 md、未寫 `knowledgeChangedAt`、待判已登錄)→ `rollbackNoteStockFix`(依帳逆序回退;讀帳 `readNoteStockLedger` 遇無法解析之列即拒,`allowBad` 才略過;回退之 `titleChanged` 取帳列所記;回退＝撤銷該次處置之效果:帳列記該次所改之單位〔front 之鍵、章前文字、各章、來源章與投影章之後由一級標題起之段落〕,逐單位三態——其後被改動者報 `conflicts` 不覆寫、他單位照回,下游之投影章與使用者新增之章不動,`acceptCurrent` 記取代列)。修法即新進閘之同一確定性修正(`noteFixOf`:SS2 壞行、SS3 正體、SS4 移除原文沒有之數字〔須原文〕、SS6 拆擠標籤〔各段皆既有概念才拆〕、SS11 嚴式命中降一級)。**寫入者由呼叫端負責取執行鎖、備份與同意**;不碰下游(回傳 `applied` 之 `titleChanged`／`contentChanged`／`consumed`／`conceptKeys` 供呼叫端連鎖)。
 - **使用者豁免**:待判之 `waiveHold(holds, id, { by, ruling })`(抓取套件);掃描把「不合格／未能判定而有豁免」計為已豁免並逐一列出——豁免是裁示,不是合格。
 - **下游共用 SS11 之判準**:`noTopEvidenceOf({ caveats, evidence }, rule)`——caveats 有一則命中嚴式或寬式、且證據說明與 caveats 皆無另一種合格證據之肯定陳述 → true(與最高級之筆記判不合格或未能判定同一條件);規則未給或停用、caveats 空或非陣列 → false;規則為不合規格之設定即拋(不靜默當成停用)。
 
@@ -794,9 +796,19 @@ await flow.run()   //文件 noted 並回鏈 record.id;未達契約(欄位逾上�
 
 ## Breaking changes
 
+- **標題含單獨之 CR 等空白之筆記,同步不再中止**:此類筆記有確定性修正時,修前以「回驗不符」中止該次同步,其後之筆記都不處理,且每輪重複。
+- **筆記 md 之值一律單行**:標題、一句話重點與各清單項內之空白(含換行、Tab、全形空格、不換行空格)壓成一個半形空格(修前換行會產生假章)。一句話重點去掉開頭之 `#` 記號;它與清單項亦去掉開頭之 `~~~`(連同結尾之 `~~~`)或其後再無反引號之三個反引號;去掉後為空之項不寫入。一項內自帶之子清單併入該項。概念、限制與數據樣本期間之記錄值與 md 同為單行。既有 md 不改寫。
+- **筆記 md 之參數表**:儲存格之 `|` 寫成 `\|`(修前改成全形 `／`),標籤起首之 `<` 寫成 `&lt;`。自行解析者須還原。
+- **切章**(`sectionOf`、`dropSection`、`noteContentText`、`sectionBodyOf`、`sectionItemsOf`、`mapContentSections`):程式碼區塊內之 `## ` 不再當成章,區塊內之列與以圍欄起首之項(如 `- ~~~甲`)不再是清單項;標題可縮排 1 至 3 格、可有結尾之 `#`,可無標題文字;單獨之 CR 視為換行,既有筆記含此者切章可能改變。沒有關閉之程式碼區塊會與其後之圍欄配成一對,其間之章與清單項讀不到;修前寫入之筆記含多行程式碼要點者,該要點之結尾圍欄與其後任一圍欄(含使用者自加者)配對,屬此類。內容章仍延伸到下一個二級標題;來源章、投影章止於一級標題,其後之段落算內容(修前隨該章移除)。`mapContentSections` 之回呼多一個參數(該段之 `level`、`title`;來源章或投影章之後由一級標題起之段落另有 `afterSource`)。
+- **存量處置、筆記同步與還原閘不改程式寫入之來源章**(SS3、SS4):上項之配對使來源章或下游投影章讀不到者,本文不動,須改者列「修不了：程式碼區塊未成對，讀不到來源章或下游投影章」並入待判,front matter 照常處置;來源章被一級標題切斷者,其後以來源章欄名(`原文標題`、`來源`、`網址`、`發布時間`、`內文取得方式`、`內文處理範圍`)起首之清單行不刪不改,須改者列「修不了」。
+- **標準 SS2 升為第 2 版**:核心知識以 `* ` 列點者視為有內容;清單項全在程式碼區塊內者視為空。SS4 之存量處置:處置後核心知識讀不到任何一項者(含只剩空項、圍欄起首之項、區塊內之列,或標題寫法不是 `## 章名`),由刪行改為列「修不了」。
+- **分類法重標之材料**:核心知識改取 `sectionItemsOf` 之結果。含 `* ` 列點、`* * *` 分隔線、縮排之項、空項、多餘空白、減號後為 Tab 或全形空格、CRLF、程式碼區塊,或標題寫法不是 `## 章名` 者,送出之要點會改變;新筆記之標題、摘要、要點為上述單行值;其餘逐字不變。
+- **處置帳之筆記列**多 `split` 欄位(本文之切法),本文單位多 `tail#序`(來源章、投影章之後由一級標題起之段落)。升版前之列照常可回退。
+- **入庫文字之截斷**不切開字元,長度可能比上限少 1(修前切開時整筆寫入失敗)。
+- **日誌一筆一列**:批次日誌(批次 AI 失敗、批次異常)之錯誤訊息與預覽,摘要段日誌之文件標題、概念標籤與類別,筆記同步日誌之水位檔錯誤訊息、檢定說明與修正內容,皆壓成單行。
+- 依賴下限改為 w-knowledge-capture 1.0.107、wsemi 1.9.127;需 Node.js 24 以上(wsemi 之要求)。
 - **`notesByProvenance`**:第二參數只收一般物件,`Object.create(共用條件)`、類別實例等改為拋(修前承自原型之條件誤拼時不檢,選出整庫);`since` 晚於 `until` 改為拋(修前回空陣列)。
 - **忠實性覆核回覆之項編號**(`seatFaithVotesOf`):只收整數與整數字串;布林、陣列、十六進位字串等不採(修前經 `Number` 轉成該編號,與正確之票併成同編號矛盾而作廢為缺票)。評分之無裁決原因(`runSummarizeBench`)同此。
-- **筆記 md 之參數表**:儲存格內之換行改為空白,一筆參數恰為一列(修前表格於換行處中斷)。只影響新寫之筆記,既有 md 不改寫。
 - **時刻參數須帶時差**(`YYYY-MM-DDTHH:mm:ss[.sss]` 加 `Z` 或 `±hh:mm`;依賴下限改為 w-knowledge-capture 1.0.72、wsemi 1.9.99,取代下述較低之版本要求)。給了而不合即拋:`applyNoteStockFix` 之 `opt.at` 與未給時之 `deps.clock.iso8()`(`invalid opt.at: …`／`invalid deps.clock.iso8(): …`;任何讀寫之前;非字串之 `opt.at` 修前靜默改取時鐘);`readNoteStockLedger` 之 `since`(修前非字串視為未給而回全部列);`notesByProvenance` 之 `since`／`until`(修前凡 `Date.parse` 可解讀者皆收,省略偏移者依主機時區解讀);`syncNotes`(含 `stageSync`)之 `deps.clock.iso8()`(任何寫入之前;未開 `holds` 亦驗);`noteHoldDeadlineOf`、`putDocHold`、`escalateDocHolds`、`syncNoteHolds`、`putRetagHold` 與還原閘之 `hold` 需登錄時之時刻(`RangeError`;修前省略偏移者依主機時區算期限;`putDocHold`／`syncNoteHolds` 於任何寫入之前拋);自訂 `cfg.clock` 之 `iso8()`(建構期拋)。待判期限超出年份 9999 者,存量處置套用與同步亦於任何寫入之前拋。`genClockTZ` 之產物即合格。
 - **已存資料中不帶時差之舊值不再依主機時區解讀**:`notesByProvenance` 有時刻條件時,`produced.at`／`producedHistory[].at` 不帶時差者不符(本套件所寫者恆帶偏移)。待判期限、重試要求、處置帳之列等之舊值處置同抓取套件之 README〈Breaking changes〉。
 - **須搭配 w-knowledge-capture 1.0.18 以上**(其又須 w-dispatch-ai 1.0.86 以上;共用同一持久 store 之套件同一次升版,見抓取套件之 README〈Breaking changes〉)。
@@ -821,6 +833,7 @@ await flow.run()   //文件 noted 並回鏈 record.id;未達契約(欄位逾上�
 - **最高證據等級之要件(SS11)預設不啟用**:安裝方給 `vocab.evidenceRule` 才判;另一種合格證據(`alt`)以逐句樣式比對,不做語意理解——否定、假設或展望句(「可望用於…」)須由樣式排除,安裝方宜以既有筆記實測其命中再上線。
 - **重標失敗兩次即略過、不換家**:同一筆記於同一重標工作 AI 重判 2 次未成即略過之(退役類別者登錄待判 SS9)。
 - **內建之預篩排名為後續版本**:預篩只判放行／攔下,「取前 N」由宿主以 `stageOpts.triage.rank` 自排(§9)。
+- **讀不到來源章或下游投影章之筆記**:筆記含沒有關閉之程式碼區塊,而其後另有圍欄(含使用者自加之程式碼區塊)時,兩者配成一對,其間之章(含來源章與下游之投影章)讀不到;下游重算其投影章時,可能多寫出一個同名之章。由使用者修正該圍欄並刪去多出之章。存量處置、筆記同步與還原閘遇此情形不動本文;惟以下兩種辨認不出:①讀不到之章另有讀得到之同名章者(如使用者自寫第二個「## 來源」),視為讀得到,讀不到之該章各行仍可能被改寫;②本來沒有該章,而程式碼區塊內恰有該章之標題與版型者(「## 來源」後接「- 原文標題：」,或下游投影章之標題後接含 `[[` 之清單行),視為讀不到,本文不處置。
 - **非筆記契約之記錄不入重標、同步與符合度掃描**:速報等不落 md 之產物,重標與同步會記 md 讀不到、掃描列未能判定——該類用法請關閉 `retag`／`sync` 子階段並不開 `scanEachRun`。
 
 ---

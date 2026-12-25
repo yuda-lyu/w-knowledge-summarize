@@ -14,6 +14,7 @@ import isarr from 'wsemi/src/isarr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
 import iseint from 'wsemi/src/iseint.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
+import strOneline from 'wsemi/src/strOneline.mjs'
 import { textValueOf } from '../core/capturePackage.mjs'
 import { PANEL_UNSURE } from '../core/standards/panel.mjs'
 import { runPanelPage } from '../core/standards/panelRun.mjs'
@@ -88,7 +89,7 @@ export function faithNoteText(it) {
 export function checkFaithVerdictOf(raw) {
     if (!isobj(raw)) return null
     const v = textValueOf(raw.verdict).toLowerCase()
-    const reason = String(raw.reason ?? '').replace(/\s+/g, ' ').trim()
+    const reason = strOneline(String(raw.reason ?? ''))
     if (v === PANEL_UNSURE) return PANEL_UNSURE
     if (v === 'faithful') return { verdict: v, reason }
     if (v === 'unfaithful') return reason.length >= MIN_REASON ? { verdict: v, reason } : null

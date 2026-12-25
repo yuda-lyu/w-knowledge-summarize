@@ -17,8 +17,8 @@ import { lexSource } from './tools/captureForTest.mjs'
 
 const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-// 不是公開模組:抓取埠(轉出抓取套件之件)
-const NOT_PUBLIC = new Set(['core/capturePackage.mjs'])
+// 不是公開模組:抓取埠(轉出抓取套件之件)、切章與寫入值單行化之內部檔(公開之讀寫函數在 core/md/md 與 core/md/noteContent)
+const NOT_PUBLIC = new Set(['core/capturePackage.mjs', 'core/md/sections.mjs'])
 
 // 入口中與抓取套件之件同一實體之名:摘要之詞彙表模組轉出抓取套件之知識庫稱呼函數(詞彙之 kbLabel 鍵屬兩套件共用)
 const CAPTURE_NAMES_ALLOWED = ['kbLabelOf']

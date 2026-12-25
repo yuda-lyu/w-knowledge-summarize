@@ -22,6 +22,8 @@
 //     不記 tries（留佇列，同額度中止）。未給即不覆核。
 //
 // 【prompt 與逐項處置由執行端注入】機制與內容分離：本檔不認識任何領域欄位。
+// 【一則日誌一行】錯誤訊息與預覽(外部程式之 stderr、模型輸出)可含換行:經 oneline(值, null) 壓單行再發(第二引數 null＝不截斷,未給則截為 200 字)——
+//   否則後段自成一行,巡檢判讀時對不上字樣。
 // 【本機制所發之日誌字樣由本檔宣告】AI_BATCH_LOG_KNOWN／AI_BATCH_REVIEW_LOG_KNOWN／AI_BATCH_LOG_MUST_SEE:使用本機制之工作之日誌契約
 //   以之組成(不各抄一份;改字只改這裡)。套用前覆核之字樣只在給了 cfg.reviewItems 時發出,故另列——不給覆核之工作不收(不收無發出者之字樣)。
 
@@ -211,7 +213,7 @@ export async function runAiBatchStage(cfg) {
                     if (!r.skipped) stat.failedBatches++
                     // 附各次嘗試之歷程(callAI 回 errors 時):頂層 error 只是最後一次嘗試,單看它會誤判歸因;前綴不變(日誌契約依此辨識)
                     const hist = Array.isArray(r.errors) && r.errors.length ? `；歷程 ${oneline(r.errors.join('、'), 200)}` : ''
-                    log.warn(`批次 AI 失敗（${r.error}，試 ${r.attempts ?? '?'} 次${hist}）→ ${r.preview || ''}`)
+                    log.warn(`批次 AI 失敗（${oneline(r.error, null)}，試 ${r.attempts ?? '?'} 次${hist}）→ ${oneline(r.preview, null)}`)
                     // 額度用盡（skipped）不記 tries：這不是這批的錯，重排只會冤枉無辜批次
                     if (!r.skipped && onBatchFailed) await onBatchFailed(batch, r, {})
                     r0.aborted = !!r.skipped
@@ -268,13 +270,13 @@ export async function runAiBatchStage(cfg) {
                 // 只對尚未進 applyItem 者落帳(檔頭⑦):已套用者再記一次失敗會把成功結果覆寫成終態失敗
                 stat.failedBatches++
                 const rest = batch.filter((t) => !touched.has(t))
-                log.warn(`批次異常：${e.message}${rest.length < batch.length ? `（${batch.length - rest.length} 項已進套用，不再落帳）` : ''}`)
+                log.warn(`批次異常：${oneline(e?.message ?? e, null)}${rest.length < batch.length ? `（${batch.length - rest.length} 項已進套用，不再落帳）` : ''}`)
                 if (onBatchFailed && rest.length) {
                     try {
                         await onBatchFailed(rest, { ok: false, error: String(e?.message || e), skipped: false }, {})
                     }
                     catch (e2) {
-                        log.warn(`批次異常之落帳失敗：${e2.message}`)
+                        log.warn(`批次異常之落帳失敗：${oneline(e2?.message ?? e2, null)}`)
                     }
                 }
             }

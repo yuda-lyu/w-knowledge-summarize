@@ -11,7 +11,7 @@
 
 import isobj from 'wsemi/src/isobj.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
-import { docTextOf, docTextRestoreOf } from '../core/capturePackage.mjs'
+import { docTextOf, docTextRestoreOf, cutAtChar } from '../core/capturePackage.mjs'
 import { resolveDocHolds } from '../stores/noteHolds.mjs'
 import { SUMMARIZE_DOC_STATUS } from '../stores/docStatus.mjs'
 
@@ -58,7 +58,7 @@ export async function reviveFailedDocs(stores, cfg = {}) {
         if (!apply) continue
         const patch = {
             status: SUMMARIZE_DOC_STATUS.pending, summarizeTries: 0, faithTries: 0, lastError: '',
-            revivedAt: String(cfg.nowIso || ''), revivedFrom: String(d.lastError || '').slice(0, 120),
+            revivedAt: String(cfg.nowIso || ''), revivedFrom: cutAtChar(d.lastError || '', 120),
             // 已瘦身者自另存回填原文(同一份:另存寫入時回讀比對過;欄位由抓取套件定)
             ...docTextRestoreOf(src),
         }

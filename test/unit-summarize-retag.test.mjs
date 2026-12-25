@@ -226,6 +226,104 @@ describe('unit-summarize-retag', function() {
         })
     })
 
+    describe('送給模型之材料(核心知識取 sectionItemsOf;與下游所讀同一份)', () => {
+
+        const FENCE = '```'
+        /** 手寫之筆記本文(kp:核心知識章之各列;head:該章之標題行;before:該章之前另加之章) */
+        const bodyOf = (kp, { head = '## 核心知識', before = [] } = {}) => ['# 標題', '', '## 一句話重點', '', '重點', '', ...before, head, '', ...kp, '', '## 來源', '', '- 原文標題：甲', ''].join('\n')
+
+        /**
+         * 各筆記以退役類別之重判送出一輪,取提示詞中各篇之「核心知識」行(無此行為 null)
+         * @param {String} name 輸入暫存夾名
+         * @param {Array} bodies 輸入 md 本文陣列
+         * @returns {Promise} 回傳 Promise,resolve 回傳各篇之核心知識行(去行首字樣)
+         */
+        const pointsSent = async (name, bodies) => {
+            const dir = `${TMP}/${name}`
+            const notes = memStore(bodies.map((body, i) => {
+                const file = `${dir}/n${i}.md`
+                fs.mkdirSync(dir, { recursive: true })
+                fs.writeFileSync(file, /\r\n/.test(body) ? `---\r\ntitle: "第${i}篇"\r\n---\r\n\r\n${body}` : `---\ntitle: "第${i}篇"\n---\n\n${body}`, 'utf8')
+                return { id: `n${i}`, title: `第${i}篇`, summary: '重點', concepts: ['概念'], category: '風險', claimType: '實證研究', evidenceLevel: '中', file }
+            }))
+            await runRetag({ notes, vocab: BASE, dir })
+            const sent = {}
+            const callAI = async (p) => {
+                for (const block of p.split(/^(?=\d+\. 【)/m).slice(1)) sent[/【(.+?)】/.exec(block)[1]] = /^ {3}核心知識：(.*)$/m.exec(block)?.[1] ?? null
+                return { ok: true, data: [...p.matchAll(/^\d+\. 【/gm)].map((_, i) => ({ index: i + 1, category: '方法' })) }
+            }
+            const r = await runRetag({ notes, vocab: { ...BASE, categories: ['方法', '其他'], categoryRetire: ['風險'] }, dir, callAI })
+            assert.equal(r.r.detail.aiChanged, bodies.length, '前提:各篇皆送出')
+            return bodies.map((_, i) => sent[`第${i}篇`])
+        }
+
+        it('讀法與改前不同之各種寫法:CRLF、行尾空白、多個空白、空項、縮排、Tab 與全形空格、分隔線、「* 」列點、標題寫法、程式碼區塊、空標題與縮排之小章', async () => {
+            const cases = [
+                ['CRLF 檔', bodyOf(['- 甲', '- 乙']).replace(/\n/g, '\r\n'), '甲；乙'],
+                ['行尾半形空白', bodyOf(['- 甲 ', '- 乙  ']), '甲；乙'],
+                ['行尾全形空格', bodyOf(['- 甲　', '- 乙']), '甲；乙'],
+                ['「-」後多個空白', bodyOf(['-   甲', '- 乙']), '甲；乙'],
+                ['空項', bodyOf(['- 甲', '- ', '- 乙', '- 丙']), '甲；乙；丙'],
+                ['縮排之項', bodyOf(['- 甲', '  - 甲一', '- 乙']), '甲；甲一；乙'],
+                ['「-」後為 Tab', bodyOf(['-\t甲', '- 乙']), '甲；乙'],
+                ['「-」後為全形空格', bodyOf(['-　甲', '- 乙']), '甲；乙'],
+                ['分隔線 * * *', bodyOf(['- 甲', '* * *', '- 乙']), '甲；* *；乙'],
+                ['「* 」列點', bodyOf(['* 甲', '* 乙']), '甲；乙'],
+                ['標題縮排', bodyOf(['- 甲', '- 乙'], { head: '  ## 核心知識' }), '甲；乙'],
+                ['標題以 ## 結尾', bodyOf(['- 甲', '- 乙'], { head: '## 核心知識 ##' }), '甲；乙'],
+                ['## 後為 Tab', bodyOf(['- 甲', '- 乙'], { head: '##\t核心知識' }), '甲；乙'],
+                ['## 後多個空白', bodyOf(['- 甲', '- 乙'], { head: '##  核心知識' }), '甲；乙'],
+                ['標題行尾全形空格', bodyOf(['- 甲', '- 乙'], { head: '## 核心知識　' }), '甲；乙'],
+                ['程式碼區塊內有清單列', bodyOf(['- 甲', '', FENCE, '- 例', FENCE, '', '- 乙']), '甲；乙'],
+                ['圍欄與清單記號同一行(反引號)', bodyOf([`- ${FENCE}`, '  x', `  ${FENCE}`, '- 乙']), '乙'],
+                ['圍欄與清單記號同一行(波浪)', bodyOf(['- ~~~甲', '- 乙']), '乙'],
+                ['程式碼區塊內有 ## 行', bodyOf(['- 甲', '', FENCE, '## 例', FENCE, '', '- 乙']), '甲；乙'],
+                ['真章之前之程式碼區塊內有「## 核心知識」', bodyOf(['- 真'], { before: ['## 範例', '', FENCE, '## 核心知識', '- 假', FENCE, ''] }), '真'],
+                ['章內有空標題 ##', bodyOf(['- 甲', '', '##', '', '- 乙']), '甲'],
+                ['章內有縮排之小章', bodyOf(['- 甲', '', '  ## 小章', '', '- 乙']), '甲'],
+                ['章內有 ## 後為 Tab 之小章', bodyOf(['- 甲', '', '##\t小章', '', '- 乙']), '甲'],
+            ]
+            const got = await pointsSent('points-diff', cases.map((x) => x[1]))
+            for (const [i, [name, , want]] of cases.entries()) assert.equal(got[i], want, name)
+        })
+
+        it('對照:一般清單(只取前 3 項)、章內有一級標題、行內程式碼起首之項——逐字不變;無核心知識章者無此行', async () => {
+            const cases = [
+                ['一般', bodyOf(['- 甲', '- 乙', '- 丙', '- 丁']), '甲；乙；丙'],
+                ['章內有一級標題', bodyOf(['- 甲', '', '# 小標', '', '- 乙']), '甲；乙'],
+                ['行內程式碼起首', bodyOf([`- ${FENCE}x${FENCE} 甲`, '- 乙']), `${FENCE}x${FENCE} 甲；乙`],
+                ['無此章', '# 標題\n\n## 一句話重點\n\n重點\n', null],
+            ]
+            const got = await pointsSent('points-same', cases.map((x) => x[1]))
+            for (const [i, [name, , want]] of cases.entries()) assert.equal(got[i], want, name)
+        })
+
+        it('新筆記(正式組裝)之標題、一句話重點、要點為寫入之單行值:標題含換行、摘要含連續空白與值首之 #、要點含全形空格與換行', async () => {
+            const dir = `${TMP}/points-new`
+            const notes = seedRetagNotes(dir, BASE, [{ title: '恆星\n分類', summary: '## 依光譜型\n\n  分類', points: ['主序星　之定義', '紅巨星\n- 之演化'], category: '風險' }])
+            await runRetag({ notes, vocab: BASE, dir })
+            const prompts = []
+            const callAI = async (p) => {
+                prompts.push(p)
+                return { ok: true, data: [{ index: 1, category: '方法' }] }
+            }
+            await runRetag({ notes, vocab: { ...BASE, categories: ['方法', '其他'], categoryRetire: ['風險'] }, dir, callAI })
+            assert.equal(prompts.length, 1)
+            assert.ok(prompts[0].endsWith('\n1. 【恆星 分類】（原類別：風險）\n   一句話重點：依光譜型 分類\n   核心知識：主序星 之定義；紅巨星 - 之演化'), prompts[0].slice(-200))
+        })
+
+        it('改寫 md 之分類欄位(rewriteFieldOf)照字面寫入:新名含 $1、$& 者不當成取代樣式', async () => {
+            const dir = `${TMP}/dollar`
+            const notes = seedRetagNotes(dir, BASE, [{ title: '甲', category: '方法', claimType: '觀點評論', evidenceLevel: '低' }])
+            await runRetag({ notes, vocab: BASE, dir })
+            await runRetag({ notes, vocab: { ...BASE, claimTypes: ['實證研究', 'A$1B'], claimTypeRenames: { 觀點評論: 'A$1B' }, evidenceLevels: ['高', '中', 'C$&D'], evidenceLevelRenames: { 低: 'C$&D' } }, dir })
+            const n = (await notes.select())[0]
+            const md = readMd(n.file)
+            assert.deepEqual([n.claimType, n.evidenceLevel, md.front.claim_type, md.front.evidence_level], ['A$1B', 'C$&D', 'A$1B', 'C$&D'])
+            assert.deepEqual(md.body.split('\n').filter((l) => /內容類型|證據等級/.test(l)), ['- 內容類型：A$1B', '- 證據等級：C$&D'])
+        })
+    })
+
     describe('保留時間(opt.reserveMs):非負毫秒數或 (ctx) => 毫秒數;預設 0;開工門檻 5 分不變', () => {
         const v2 = { ...BASE, categories: ['方法論', '風險', '其他'], categoryRenames: { 方法: '方法論' } }
         /** 一篇待機械改名之環境(首輪只記錄) */

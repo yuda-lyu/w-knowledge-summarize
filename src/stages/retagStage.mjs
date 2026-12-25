@@ -28,8 +28,8 @@ import { NOTE_WRITE_STAGE, noteProducedOf, withProducedFront } from '../stores/n
 import { patchNoteRecord } from '../stores/notePatch.mjs'
 import { retagBenchRole } from '../bench/summarizeBench.mjs'
 import { SUMMARIZE_CTX_FLAGS } from '../logContract.mjs'
-import { readMd, writeMd, sectionOf } from '../core/md/md.mjs'
-import { NOTE_SECTION_TITLES } from '../core/md/noteContent.mjs'
+import { readMd, writeMd } from '../core/md/md.mjs'
+import { NOTE_SECTION_TITLES, sectionItemsOf } from '../core/md/noteContent.mjs'
 import { resolveSummarizeVocab, pickSummarizeVocab } from '../core/vocab/summarizeVocab.mjs'
 import { createRetagDomain } from '../domain/retagDomain.mjs'
 import {
@@ -340,11 +340,7 @@ export function stageRetag(opt = {}) {
                         title: n.title,
                         category: n.category,
                         summary: n.summary,
-                        points: (() => {
-                            const body = readMd(n.file)?.body || ''
-                            const sec = sectionOf(body, NOTE_SECTION_TITLES.keyPoints)
-                            return sec ? sec.text.split('\n').filter((l) => l.startsWith('- ')).map((l) => l.slice(2)) : []
-                        })(),
+                        points: sectionItemsOf(readMd(n.file)?.body, NOTE_SECTION_TITLES.keyPoints),
                     })), { focus: { reason: job.reason, category: job.category } }),
                     checkResult: (data, batch) => Array.isArray(data) && data.some((it) => domain.isValidItem(it, batch.length)),
                     isValidItem: (it, batch) => domain.isValidItem(it, batch.length),

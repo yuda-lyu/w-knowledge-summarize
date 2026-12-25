@@ -17,9 +17,10 @@ import isarr from 'wsemi/src/isarr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
 import iseint from 'wsemi/src/iseint.mjs'
 import strTruncate from 'wsemi/src/strTruncate.mjs'
+import strOneline from 'wsemi/src/strOneline.mjs'
 import { resolveSummarizeVocab, kbLabelOf } from '../core/vocab/summarizeVocab.mjs'
 import { SUMMARIZE_DEFAULT } from '../core/summarizeSettings.mjs'
-import { promptOverridesOf, promptCtxOf, overridablePrompt, resolveLocale } from '../core/capturePackage.mjs'
+import { promptOverridesOf, promptCtxOf, overridablePrompt, resolveLocale, cutAtChar } from '../core/capturePackage.mjs'
 
 /** 字數類 opt 之判定範圍(wsemi iseint:1～4294967295 之整數或其十進位數字字串;Infinity、'0x10'、包裝物件等為非預期,改用預設) */
 const COUNT_MIN1 = Object.freeze({ use: 'count', min: 1 })
@@ -104,7 +105,7 @@ export function createTriageDomain(opt = {}) {
     function builtinPrompt(docs) {
         if (!isarr(docs)) docs = []
         const blocks = docs.map((d, i) => {
-            const snippet = String(d.text || d.feedText || '').replace(/\s+/g, ' ').trim()
+            const snippet = strOneline(String(d.text || d.feedText || ''))
             return `${i + 1}. 【${strTruncate(String(d.title || '（無標題）'), 120)}】（${d.sourceName || '未知來源'}）${snippetOf(snippet)}`
         }).join('\n')
 
@@ -155,7 +156,7 @@ ${blocks}`
      * @returns {String} 回傳理由字串(壓平空白、限 60 字)，無理由時為預設說明
      */
     function reasonOf(it) {
-        return String(it?.reason || '').replace(/\s+/g, ' ').trim().slice(0, 60) || g.fallbackReason
+        return cutAtChar(strOneline(String(it?.reason || '')), 60) || g.fallbackReason
     }
 
     return { vocab, buildPrompt, isValidItem, reasonOf }

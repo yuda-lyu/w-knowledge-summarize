@@ -2,9 +2,10 @@
 //
 // 【檢查落地形態,不檢查 AI 原始輸出】`[object Object]`、參數表空白列等只在渲染後才看得見;新進時於 buildNote 之後、寫檔之前呼叫,
 //   存量掃描呼叫同一函數,輸入形態相同。
-// 【內容章】core/md/noteContent:去掉程式產生之「來源」章與下游投影之「關聯」「⚠ 衝突與反例」章。
+// 【內容章】core/md/noteContent:去掉程式產生之「來源」章與下游投影之「關聯」「⚠ 衝突與反例」章。沒有關閉之程式碼區塊使來源章或投影章讀不到時,該章
+//   併入內容章而一併受判:SS3、SS4 因內容而不合格者說明另附 SOURCE_LOST_DETAIL(core/md/sections),供待判之負責者知其原因。
 // 【標準】(標準定義改變即升 NOTE_STANDARDS 之 v)
-//   SS2 欄位完整與型別:標題、一句話重點非空;核心知識 ≥1 條;概念個數在 CONCEPT_COUNT 範圍內且皆字串;內容類型與證據等級在詞彙表清單內;
+//   SS2 欄位完整與型別:標題、一句話重點非空;核心知識 ≥1 條(noteContent 之 sectionItemsOf:「- 」「* 」皆算,程式碼區塊內者不算);概念個數在 CONCEPT_COUNT 範圍內且皆字串;內容類型與證據等級在詞彙表清單內;
 //       內容無 [object Object];參數表無空白列
 //   SS3 正體:內容章、標題、概念之簡體專用字與同形字誤用數＝0(抓取套件之 textForms;`[[連結]]` 與網址不計——他篇 id 與外部網址
 //       非本篇之文字,存量修正亦不轉);只適用於臺灣正體之字形政策(appliesTo;ctx.locale 非繁體中文 → 不適用,抓取套件之 core/locale)
@@ -18,14 +19,15 @@
 
 import isobj from 'wsemi/src/isobj.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
-import { noteContentText, sectionBodyOf, originalTitleOf, evidenceNoteOf, NOTE_SECTION_TITLES } from '../core/md/noteContent.mjs'
+import { noteContentText, sectionBodyOf, sectionItemsOf, originalTitleOf, evidenceNoteOf, NOTE_SECTION_TITLES } from '../core/md/noteContent.mjs'
+import { SOURCE_LOST_DETAIL, sourceLostOf } from '../core/md/sections.mjs'
 import { STATUS, result, fromProblems, withoutForeignSpans, scriptOf, scriptApplies, SCRIPT_NA_DETAIL } from '../core/capturePackage.mjs'
 import { ungroundedNumbers } from '../core/standards/numbers.mjs'
 import { assertSummarizeVocab } from '../core/vocab/summarizeVocab.mjs'
 
 /** 筆記標準之版本(標準定義改變即升;符合度報告與檢核紀錄以此判斷須否重檢) */
 export const NOTE_STANDARDS = [
-    { id: 'SS2', title: '欄位完整與型別', kind: 'program', v: 1 },
+    { id: 'SS2', title: '欄位完整與型別', kind: 'program', v: 2 },
     { id: 'SS3', title: '正體', kind: 'program', v: 2, appliesTo: ['zh-Hant-TW'] },
     { id: 'SS4', title: '數字紮根於原文', kind: 'program', v: 1 },
     { id: 'SS6', title: '概念標籤形式', kind: 'program', v: 1 },
@@ -67,8 +69,6 @@ export function standardsVocabOf(vocab, where = 'vocab') {
     if (vocab === undefined || vocab === null) return null
     return assertSummarizeVocab(vocab, where)
 }
-
-const bulletsOf = (text) => String(text || '').split('\n').filter((l) => /^\s*-\s+\S/.test(l))
 
 /**
  * 概念標籤之形式問題(SS6)
@@ -141,7 +141,7 @@ export function checkNote(note, ctx = {}) {
         const p2 = []
         if (!title || title.includes('[object Object]')) p2.push('標題空白或非字串')
         if (!sectionBodyOf(body, T.summary)) p2.push(`缺${T.summary}`)
-        if (!bulletsOf(sectionBodyOf(body, T.keyPoints)).length) p2.push(`${T.keyPoints}為空`)
+        if (!sectionItemsOf(body, T.keyPoints).length) p2.push(`${T.keyPoints}為空`)
         if (concepts.length < CONCEPT_COUNT.min || concepts.length > CONCEPT_COUNT.max) p2.push(conceptCountDetail(concepts.length))
         if (concepts.some((c) => typeof c !== 'string')) p2.push('概念含非字串元素')
         if (isarr(v.claimTypes) && !v.claimTypes.includes(front.claim_type)) p2.push(`內容類型「${front.claim_type ?? ''}」不在清單`)
@@ -158,7 +158,7 @@ export function checkNote(note, ctx = {}) {
             const p3 = []
             for (const [field, text] of [['標題', title], ['內容', content], ['概念', concepts.map(String).join('、')]]) {
                 const pr = script.problems(withoutForeignSpans(text))
-                if (pr.count) p3.push(`${field} ${pr.count} 處（${[...pr.only.map((x) => x.c), ...pr.practical.map((x) => x.c), ...pr.phrases.map((x) => x.cn)].slice(0, 6).join('')}）`)
+                if (pr.count) p3.push(`${field} ${pr.count} 處（${[...pr.only.map((x) => x.c), ...pr.practical.map((x) => x.c), ...pr.phrases.map((x) => x.cn)].slice(0, 6).join('')}）${field === '內容' && sourceLostOf(body) ? `（${SOURCE_LOST_DETAIL}）` : ''}`)
             }
             out.push(fromProblems('SS3', p3))
         }
@@ -169,7 +169,8 @@ export function checkNote(note, ctx = {}) {
         if (ctx.material === null) out.push(result('SS4', STATUS.UNDETERMINED, '原文不可得'))
         else if (typeof ctx.material === 'string') {
             const ung = ungroundedNumbers(`${content}\n${concepts.map(String).join('\n')}`, ctx.material)
-            out.push(ung.length ? result('SS4', STATUS.VIOLATION, `原文沒有之數字：${ung.slice(0, 8).join('、')}${ung.length > 8 ? `…共 ${ung.length} 處` : ''}`) : result('SS4', STATUS.PASS))
+            const lost = ung.length > 0 && sourceLostOf(body) && ungroundedNumbers(content, ctx.material).length > 0
+            out.push(ung.length ? result('SS4', STATUS.VIOLATION, `原文沒有之數字：${ung.slice(0, 8).join('、')}${ung.length > 8 ? `…共 ${ung.length} 處` : ''}${lost ? `（${SOURCE_LOST_DETAIL}）` : ''}`) : result('SS4', STATUS.PASS))
         }
     }
 

@@ -22,8 +22,8 @@ import fs from 'fs'
 import path from 'path'
 import isobj from 'wsemi/src/isobj.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
-import { readMd, writeMd } from '../core/md/md.mjs'
-import { writeFileAtomic, docTextOf, listHolds, noteConsumedOf, msOfTimeTZParam } from '../core/capturePackage.mjs'
+import { readMd, writeMd, mdText, parseFrontmatter } from '../core/md/md.mjs'
+import { writeFileAtomic, docTextOf, listHolds, noteConsumedOf, msOfTimeTZParam, cutAtChar, oneline } from '../core/capturePackage.mjs'
 import { syncFieldsOf, syncHashOf, recordPatchOf, diffLabelOf } from '../stores/noteSync.mjs'
 import { knownConceptOf } from '../stores/knownConcepts.mjs'
 import { syncNoteHolds, resolveNoteHolds, noteHoldDeadlineOf } from '../stores/noteHolds.mjs'
@@ -119,7 +119,7 @@ export async function syncNotes(deps, opt = {}) {
     const { stores, dirs, clock, log } = deps
     const vocab = syncVocabOf(deps)
     const file = path.join(dirs.state, NOTE_SYNC_STATE)
-    const since = opt.all === true ? 0 : readWatermark(file, (m) => log?.warn?.(`筆記同步：水位檔損壞（${m}），本次全量讀`))
+    const since = opt.all === true ? 0 : readWatermark(file, (m) => log?.warn?.(`筆記同步：水位檔損壞（${oneline(m, 80)}），本次全量讀`))
     const startMs = Number.isFinite(opt.nowMs) ? opt.nowMs : Date.now()
     const nowIso = clock.iso8()
     // 此時刻亦為待判期限之起點,須帶時差:於任何寫入之前驗——到登錄待判處才拒收時,md 之確定性修正已寫回
@@ -167,7 +167,7 @@ export async function syncNotes(deps, opt = {}) {
         const h = await syncNoteHolds(holds, n, rs, { nowIso, via: '筆記同步' })
         det.stdHeld += h.held.length
         det.stdResolved += h.resolved.length
-        if (h.held.length) log?.info?.(`筆記同步：[${n.id}] 仍未達檢定標準（${bad.map((r) => `${r.std} ${r.detail}`).join('；').slice(0, 160)}）——已登錄待判（使用者），同步照做`)
+        if (h.held.length) log?.info?.(`筆記同步：[${n.id}] 仍未達檢定標準（${oneline(bad.map((r) => `${r.std} ${r.detail}`).join('；'), 160)}）——已登錄待判（使用者），同步照做`)
     }
 
     for (const n of notes) {
@@ -212,10 +212,12 @@ export async function syncNotes(deps, opt = {}) {
         if (fix.changes.length) {
             writeMd(n.file, prod ? withProducedFront(fix.front, prod.produced) : fix.front, fix.body)
             const back = readMd(n.file)
-            if (!back || back.front?.title !== fix.front.title) throw new Error(`筆記 ${n.id} 之同步修正寫入 md 後回驗不符`)
+            // 期望值取寫出後應讀回者:寫 md 時值壓成單行,標題含單獨之 CR 等空白者,讀回之值本即與原值不同
+            const want = parseFrontmatter(mdText({ title: fix.front.title }, '')).front.title
+            if (!back || back.front?.title !== want) throw new Error(`筆記 ${n.id} 之同步修正寫入 md 後回驗不符`)
             md = back
             det.stdFixed++
-            log?.info?.(`筆記同步：[${n.id}] 確定性修正 ${fix.changes.length} 處（${fix.changes.map((c) => `${c.std} ${c.what}`).join('；').slice(0, 160)}）——已寫回 md`)
+            log?.info?.(`筆記同步：[${n.id}] 確定性修正 ${fix.changes.length} 處（${oneline(fix.changes.map((c) => `${c.std} ${c.what}`).join('；'), 160)}）——已寫回 md`)
         }
         const f = syncFieldsOf(md)
         const h = syncHashOf(f)
@@ -224,7 +226,7 @@ export async function syncNotes(deps, opt = {}) {
             ...recordPatchOf(f),
             syncHash: h,
             knowledgeChangedAt: nowIso,
-            ...(fix.changes.length ? { stdFixes: [...(isarr(n.stdFixes) ? n.stdFixes : []), ...fix.changes.map((c) => `同步 ${c.std}：${c.what}`.slice(0, 120))].slice(-20) } : {}),
+            ...(fix.changes.length ? { stdFixes: [...(isarr(n.stdFixes) ? n.stdFixes : []), ...fix.changes.map((c) => cutAtChar(`同步 ${c.std}：${c.what}`, 120))].slice(-20) } : {}),
             ...(prod ? prod.patch : {}),
         }
         // ②③判定與待判(不擋同步;判定以將寫入之記錄值為準)
