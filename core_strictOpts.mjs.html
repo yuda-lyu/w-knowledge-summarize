@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    
+    <meta charset="utf-8">
+    <title>core/strictOpts.mjs - Documentation</title>
+    
+    
+    <script src="scripts/prettify/prettify.js"></script>
+    <script src="scripts/prettify/lang-css.js"></script>
+    <!--[if lt IE 9]>
+      <script src="//html5shiv.googlecode.com/svn/trunk/html5.js"></script>
+    <![endif]-->
+    <link type="text/css" rel="stylesheet" href="styles/prettify.css">
+    <link type="text/css" rel="stylesheet" href="styles/jsdoc.css">
+    <script src="scripts/nav.js" defer></script>
+    
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+</head>
+<body>
+
+<input type="checkbox" id="nav-trigger" class="nav-trigger" />
+<label for="nav-trigger" class="navicon-button x">
+  <div class="navicon"></div>
+</label>
+
+<label for="nav-trigger" class="overlay"></label>
+
+<nav >
+    
+    
+    <h2><a href="index.html">Home</a></h2><h3>Namespaces</h3><ul><li><a href="WKnowledgeSummarize.html">WKnowledgeSummarize</a></li></ul><h3>Global</h3><ul><li><a href="global.html#AI_ADAPTER_OPT">AI_ADAPTER_OPT</a></li><li><a href="global.html#AI_BATCH_LOG_KNOWN">AI_BATCH_LOG_KNOWN</a></li><li><a href="global.html#AI_BATCH_LOG_MUST_SEE">AI_BATCH_LOG_MUST_SEE</a></li><li><a href="global.html#AI_BATCH_REVIEW_LOG_KNOWN">AI_BATCH_REVIEW_LOG_KNOWN</a></li><li><a href="global.html#AI_PENDING_SOURCE">AI_PENDING_SOURCE</a></li><li><a href="global.html#APPLY_OPT_KEYS">APPLY_OPT_KEYS</a></li><li><a href="global.html#AUDIT_OPT_KEYS">AUDIT_OPT_KEYS</a></li><li><a href="global.html#BODY_SPLIT">BODY_SPLIT</a></li><li><a href="global.html#CACHE">CACHE</a></li><li><a href="global.html#CFG_KEYS">CFG_KEYS</a></li><li><a href="global.html#CLAUSE_SPLIT">CLAUSE_SPLIT</a></li><li><a href="global.html#CLI">CLI</a></li><li><a href="global.html#COLLECTION_KEYS">COLLECTION_KEYS</a></li><li><a href="global.html#COMPILED">COMPILED</a></li><li><a href="global.html#CONCEPT_COUNT">CONCEPT_COUNT</a></li><li><a href="global.html#COND_KEYS">COND_KEYS</a></li><li><a href="global.html#CONFIRM_SCHEMA">CONFIRM_SCHEMA</a></li><li><a href="global.html#CONTRACT_FIELD_TYPES">CONTRACT_FIELD_TYPES</a></li><li><a href="global.html#COUNT_MIN0">COUNT_MIN0</a></li><li><a href="global.html#COUNT_MIN1">COUNT_MIN1</a></li><li><a href="global.html#DATA_KEYS">DATA_KEYS</a></li><li><a href="global.html#DIGEST_DEFAULT">DIGEST_DEFAULT</a></li><li><a href="global.html#DIGEST_PROMPT_SIGS">DIGEST_PROMPT_SIGS</a></li><li><a href="global.html#DISABLED">DISABLED</a></li><li><a href="global.html#DOC_HOLD_NEXT">DOC_HOLD_NEXT</a></li><li><a href="global.html#DOC_STDS">DOC_STDS</a></li><li><a href="global.html#DOMAIN_FACTORY">DOMAIN_FACTORY</a></li><li><a href="global.html#DOMAIN_PROMPT_SIGS">DOMAIN_PROMPT_SIGS</a></li><li><a href="global.html#EVIDENCE_RULE_DEFAULT">EVIDENCE_RULE_DEFAULT</a></li><li><a href="global.html#EVIDENCE_RULE_KEYS">EVIDENCE_RULE_KEYS</a></li><li><a href="global.html#EVIDENCE_STD">EVIDENCE_STD</a></li><li><a href="global.html#FAITH_BLANK">FAITH_BLANK</a></li><li><a href="global.html#FAITH_HOLD_NEXT">FAITH_HOLD_NEXT</a></li><li><a href="global.html#FAITH_PAGE">FAITH_PAGE</a></li><li><a href="global.html#FAITH_VERDICTS">FAITH_VERDICTS</a></li><li><a href="global.html#FRONT_ARRAY_KEYS">FRONT_ARRAY_KEYS</a></li><li><a href="global.html#FRONT_BLOCK">FRONT_BLOCK</a></li><li><a href="global.html#FRONT_ITEM">FRONT_ITEM</a></li><li><a href="global.html#GATE_STDS">GATE_STDS</a></li><li><a href="global.html#HOLD_OBJECT">HOLD_OBJECT</a></li><li><a href="global.html#LEAD_BOM">LEAD_BOM</a></li><li><a href="global.html#LEDGER_OPT_KEYS">LEDGER_OPT_KEYS</a></li><li><a href="global.html#LINE_BREAKS">LINE_BREAKS</a></li><li><a href="global.html#MATERIAL_EXCLUDE_PATTERNS_DEFAULT">MATERIAL_EXCLUDE_PATTERNS_DEFAULT</a></li><li><a href="global.html#MATERIAL_PROBLEM_PATTERNS_DEFAULT">MATERIAL_PROBLEM_PATTERNS_DEFAULT</a></li><li><a href="global.html#MIN_START_MS">MIN_START_MS</a></li><li><a href="global.html#NAMESPACES">NAMESPACES</a></li><li><a href="global.html#NON_CONTENT_SECTIONS">NON_CONTENT_SECTIONS</a></li><li><a href="global.html#NOTES_DIR">NOTES_DIR</a></li><li><a href="global.html#NOTE_ARRAY_FIELDS">NOTE_ARRAY_FIELDS</a></li><li><a href="global.html#NOTE_CONTRACT_FIELDS">NOTE_CONTRACT_FIELDS</a></li><li><a href="global.html#NOTE_CONTRACT_STANDARDS">NOTE_CONTRACT_STANDARDS</a></li><li><a href="global.html#NOTE_ENTRIES">NOTE_ENTRIES</a></li><li><a href="global.html#NOTE_FIELD_LABELS">NOTE_FIELD_LABELS</a></li><li><a href="global.html#NOTE_FIELD_LIMITS">NOTE_FIELD_LIMITS</a></li><li><a href="global.html#NOTE_FILE_CHANGED">NOTE_FILE_CHANGED</a></li><li><a href="global.html#NOTE_FIX_STDS">NOTE_FIX_STDS</a></li><li><a href="global.html#NOTE_HOLD_DEADLINE_DAYS">NOTE_HOLD_DEADLINE_DAYS</a></li><li><a href="global.html#NOTE_HOLD_NEXT">NOTE_HOLD_NEXT</a></li><li><a href="global.html#NOTE_LIST_FIELDS">NOTE_LIST_FIELDS</a></li><li><a href="global.html#NOTE_PLACEHOLDERS">NOTE_PLACEHOLDERS</a></li><li><a href="global.html#NOTE_PRODUCED_FIELDS">NOTE_PRODUCED_FIELDS</a></li><li><a href="global.html#NOTE_PROMPT_SIGS">NOTE_PROMPT_SIGS</a></li><li><a href="global.html#NOTE_QUALITY_LABELS">NOTE_QUALITY_LABELS</a></li><li><a href="global.html#NOTE_SECTION_ORDER">NOTE_SECTION_ORDER</a></li><li><a href="global.html#NOTE_SECTION_TITLES">NOTE_SECTION_TITLES</a></li><li><a href="global.html#NOTE_SOURCE_LABELS">NOTE_SOURCE_LABELS</a></li><li><a href="global.html#NOTE_STANDARDS">NOTE_STANDARDS</a></li><li><a href="global.html#NOTE_SYNC_OPEN">NOTE_SYNC_OPEN</a></li><li><a href="global.html#NOTE_SYNC_STATE">NOTE_SYNC_STATE</a></li><li><a href="global.html#NOTE_TEXT_FIELDS">NOTE_TEXT_FIELDS</a></li><li><a href="global.html#NOTE_WRITE_STAGE">NOTE_WRITE_STAGE</a></li><li><a href="global.html#NO_KNOWN_CONCEPT">NO_KNOWN_CONCEPT</a></li><li><a href="global.html#NO_MATERIAL_DETAIL">NO_MATERIAL_DETAIL</a></li><li><a href="global.html#OPTIONAL_DOMAIN_MEMBERS">OPTIONAL_DOMAIN_MEMBERS</a></li><li><a href="global.html#OPT_KEYS">OPT_KEYS</a></li><li><a href="global.html#PANEL_DEFS">PANEL_DEFS</a></li><li><a href="global.html#PANEL_SCHEMA">PANEL_SCHEMA</a></li><li><a href="global.html#PANEL_STAGES">PANEL_STAGES</a></li><li><a href="global.html#PANEL_THIRD_STOP">PANEL_THIRD_STOP</a></li><li><a href="global.html#PANEL_UNSURE">PANEL_UNSURE</a></li><li><a href="global.html#PANEL_WHY">PANEL_WHY</a></li><li><a href="global.html#PANEL_WHY_LABELS">PANEL_WHY_LABELS</a></li><li><a href="global.html#PIPELINE_NAME">PIPELINE_NAME</a></li><li><a href="global.html#PLAN_OPT_KEYS">PLAN_OPT_KEYS</a></li><li><a href="global.html#PRODUCED_FRONT_KEYS">PRODUCED_FRONT_KEYS</a></li><li><a href="global.html#PRODUCED_RECORD_FIELDS">PRODUCED_RECORD_FIELDS</a></li><li><a href="global.html#PROJECTION_SECTION_TITLES">PROJECTION_SECTION_TITLES</a></li><li><a href="global.html#PROMPT_DOMAIN">PROMPT_DOMAIN</a></li><li><a href="global.html#PROMPT_KEYS">PROMPT_KEYS</a></li><li><a href="global.html#REJUDGE_REASON_LABELS">REJUDGE_REASON_LABELS</a></li><li><a href="global.html#RENAME_FIELDS">RENAME_FIELDS</a></li><li><a href="global.html#REPAIR_BLANK">REPAIR_BLANK</a></li><li><a href="global.html#RETAG_BLANK">RETAG_BLANK</a></li><li><a href="global.html#RETAG_HOLD_NEXT">RETAG_HOLD_NEXT</a></li><li><a href="global.html#RETAG_HOLD_STD">RETAG_HOLD_STD</a></li><li><a href="global.html#RETAG_MAX_FAILS">RETAG_MAX_FAILS</a></li><li><a href="global.html#RETAG_PROMPT_SIGS">RETAG_PROMPT_SIGS</a></li><li><a href="global.html#RETAG_REASONS">RETAG_REASONS</a></li><li><a href="global.html#ROLLBACK_OPT_KEYS">ROLLBACK_OPT_KEYS</a></li><li><a href="global.html#S">S</a></li><li><a href="global.html#SEAT_FALLBACK_STAGES">SEAT_FALLBACK_STAGES</a></li><li><a href="global.html#SECTIONS">SECTIONS</a></li><li><a href="global.html#SHAPE_DOMAIN">SHAPE_DOMAIN</a></li><li><a href="global.html#SOURCE_LOST_DETAIL">SOURCE_LOST_DETAIL</a></li><li><a href="global.html#SOURCE_SECTION">SOURCE_SECTION</a></li><li><a href="global.html#SOURCE_TITLE_LABEL">SOURCE_TITLE_LABEL</a></li><li><a href="global.html#SS14">SS14</a></li><li><a href="global.html#SS14_OBJECT">SS14_OBJECT</a></li><li><a href="global.html#STATUS_KEYS">STATUS_KEYS</a></li><li><a href="global.html#SUMMARIZE_AI_DEFAULT">SUMMARIZE_AI_DEFAULT</a></li><li><a href="global.html#SUMMARIZE_AI_PENDING_STANDARD_IDS">SUMMARIZE_AI_PENDING_STANDARD_IDS</a></li><li><a href="global.html#SUMMARIZE_AI_SCHEMA">SUMMARIZE_AI_SCHEMA</a></li><li><a href="global.html#SUMMARIZE_AUDITED_STANDARD_IDS">SUMMARIZE_AUDITED_STANDARD_IDS</a></li><li><a href="global.html#SUMMARIZE_BENCH_CASES_FILES">SUMMARIZE_BENCH_CASES_FILES</a></li><li><a href="global.html#SUMMARIZE_BENCH_MODELS">SUMMARIZE_BENCH_MODELS</a></li><li><a href="global.html#SUMMARIZE_BENCH_ROLES">SUMMARIZE_BENCH_ROLES</a></li><li><a href="global.html#SUMMARIZE_BENCH_USAGE">SUMMARIZE_BENCH_USAGE</a></li><li><a href="global.html#SUMMARIZE_BLANK">SUMMARIZE_BLANK</a></li><li><a href="global.html#SUMMARIZE_CAPACITY_DESC">SUMMARIZE_CAPACITY_DESC</a></li><li><a href="global.html#SUMMARIZE_CTX_FLAGS">SUMMARIZE_CTX_FLAGS</a></li><li><a href="global.html#SUMMARIZE_DATA_KEYS">SUMMARIZE_DATA_KEYS</a></li><li><a href="global.html#SUMMARIZE_DEFAULT">SUMMARIZE_DEFAULT</a></li><li><a href="global.html#SUMMARIZE_DIRS">SUMMARIZE_DIRS</a></li><li><a href="global.html#SUMMARIZE_DOC_STATUS">SUMMARIZE_DOC_STATUS</a></li><li><a href="global.html#SUMMARIZE_DOMAIN_KEYS">SUMMARIZE_DOMAIN_KEYS</a></li><li><a href="global.html#SUMMARIZE_FEATURES">SUMMARIZE_FEATURES</a></li><li><a href="global.html#SUMMARIZE_GUIDE_FIELDS">SUMMARIZE_GUIDE_FIELDS</a></li><li><a href="global.html#SUMMARIZE_LOG_KNOWN">SUMMARIZE_LOG_KNOWN</a></li><li><a href="global.html#SUMMARIZE_LOG_MUST_SEE">SUMMARIZE_LOG_MUST_SEE</a></li><li><a href="global.html#SUMMARIZE_LOG_PARSE">SUMMARIZE_LOG_PARSE</a></li><li><a href="global.html#SUMMARIZE_PROMPT_SIGS">SUMMARIZE_PROMPT_SIGS</a></li><li><a href="global.html#SUMMARIZE_REPORT_KEYS">SUMMARIZE_REPORT_KEYS</a></li><li><a href="global.html#SUMMARIZE_SCAN_OBJECT">SUMMARIZE_SCAN_OBJECT</a></li><li><a href="global.html#SUMMARIZE_SCHEMA">SUMMARIZE_SCHEMA</a></li><li><a href="global.html#SUMMARIZE_SEATS">SUMMARIZE_SEATS</a></li><li><a href="global.html#SUMMARIZE_SEAT_LABELS">SUMMARIZE_SEAT_LABELS</a></li><li><a href="global.html#SUMMARIZE_SHARED_KEYS">SUMMARIZE_SHARED_KEYS</a></li><li><a href="global.html#SUMMARIZE_SKIP_KIND">SUMMARIZE_SKIP_KIND</a></li><li><a href="global.html#SUMMARIZE_STAGE_KEYS">SUMMARIZE_STAGE_KEYS</a></li><li><a href="global.html#SUMMARIZE_STANDARDS">SUMMARIZE_STANDARDS</a></li><li><a href="global.html#SUMMARIZE_STORE_KEYS">SUMMARIZE_STORE_KEYS</a></li><li><a href="global.html#SUMMARIZE_TAP_STAGE_KEYS">SUMMARIZE_TAP_STAGE_KEYS</a></li><li><a href="global.html#SUMMARIZE_VOCAB_DEFAULT">SUMMARIZE_VOCAB_DEFAULT</a></li><li><a href="global.html#SUMMARIZE_VOCAB_KEYS">SUMMARIZE_VOCAB_KEYS</a></li><li><a href="global.html#SUMMARIZE_VOCAB_NULL_AS">SUMMARIZE_VOCAB_NULL_AS</a></li><li><a href="global.html#SUMMARY_SECTION">SUMMARY_SECTION</a></li><li><a href="global.html#SYNC_KEYS">SYNC_KEYS</a></li><li><a href="global.html#SYNC_OPT_KEYS">SYNC_OPT_KEYS</a></li><li><a href="global.html#TAXONOMY_STATE_FILE">TAXONOMY_STATE_FILE</a></li><li><a href="global.html#TAXONOMY_STATE_VERSION">TAXONOMY_STATE_VERSION</a></li><li><a href="global.html#TRIAGE_BLANK">TRIAGE_BLANK</a></li><li><a href="global.html#TRIAGE_PROMPT_SIGS">TRIAGE_PROMPT_SIGS</a></li><li><a href="global.html#TRIAGE_SKIP_PREFIX">TRIAGE_SKIP_PREFIX</a></li><li><a href="global.html#TRIAGE_STATE">TRIAGE_STATE</a></li><li><a href="global.html#annotationOf">annotationOf</a></li><li><a href="global.html#applyNoteStockFix">applyNoteStockFix</a></li><li><a href="global.html#applyRepairs">applyRepairs</a></li><li><a href="global.html#assertSummarizeVocab">assertSummarizeVocab</a></li><li><a href="global.html#auditSummarizeStandards">auditSummarizeStandards</a></li><li><a href="global.html#benchAdmitNoteItem">benchAdmitNoteItem</a></li><li><a href="global.html#bodyPartsOf">bodyPartsOf</a></li><li><a href="global.html#boolOf">boolOf</a></li><li><a href="global.html#buildNote">buildNote</a></li><li><a href="global.html#canon">canon</a></li><li><a href="global.html#capacityWarningsOf">capacityWarningsOf</a></li><li><a href="global.html#categoryOf">categoryOf</a></li><li><a href="global.html#categoryProposals">categoryProposals</a></li><li><a href="global.html#changedUnitsOf">changedUnitsOf</a></li><li><a href="global.html#check">check</a></li><li><a href="global.html#checkFaithChecks">checkFaithChecks</a></li><li><a href="global.html#checkFaithVerdictOf">checkFaithVerdictOf</a></li><li><a href="global.html#checkNote">checkNote</a></li><li><a href="global.html#checkRepairReply">checkRepairReply</a></li><li><a href="global.html#cleanStrList">cleanStrList</a></li><li><a href="global.html#closeOpen">closeOpen</a></li><li><a href="global.html#cnValue">cnValue</a></li><li><a href="global.html#compile">compile</a></li><li><a href="global.html#composeNoteMd">composeNoteMd</a></li><li><a href="global.html#conceptCountDetail">conceptCountDetail</a></li><li><a href="global.html#conceptKeysOf">conceptKeysOf</a></li><li><a href="global.html#conceptLabelProblem">conceptLabelProblem</a></li><li><a href="global.html#conceptVocabulary">conceptVocabulary</a></li><li><a href="global.html#contractFieldProblems">contractFieldProblems</a></li><li><a href="global.html#contractOf">contractOf</a></li><li><a href="global.html#contractProblem">contractProblem</a></li><li><a href="global.html#countOf">countOf</a></li><li><a href="global.html#createDigestDomain">createDigestDomain</a></li><li><a href="global.html#createKnowledgeSummarize">createKnowledgeSummarize</a></li><li><a href="global.html#createMaterialPolicy">createMaterialPolicy</a></li><li><a href="global.html#createNoteRestoreGate">createNoteRestoreGate</a></li><li><a href="global.html#createRetagDomain">createRetagDomain</a></li><li><a href="global.html#createSummarizeDomain">createSummarizeDomain</a></li><li><a href="global.html#createSummarizeObject">createSummarizeObject</a></li><li><a href="global.html#createSummarizeRuntime">createSummarizeRuntime</a></li><li><a href="global.html#createTaxonomyStore">createTaxonomyStore</a></li><li><a href="global.html#createTriageDomain">createTriageDomain</a></li><li><a href="global.html#decidePanel">decidePanel</a></li><li><a href="global.html#deepFreeze">deepFreeze</a></li><li><a href="global.html#deliveredRowsOf">deliveredRowsOf</a></li><li><a href="global.html#describe">describe</a></li><li><a href="global.html#diffLabelOf">diffLabelOf</a></li><li><a href="global.html#diffTaxonomy">diffTaxonomy</a></li><li><a href="global.html#domainNeeds">domainNeeds</a></li><li><a href="global.html#dropSection">dropSection</a></li><li><a href="global.html#dropUngrounded">dropUngrounded</a></li><li><a href="global.html#enabledOf">enabledOf</a></li><li><a href="global.html#escalateDocHolds">escalateDocHolds</a></li><li><a href="global.html#evidenceCaveatsOf">evidenceCaveatsOf</a></li><li><a href="global.html#evidenceMessagesOf">evidenceMessagesOf</a></li><li><a href="global.html#evidenceNoteOf">evidenceNoteOf</a></li><li><a href="global.html#evidenceRuleOf">evidenceRuleOf</a></li><li><a href="global.html#evidenceTexts">evidenceTexts</a></li><li><a href="global.html#faithBenchRole">faithBenchRole</a></li><li><a href="global.html#faithCaseProblems">faithCaseProblems</a></li><li><a href="global.html#faithMissingOf">faithMissingOf</a></li><li><a href="global.html#faithNoteText">faithNoteText</a></li><li><a href="global.html#faithVerdictOf">faithVerdictOf</a></li><li><a href="global.html#fieldPlaceOf">fieldPlaceOf</a></li><li><a href="global.html#flattenEl">flattenEl</a></li><li><a href="global.html#funOf">funOf</a></li><li><a href="global.html#gateNoteItem">gateNoteItem</a></li><li><a href="global.html#guideDefaultOf">guideDefaultOf</a></li><li><a href="global.html#heldAlready">heldAlready</a></li><li><a href="global.html#hold">hold</a></li><li><a href="global.html#inAddScope">inAddScope</a></li><li><a href="global.html#indexedArrayCheck">indexedArrayCheck</a></li><li><a href="global.html#info">info</a></li><li><a href="global.html#ingest">ingest</a></li><li><a href="global.html#ingestNotes">ingestNotes</a></li><li><a href="global.html#inputVocabProblems">inputVocabProblems</a></li><li><a href="global.html#isEvidenceRule">isEvidenceRule</a></li><li><a href="global.html#isNonContent">isNonContent</a></li><li><a href="global.html#isNoteRow">isNoteRow</a></li><li><a href="global.html#isTitled">isTitled</a></li><li><a href="global.html#jobForRemoved">jobForRemoved</a></li><li><a href="global.html#jobIdOf">jobIdOf</a></li><li><a href="global.html#jobScope">jobScope</a></li><li><a href="global.html#joinSections">joinSections</a></li><li><a href="global.html#knownConceptOf">knownConceptOf</a></li><li><a href="global.html#ledgerFileOf">ledgerFileOf</a></li><li><a href="global.html#levelMapOf">levelMapOf</a></li><li><a href="global.html#lineOf">lineOf</a></li><li><a href="global.html#listItemsOf">listItemsOf</a></li><li><a href="global.html#load">load</a></li><li><a href="global.html#mapContentSections">mapContentSections</a></li><li><a href="global.html#materialDocOf">materialDocOf</a></li><li><a href="global.html#materialExactValues">materialExactValues</a></li><li><a href="global.html#materialProblems">materialProblems</a></li><li><a href="global.html#materialValues">materialValues</a></li><li><a href="global.html#mdFrontProblemOf">mdFrontProblemOf</a></li><li><a href="global.html#mdText">mdText</a></li><li><a href="global.html#mergeContractLimits">mergeContractLimits</a></li><li><a href="global.html#mergeExactOf">mergeExactOf</a></li><li><a href="global.html#msOf">msOf</a></li><li><a href="global.html#mwGateNote">mwGateNote</a></li><li><a href="global.html#mwMarkDoc">mwMarkDoc</a></li><li><a href="global.html#mwPersistNote">mwPersistNote</a></li><li><a href="global.html#mwRenderNote">mwRenderNote</a></li><li><a href="global.html#mwSaveClues">mwSaveClues</a></li><li><a href="global.html#mwSettleTriage">mwSettleTriage</a></li><li><a href="global.html#mwSkipGate">mwSkipGate</a></li><li><a href="global.html#needThird">needThird</a></li><li><a href="global.html#nextSeqOf">nextSeqOf</a></li><li><a href="global.html#noTopEvidenceOf">noTopEvidenceOf</a></li><li><a href="global.html#normConcepts">normConcepts</a></li><li><a href="global.html#normalizeNoteItem">normalizeNoteItem</a></li><li><a href="global.html#noteContentText">noteContentText</a></li><li><a href="global.html#noteContractOf">noteContractOf</a></li><li><a href="global.html#noteFeedbackOf">noteFeedbackOf</a></li><li><a href="global.html#noteFixOf">noteFixOf</a></li><li><a href="global.html#noteHoldDeadlineOf">noteHoldDeadlineOf</a></li><li><a href="global.html#noteItemFieldProblems">noteItemFieldProblems</a></li><li><a href="global.html#noteItemProblems">noteItemProblems</a></li><li><a href="global.html#noteMaterialFor">noteMaterialFor</a></li><li><a href="global.html#noteMaterialOf">noteMaterialOf</a></li><li><a href="global.html#noteMaterialText">noteMaterialText</a></li><li><a href="global.html#noteProducedOf">noteProducedOf</a></li><li><a href="global.html#noteStd">noteStd</a></li><li><a href="global.html#noteUnitsOf">noteUnitsOf</a></li><li><a href="global.html#notesByProvenance">notesByProvenance</a></li><li><a href="global.html#notesInflowOf">notesInflowOf</a></li><li><a href="global.html#notesInflowProblem">notesInflowProblem</a></li><li><a href="global.html#nowOf">nowOf</a></li><li><a href="global.html#numberSet">numberSet</a></li><li><a href="global.html#occupied">occupied</a></li><li><a href="global.html#openDocHolds">openDocHolds</a></li><li><a href="global.html#openRunOf">openRunOf</a></li><li><a href="global.html#openStores">openStores</a></li><li><a href="global.html#originalTitleOf">originalTitleOf</a></li><li><a href="global.html#outputNumbers">outputNumbers</a></li><li><a href="global.html#packDocsByChars">packDocsByChars</a></li><li><a href="global.html#packOptOf">packOptOf</a></li><li><a href="global.html#panelFindingsOf">panelFindingsOf</a></li><li><a href="global.html#panelGroupOf">panelGroupOf</a></li><li><a href="global.html#panelSameProviderWarnings">panelSameProviderWarnings</a></li><li><a href="global.html#panelSeatRowsOf">panelSeatRowsOf</a></li><li><a href="global.html#panelSeats">panelSeats</a></li><li><a href="global.html#parseFrontmatter">parseFrontmatter</a></li><li><a href="global.html#parseSummarizeBenchArgs">parseSummarizeBenchArgs</a></li><li><a href="global.html#patchNoteRecord">patchNoteRecord</a></li><li><a href="global.html#patternsOf">patternsOf</a></li><li><a href="global.html#pickSummarizeVocab">pickSummarizeVocab</a></li><li><a href="global.html#planNoteStockFix">planNoteStockFix</a></li><li><a href="global.html#planSummarizeBench">planSummarizeBench</a></li><li><a href="global.html#producedFrontOf">producedFrontOf</a></li><li><a href="global.html#proposalOptOf">proposalOptOf</a></li><li><a href="global.html#proposalsOf">proposalsOf</a></li><li><a href="global.html#publishedOf">publishedOf</a></li><li><a href="global.html#putDocHold">putDocHold</a></li><li><a href="global.html#putRetagHold">putRetagHold</a></li><li><a href="global.html#queueRejudge">queueRejudge</a></li><li><a href="global.html#quote">quote</a></li><li><a href="global.html#rawPoolSplitOf">rawPoolSplitOf</a></li><li><a href="global.html#readMd">readMd</a></li><li><a href="global.html#readNoteFile">readNoteFile</a></li><li><a href="global.html#readNoteStockLedger">readNoteStockLedger</a></li><li><a href="global.html#readWatermark">readWatermark</a></li><li><a href="global.html#realOf">realOf</a></li><li><a href="global.html#recordPatchOf">recordPatchOf</a></li><li><a href="global.html#renameKeysObsoleteOf">renameKeysObsoleteOf</a></li><li><a href="global.html#renderFrontmatter">renderFrontmatter</a></li><li><a href="global.html#repairBenchRole">repairBenchRole</a></li><li><a href="global.html#repairCaseProblems">repairCaseProblems</a></li><li><a href="global.html#repairPlanOf">repairPlanOf</a></li><li><a href="global.html#repairProblemsOf">repairProblemsOf</a></li><li><a href="global.html#repairVerdictOf">repairVerdictOf</a></li><li><a href="global.html#replaceNoteFile">replaceNoteFile</a></li><li><a href="global.html#requeueCategory">requeueCategory</a></li><li><a href="global.html#reserveFnOf">reserveFnOf</a></li><li><a href="global.html#resolveDocHolds">resolveDocHolds</a></li><li><a href="global.html#resolveJob">resolveJob</a></li><li><a href="global.html#resolveNoteHolds">resolveNoteHolds</a></li><li><a href="global.html#resolveSummarizeData">resolveSummarizeData</a></li><li><a href="global.html#resolveSummarizeSettings">resolveSummarizeSettings</a></li><li><a href="global.html#resolveSummarizeVocab">resolveSummarizeVocab</a></li><li><a href="global.html#resumeHoldRow">resumeHoldRow</a></li><li><a href="global.html#resumeNoteRow">resumeNoteRow</a></li><li><a href="global.html#retag">retag</a></li><li><a href="global.html#retagBenchRole">retagBenchRole</a></li><li><a href="global.html#retagCaseProblems">retagCaseProblems</a></li><li><a href="global.html#retagJobLabelOf">retagJobLabelOf</a></li><li><a href="global.html#retagMech">retagMech</a></li><li><a href="global.html#retagPageProblems">retagPageProblems</a></li><li><a href="global.html#retagTargetOf">retagTargetOf</a></li><li><a href="global.html#retagVerdictOf">retagVerdictOf</a></li><li><a href="global.html#reviveFailedDocs">reviveFailedDocs</a></li><li><a href="global.html#rewriteFieldOf">rewriteFieldOf</a></li><li><a href="global.html#rewriteMdField">rewriteMdField</a></li><li><a href="global.html#rollbackNoteRow">rollbackNoteRow</a></li><li><a href="global.html#rollbackNoteStockFix">rollbackNoteStockFix</a></li><li><a href="global.html#rowKeyOf">rowKeyOf</a></li><li><a href="global.html#runAiBatchStage">runAiBatchStage</a></li><li><a href="global.html#runFaithCheck">runFaithCheck</a></li><li><a href="global.html#runPanelPage">runPanelPage</a></li><li><a href="global.html#runSummarizeBench">runSummarizeBench</a></li><li><a href="global.html#runSummarizeBenchCli">runSummarizeBenchCli</a></li><li><a href="global.html#save">save</a></li><li><a href="global.html#seatFaithVotesOf">seatFaithVotesOf</a></li><li><a href="global.html#section">section</a></li><li><a href="global.html#sectionBodyOf">sectionBodyOf</a></li><li><a href="global.html#sectionItemsOf">sectionItemsOf</a></li><li><a href="global.html#sectionOf">sectionOf</a></li><li><a href="global.html#sectionsOf">sectionsOf</a></li><li><a href="global.html#settingsReader">settingsReader</a></li><li><a href="global.html#settingsSection">settingsSection</a></li><li><a href="global.html#settleRetagHolds">settleRetagHolds</a></li><li><a href="global.html#shortText">shortText</a></li><li><a href="global.html#sourceLostOf">sourceLostOf</a></li><li><a href="global.html#splitTopLevel">splitTopLevel</a></li><li><a href="global.html#stageRetag">stageRetag</a></li><li><a href="global.html#stageSummarize">stageSummarize</a></li><li><a href="global.html#stageSync">stageSync</a></li><li><a href="global.html#stageTriage">stageTriage</a></li><li><a href="global.html#standardsVocabOf">standardsVocabOf</a></li><li><a href="global.html#stateFileOf">stateFileOf</a></li><li><a href="global.html#statusesOf">statusesOf</a></li><li><a href="global.html#stillUnfixable">stillUnfixable</a></li><li><a href="global.html#stockFix">stockFix</a></li><li><a href="global.html#strArr">strArr</a></li><li><a href="global.html#strListOf">strListOf</a></li><li><a href="global.html#strictReader">strictReader</a></li><li><a href="global.html#stripIdentifiers">stripIdentifiers</a></li><li><a href="global.html#stripPatternsOf">stripPatternsOf</a></li><li><a href="global.html#stripSlugs">stripSlugs</a></li><li><a href="global.html#suggestConceptRenames">suggestConceptRenames</a></li><li><a href="global.html#summarize">summarize</a></li><li><a href="global.html#summarizeBenchRole">summarizeBenchRole</a></li><li><a href="global.html#summarizeBenchRoleOf">summarizeBenchRoleOf</a></li><li><a href="global.html#summarizeCapacityOf">summarizeCapacityOf</a></li><li><a href="global.html#summarizeCaseProblems">summarizeCaseProblems</a></li><li><a href="global.html#summarizeFeatureProblems">summarizeFeatureProblems</a></li><li><a href="global.html#summarizePanelsOf">summarizePanelsOf</a></li><li><a href="global.html#summarizeScanOf">summarizeScanOf</a></li><li><a href="global.html#summarizeSeatOf">summarizeSeatOf</a></li><li><a href="global.html#summarizeSeatsOf">summarizeSeatsOf</a></li><li><a href="global.html#summarizeSummaryOf">summarizeSummaryOf</a></li><li><a href="global.html#summarizeVerdictOf">summarizeVerdictOf</a></li><li><a href="global.html#summarizeVocabProblem">summarizeVocabProblem</a></li><li><a href="global.html#summarizeWarningsOf">summarizeWarningsOf</a></li><li><a href="global.html#summaryLineOf">summaryLineOf</a></li><li><a href="global.html#summaryTextOf">summaryTextOf</a></li><li><a href="global.html#syncFieldsOf">syncFieldsOf</a></li><li><a href="global.html#syncFix">syncFix</a></li><li><a href="global.html#syncHashOf">syncHashOf</a></li><li><a href="global.html#syncNoteHolds">syncNoteHolds</a></li><li><a href="global.html#syncNotes">syncNotes</a></li><li><a href="global.html#syncTaxonomy">syncTaxonomy</a></li><li><a href="global.html#syncVocabOf">syncVocabOf</a></li><li><a href="global.html#tagSuspects">tagSuspects</a></li><li><a href="global.html#taxonomyFixOf">taxonomyFixOf</a></li><li><a href="global.html#taxonomyOf">taxonomyOf</a></li><li><a href="global.html#taxonomySnapshotOf">taxonomySnapshotOf</a></li><li><a href="global.html#taxonomyStatus">taxonomyStatus</a></li><li><a href="global.html#taxonomyVersion">taxonomyVersion</a></li><li><a href="global.html#textCondOf">textCondOf</a></li><li><a href="global.html#triageBenchRole">triageBenchRole</a></li><li><a href="global.html#triageCaseProblems">triageCaseProblems</a></li><li><a href="global.html#triageEnabledOf">triageEnabledOf</a></li><li><a href="global.html#triagePendingOf">triagePendingOf</a></li><li><a href="global.html#triageReadyOf">triageReadyOf</a></li><li><a href="global.html#triageVerdictOf">triageVerdictOf</a></li><li><a href="global.html#trimItem">trimItem</a></li><li><a href="global.html#trustedNoteOf">trustedNoteOf</a></li><li><a href="global.html#ungroundedLinesOf">ungroundedLinesOf</a></li><li><a href="global.html#ungroundedNumbers">ungroundedNumbers</a></li><li><a href="global.html#unitsWrittenOf">unitsWrittenOf</a></li><li><a href="global.html#unquote">unquote</a></li><li><a href="global.html#valueLineOf">valueLineOf</a></li><li><a href="global.html#verifyNoteStockChain">verifyNoteStockChain</a></li><li><a href="global.html#withProducedFront">withProducedFront</a></li><li><a href="global.html#wordsOf">wordsOf</a></li><li><a href="global.html#writeMd">writeMd</a></li><li><a href="global.html#writeNewNoteFile">writeNewNoteFile</a></li></ul>
+    
+</nav>
+
+<div id="main">
+    
+    <h1 class="page-title">core/strictOpts.mjs</h1>
+    
+
+    
+
+
+
+    
+    <section>
+        <article>
+            <pre class="prettyprint source linenums"><code>// strictOpts.mjs — 決定處理範圍、停止條件、批量與寫入目標之選項:給了而無效一律拋錯(內部小件,不列入主入口)
+//
+// 【為何嚴格】這些鍵給錯時若改用預設,會處理呼叫端沒有要求之範圍(篇數上限給 '1' 而處理全部、指定之 id 不是陣列而處理全部),或使失敗達上限之
+//   處置永不發生。故給了而無效即拋,且於任何讀寫與任何 AI 呼叫之前判定;未給(undefined、null)才用預設。整數收數字字串('5' 即 5)。
+// 【空陣列】選取之鍵(ids、stds、only 等)之空陣列＝一項都不選,未給才是全部——篩選後恰為空者交入時,不得變成處理全部。
+// 【不認得之鍵】會讀寫資料之入口交其可用鍵(strictReader 之 keys):鍵名打錯者正名鍵維持預設,同樣是處理沒有要求之範圍,故亦拋。
+// 【判定取 wsemi】整數、數值、列舉、路徑與自訂檢測皆經 getOptReader 之嚴格讀取(rd.strict…),陣列元素經 chkValues,不另寫一份;本檔只固定
+//   各種類之說明字樣與「陣列之元素為非空字串」「狀態名覆寫」兩種組合。訊息為「invalid &lt;名稱>: must be &lt;種類>」,不含傳入之值。
+// 【同一鍵兩處可給】設定(settings.summarize…)與子階段之 opt 皆可給之鍵,兩處同一判準(settingsReader 之名稱為設定路徑)。設定經
+//   resolveSummarizeSettings 解析者本已檢核;未經解析而直接給入之設定於此判定。開關亦同(enabledOf):'true' 等給錯者不得當成關閉。
+// 【設定逐節判】設定路徑上任一節給了而非一般物件即拋並指出該節(settingsSection):只驗末節者,上層給錯時末節為未給,整段之上限即退回預設。
+
+import getOptReader from 'wsemi/src/getOptReader.mjs'
+import chkValues from 'wsemi/src/chkValues.mjs'
+import isbol from 'wsemi/src/isbol.mjs'
+import isestr from 'wsemi/src/isestr.mjs'
+import isfun from 'wsemi/src/isfun.mjs'
+import isobj from 'wsemi/src/isobj.mjs'
+import { checkKeys } from './capturePackage.mjs'
+
+/** 批數、篇數、次數之上限類整數:1 起(上限同 wsemi 之 count) */
+const COUNT_MIN1 = Object.freeze({ use: 'count', min: 1 })
+
+/** 可為 0 之整數(0＝本輪不做) */
+const COUNT_MIN0 = Object.freeze({ use: 'count', min: 0 })
+
+/** 狀態名覆寫可給之鍵(預篩只用 pending;平鋪於摘要物件之 statuses 兩段共用) */
+const STATUS_KEYS = Object.freeze(['pending', 'failed'])
+
+/**
+ * 選項讀取器:opt 未給(undefined、null)視為無選項,給了而非一般物件即拋(否則全部之鍵皆視為未給,範圍退回預設)
+ *
+ * @param {String} fn 輸入函數名
+ * @param {*} opt 輸入選項
+ * @param {String} [name='opt'] 輸入訊息中代表該物件之名稱
+ * @param {Array} [keys] 輸入可用鍵;給了則含其他鍵(值為 undefined 者亦算)即拋，未給不檢
+ * @returns {Function} 回傳 wsemi getOptReader 之讀取函數
+ * @throws {Error} opt 給了而非一般物件、或給了 keys 而含不認得之鍵時拋出
+ * @example
+ * try { strictReader('f', { limits: 1 }, 'opt', ['limit', 'ids']) } catch (e) { console.log(e.message) }
+ * // => f 之 opt 含不認得之鍵：limits（可用：limit、ids）
+ */
+export function strictReader(fn, opt, name = 'opt', keys) {
+    const rd = getOptReader(`w-knowledge-summarize ${fn}`, opt, { name }).assertOpt()
+    if (keys) checkKeys(opt, keys, `${fn} 之 ${name}`)
+    return rd
+}
+
+/**
+ * 設定之某一節(檔頭【設定逐節判】):自 settings 起逐節驗,任一節未給(undefined、null)回 undefined
+ *
+ * @param {String} fn 輸入函數名
+ * @param {*} settings 輸入設定(resolveSummarizeSettings 之產物或未經解析之同形物件)
+ * @param {String} at 輸入該節之路徑,如 'summarize.triage'
+ * @returns {Object|undefined} 回傳該節物件或 undefined
+ * @throws {Error} settings 或路徑上任一節給了而非一般物件時拋出(訊息之名稱為該節之路徑)
+ * @example
+ * console.log(settingsSection('f', { summarize: { triage: { rounds: 2 } } }, 'summarize.triage'), settingsSection('f', { summarize: null }, 'summarize.triage'))
+ * // => { rounds: 2 } undefined
+ *
+ * try { settingsSection('f', { summarize: 'x' }, 'summarize.triage') } catch (e) { console.log(e.message) }
+ * // => invalid settings.summarize: must be a readable object
+ */
+export function settingsSection(fn, settings, at) {
+    strictReader(fn, settings, 'settings')
+    let v = settings
+    let name = 'settings'
+    for (const k of at.split('.')) {
+        v = v?.[k]
+        name = `${name}.${k}`
+        strictReader(fn, v, name)
+    }
+    return v ?? undefined
+}
+
+/**
+ * 設定某一節之讀取器(名稱為設定路徑:訊息如「invalid settings.summarize.triage.maxTries: …」);該節未給視為無此節之鍵
+ *
+ * @param {String} fn 輸入函數名
+ * @param {*} settings 輸入設定(resolveSummarizeSettings 之產物或未經解析之同形物件)
+ * @param {String} at 輸入該節之路徑,如 'summarize.triage'
+ * @returns {Function} 回傳 wsemi getOptReader 之讀取函數
+ * @throws {Error} settings 或路徑上任一節給了而非一般物件時拋出
+ * @example
+ * const rs = settingsReader('f', { summarize: { triage: { maxTries: '3', rounds: 'abc' } } }, 'summarize.triage')
+ * console.log(countOf(rs, 'maxTries', 2), countOf(rs, 'docsPerCall', 10))
+ * // => 3 10
+ *
+ * try { countOf(rs, 'rounds', 1, 0) } catch (e) { console.log(e.message) }
+ * // => invalid settings.summarize.triage.rounds: must be a non-negative integer
+ */
+export function settingsReader(fn, settings, at) {
+    return strictReader(fn, settingsSection(fn, settings, at), `settings.${at}`)
+}
+
+/**
+ * 設定某一節之開關(該節之 enabled):未給為 false
+ *
+ * @param {String} fn 輸入函數名
+ * @param {*} settings 輸入設定
+ * @param {String} at 輸入該節之路徑,如 'summarize.triage'
+ * @returns {Boolean} 回傳是否開啟
+ * @throws {Error} enabled 給了而非布林、或路徑上任一節給了而非一般物件時拋出
+ * @example
+ * console.log(enabledOf('f', { summarize: { triage: { enabled: true } } }, 'summarize.triage'), enabledOf('f', {}, 'summarize.triage'))
+ * // => true false
+ *
+ * try { enabledOf('f', { summarize: { triage: { enabled: 'true' } } }, 'summarize.triage') } catch (e) { console.log(e.message) }
+ * // => invalid settings.summarize.triage.enabled: must be a boolean
+ */
+export function enabledOf(fn, settings, at) {
+    return boolOf(settingsReader(fn, settings, at), 'enabled', false)
+}
+
+/**
+ * 整數(收數字字串);未給取 def
+ *
+ * @param {Function} rd 輸入 strictReader 之產物
+ * @param {String} key 輸入鍵名
+ * @param {*} def 輸入未給時之值
+ * @param {Integer} [min=1] 輸入下限(0 或 1)
+ * @returns {*} 回傳整數或 def
+ * @throws {Error} 給了而非該範圍之整數時拋出
+ * @example
+ * const rd = strictReader('f', { limit: '2', batch: 0 })
+ * console.log(countOf(rd, 'limit', Infinity), countOf(rd, 'none', 9), countOf(rd, 'batch', 1, 0))
+ * // => 2 9 0
+ *
+ * try { countOf(rd, 'batch', 1) } catch (e) { console.log(e.message) }
+ * // => invalid opt.batch: must be a positive integer
+ */
+export function countOf(rd, key, def, min = 1) {
+    return min === 0
+        ? rd.strictInt(key, def, COUNT_MIN0, 'a non-negative integer')
+        : rd.strictInt(key, def, COUNT_MIN1, 'a positive integer')
+}
+
+/**
+ * 布林;未給取 def
+ *
+ * @param {Function} rd 輸入 strictReader 之產物
+ * @param {String} key 輸入鍵名
+ * @param {*} def 輸入未給時之值
+ * @returns {*} 回傳布林或 def
+ * @throws {Error} 給了而非布林時拋出
+ */
+export function boolOf(rd, key, def) {
+    return rd.strict(key, def, isbol, 'a boolean')
+}
+
+/**
+ * 函數;未給回 null
+ *
+ * @param {Function} rd 輸入 strictReader 之產物
+ * @param {String} key 輸入鍵名
+ * @returns {Function|null} 回傳函數或 null
+ * @throws {Error} 給了而非函數時拋出
+ */
+export function funOf(rd, key) {
+    return rd.strict(key, null, isfun, 'a function')
+}
+
+/**
+ * 非空字串之陣列(id、標準 id、線索型別);未給回 undefined(＝全部或預設)。空陣列為有效值,＝一項都不選(檔頭【空陣列】)
+ *
+ * @param {Function} rd 輸入 strictReader 之產物
+ * @param {String} key 輸入鍵名
+ * @param {String} [name='opt'] 輸入訊息中代表該物件之名稱(同 strictReader)
+ * @returns {Array|undefined} 回傳新陣列或 undefined
+ * @throws {Error} 給了而非陣列、或元素非非空字串時拋出(訊息帶索引)
+ * @example
+ * const rd = strictReader('f', { ids: ['a', 1], only: 'SS3', stds: ['SS3'] })
+ * console.log(strListOf(rd, 'stds'), strListOf(rd, 'none'))
+ * // => [ 'SS3' ] undefined
+ *
+ * for (const k of ['ids', 'only']) try { strListOf(rd, k) } catch (e) { console.log(e.message) }
+ * // => invalid opt.ids[1]: must be a non-empty string
+ * // => invalid opt.only: must be an array
+ */
+export function strListOf(rd, key, name = 'opt') {
+    if (rd.status(key) === 'absent') return undefined
+    const r = chkValues(rd.read(key), 'S1', `${name}.${key}`)
+    if (!r.ok) throw new Error(r.msg)
+    return r.vs
+}
+
+/**
+ * 狀態名覆寫 { pending, failed }:未給之鍵不列入回傳(呼叫端併於預設之後)
+ *
+ * @param {Function} rd 輸入 strictReader 之產物(讀其 statuses)
+ * @returns {Object} 回傳只含所給之鍵之物件
+ * @throws {Error} 給了而非物件、含不認得之鍵、或值非非空字串時拋出
+ * @example
+ * console.log(statusesOf(strictReader('f', { statuses: { pending: 'todo', failed: null } })))
+ * // => { pending: 'todo' }
+ */
+export function statusesOf(rd) {
+    const s = rd.strict('statuses', null, isobj, 'an object')
+    if (s === null) return {}
+    checkKeys(s, STATUS_KEYS, 'opt.statuses')
+    const rs = strictReader('statuses', s, 'opt.statuses')
+    const out = {}
+    for (const k of STATUS_KEYS) {
+        const v = rs.strict(k, null, isestr, 'a non-empty string')
+        if (v !== null) out[k] = v
+    }
+    return out
+}
+
+export default { strictReader, settingsSection, settingsReader, enabledOf, countOf, boolOf, funOf, strListOf, statusesOf }
+</code></pre>
+        </article>
+    </section>
+
+
+
+
+    
+    
+</div>
+
+<br class="clear">
+
+<footer>
+    Documentation generated by <a href="https://github.com/jsdoc3/jsdoc">JSDoc 4.0.5</a> on Sat Dec 26 2026 13:36:43 GMT+0800 (台北標準時間) using the <a href="https://github.com/clenemt/docdash">docdash</a> theme.
+</footer>
+
+<script>prettyPrint();</script>
+<script src="scripts/polyfill.js"></script>
+<script src="scripts/linenumber.js"></script>
+
+
+
+</body>
+</html>
