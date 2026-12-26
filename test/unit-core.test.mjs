@@ -640,7 +640,11 @@ describe('unit-core', function() {
             const r = await run({ call: mkCall({ p1: { k1: 'yes', k2: 'yes', k3: 'no' }, p2: { k1: 'yes', k2: 'yes', k3: 'no' } }, {}, log) })
             assert.deepEqual([...r.decisions.keys()], ['k1', 'k2', 'k3'])
             assert.deepEqual(r.decisions.get('k3'), {
-                status: 'decided', verdict: 'no', by: ['p1', 'p2'], seats: ['first', 'second'], why: '',
+                status: 'decided',
+                verdict: 'no',
+                by: ['p1', 'p2'],
+                seats: ['first', 'second'],
+                why: '',
                 votes: [{ seat: 'first', provider: 'p1', verdict: 'no' }, { seat: 'second', provider: 'p2', verdict: 'no' }],
             })
             assert.deepEqual([r.calls, r.stopped, log.map((x) => x.stage)], [2, false, ['first', 'second']])
@@ -794,7 +798,12 @@ describe('unit-core', function() {
             const V = { p1: { k1: 'yes', k2: 'no' }, p2: { k1: 'yes', k2: 'no' }, p3: { k2: 'yes' } }
             const log = []
             const r = await runPanelPage({
-                local, buildPrompt: prompt, shufflePrefix: 't', seats: SEATS, votesOf, call: mkCall(V, {}, log),
+                local,
+                buildPrompt: prompt,
+                shufflePrefix: 't',
+                seats: SEATS,
+                votesOf,
+                call: mkCall(V, {}, log),
                 secondOf: () => [],
                 ballotOf: (x, a) => [{ seat: 'proposer', provider: 'px', verdict: 'yes' }, a],
             })
@@ -810,7 +819,12 @@ describe('unit-core', function() {
             const seen = []
             const log = []
             const r = await runPanelPage({
-                local, buildPrompt: prompt, shufflePrefix: 't', seats: SEATS, votesOf, call: mkCall(V, {}, log),
+                local,
+                buildPrompt: prompt,
+                shufflePrefix: 't',
+                seats: SEATS,
+                votesOf,
+                call: mkCall(V, {}, log),
                 needThirdOf: (x, vs) => x.cur === 'yes' && vs.some((v) => v.verdict === 'no'),
                 decideOf: (x, vs) => {
                     seen.push([x.key, vs.length])
@@ -847,12 +861,25 @@ describe('unit-core', function() {
                 if (++n === 2) throw new Error('第二份組不成')
                 return prompt(xs)
             }
-            await assert.rejects(runPanelPage({ local: LOCAL(2), buildPrompt: build, shufflePrefix: 't', seats: SEATS, votesOf, call: async () => { called++; return { ok: true, providerId: 'p', data: [] } } }), /第二份組不成/)
+            await assert.rejects(runPanelPage({
+                local: LOCAL(2),
+                buildPrompt: build,
+                shufflePrefix: 't',
+                seats: SEATS,
+                votesOf,
+                call: async () => {
+                    called++; return { ok: true, providerId: 'p', data: [] }
+                }
+            }), /第二份組不成/)
             assert.equal(called, 0, '不呼叫任何席位')
         })
 
         it('call 或 buildPrompt 拋錯 → 原樣拒絕;第一席同步拋出 → 第二席不被呼叫', async () => {
-            await assert.rejects(run({ call: async () => { throw new Error('甲錯') } }), /甲錯/)
+            await assert.rejects(run({
+                call: async () => {
+                    throw new Error('甲錯')
+                }
+            }), /甲錯/)
             const seen = []
             await assert.rejects(run({
                 call: (stage) => {
@@ -861,7 +888,12 @@ describe('unit-core', function() {
                 },
             }), /乙錯/)
             assert.deepEqual(seen, ['first'])
-            await assert.rejects(run({ call: mkCall({}), buildPrompt: () => { throw new Error('丙錯') } }), /丙錯/)
+            await assert.rejects(run({
+                call: mkCall({}),
+                buildPrompt: () => {
+                    throw new Error('丙錯')
+                }
+            }), /丙錯/)
         })
 
         it('參數檢核:不合者拒絕並指明(不呼叫任何席位);votesOf 回非 Map 亦拒絕', async () => {
@@ -1006,11 +1038,11 @@ describe('unit-core', function() {
 
         const mk = (id, c) => ({ id, concepts: [c] })
 
-        it('conceptVocabulary：notes 缺 select 拋錯；limit 非正整數回退為 60', async () => {
+        it('conceptVocabulary：notes 缺 select 拋錯；limit 給了而非正整數即拋(不改用 60)、未給用 60', async () => {
             await assert.rejects(() => conceptVocabulary({}), /conceptVocabulary 需要 notes 集合/)
             const notes = memStore(Array.from({ length: 2 }, (_, i) => ({ id: `${i}`, concepts: ['甲'] })))
-            const vocab = await conceptVocabulary(notes, -1, { counts: true })
-            assert.match(vocab[0], /^甲\(2\)$/, 'limit 非正整數回退為 60，不影響本例(僅 1 個概念)之輸出')
+            await assert.rejects(() => conceptVocabulary(notes, -1, { counts: true }), /^Error: invalid limit: must be a positive integer$/)
+            assert.deepEqual(await conceptVocabulary(notes, undefined, { counts: true }), ['甲(2)'])
             const vocab2 = await conceptVocabulary(notes, 1)
             assert.equal(vocab2.length, 1, '有效輸入 limit 行為不變')
             assert.deepEqual(await conceptVocabulary(notes, 60, 'bad'), ['甲'], 'opt 非物件視為{}(預設只回名稱)')
@@ -1094,14 +1126,29 @@ describe('unit-core', function() {
             }
         })
 
-        it('suggestConceptRenames：minSuffix 門檻(預設 10;opt 非物件視為{})、同一篇之同形標籤只計一次而跨篇累計、無基名者不列、yearLike 範圍 1000～2100、notes 非陣列視為空', () => {
+        it('suggestConceptRenames：annotated、multi 之同篇數者依標籤之碼元序(不隨執行環境之地區設定而異);基名已被使用者、篇數多者仍在前', () => {
+            const notes = [
+                { concepts: ['動量(time series)', 'alpha(beta test)', '價格發現(未載入)', 'Zeta(gamma x)'] },
+                { concepts: ['統計(基礎)', '統計(基礎)'] }, { concepts: ['統計(基礎)'] },
+                { concepts: ['黑洞', '黑洞(天文)'] },
+                { concepts: ['甲、乙', 'b、c', 'B、A', '丙、丁'] }, { concepts: ['丙、丁'] },
+            ]
+            const r = suggestConceptRenames(notes)
+            assert.deepEqual(r.annotated.map((x) => [x.form, x.notes, x.baseUsed]), [
+                ['黑洞(天文)', 1, true], ['統計(基礎)', 2, false],
+                ['Zeta(gamma x)', 1, false], ['alpha(beta test)', 1, false], ['價格發現(未載入)', 1, false], ['動量(time series)', 1, false],
+            ])
+            assert.deepEqual(r.multi.map((x) => [x.form, x.notes]), [['丙、丁', 2], ['B、A', 1], ['b、c', 1], ['甲、乙', 1]])
+        })
+
+        it('suggestConceptRenames：minSuffix 門檻(預設 10;opt 給了而非物件即拋)、同一篇之同形標籤只計一次而跨篇累計、無基名者不列、yearLike 範圍 1000～2100、notes 非陣列視為空', () => {
             const notes = [
                 { concepts: ['資料結構', '資料結構(9)', '資料結構(10)'] },
                 { concepts: ['資料結構(10)', '資料結構(10)'] }, // 同篇重複
             ]
             assert.deepEqual(suggestConceptRenames(notes).renames, { '資料結構(10)': '資料結構' }, '預設門檻 10:(9) 不列')
             assert.deepEqual(suggestConceptRenames(notes, { minSuffix: 5 }).renames, { '資料結構(9)': '資料結構', '資料結構(10)': '資料結構' })
-            assert.deepEqual(suggestConceptRenames(notes, 'bad').renames, { '資料結構(10)': '資料結構' }, 'opt 非物件視為{}')
+            assert.throws(() => suggestConceptRenames(notes, 'bad'), /^Error: invalid opt: must be a readable object$/)
             assert.deepEqual(suggestConceptRenames(notes).renameDetail.map((x) => [x.form, x.notes]), [['資料結構(10)', 2]], '同篇重複只計一次、跨篇累計')
             assert.deepEqual(suggestConceptRenames([{ concepts: ['孤立(50)'] }]).renames, {}, '詞彙中無基名者不列')
             const yl = suggestConceptRenames([{ concepts: ['奧運(1000)', '奧運', '甲(2100)', '甲', '乙(2101)', '乙', '丙(999)', '丙'] }], { minSuffix: 1 })

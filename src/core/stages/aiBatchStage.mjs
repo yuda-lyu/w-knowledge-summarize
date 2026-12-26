@@ -30,9 +30,8 @@
 import chunk from 'lodash-es/chunk.js'
 import isobj from 'wsemi/src/isobj.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
-import ispint from 'wsemi/src/ispint.mjs'
-import isp0int from 'wsemi/src/isp0int.mjs'
-import cint from 'wsemi/src/cint.mjs'
+import iseint from 'wsemi/src/iseint.mjs'
+import getErrorMessage from 'wsemi/src/getErrorMessage.mjs'
 import { oneline } from '../capturePackage.mjs'
 
 /**
@@ -63,7 +62,7 @@ export const AI_BATCH_LOG_MUST_SEE = Object.freeze(['批次異常之落帳失敗
  *
  * @param {Object} cfg 輸入設定物件(必填)
  * @param {Function} cfg.pickPool 輸入取待處理池之函數，簽名 (limit:Number)=>Promise<Array>(呼叫端負責排序：tries 前置)
- * @param {Integer} cfg.batchSize 輸入每批項目數，須為正整數
+ * @param {Integer} cfg.batchSize 輸入每批項目數，須為正整數(收其十進位數字字串;下兩鍵同)
  * @param {Integer} cfg.parallel 輸入每輪並行批數，須為正整數
  * @param {Integer} cfg.rounds 輸入輪數，須為非負整數
  * @param {Function} cfg.buildPrompt 輸入組單批 prompt 之函數，簽名 (batch:Array)=>Promise<String>（async 允許——可查詞彙表）
@@ -133,20 +132,20 @@ export async function runAiBatchStage(cfg) {
         }
     }
     let batchSize = cfg.batchSize
-    if (!ispint(batchSize)) {
+    if (!iseint(batchSize, { use: 'count', min: 1 })) {
         throw new Error('runAiBatchStage 需要 cfg.batchSize 正整數')
     }
-    batchSize = cint(batchSize)
+    batchSize = Number(batchSize)
     let parallel = cfg.parallel
-    if (!ispint(parallel)) {
+    if (!iseint(parallel, { use: 'count', min: 1 })) {
         throw new Error('runAiBatchStage 需要 cfg.parallel 正整數')
     }
-    parallel = cint(parallel)
+    parallel = Number(parallel)
     let rounds = cfg.rounds
-    if (!isp0int(rounds)) {
+    if (!iseint(rounds, { use: 'count', min: 0 })) {
         throw new Error('runAiBatchStage 需要 cfg.rounds 非負整數')
     }
-    rounds = cint(rounds)
+    rounds = Number(rounds)
     if (!isobj(cfg.log) || !isfun(cfg.log.info) || !isfun(cfg.log.warn)) {
         throw new Error('runAiBatchStage 需要 cfg.log（具 info/warn 函數）')
     }
@@ -270,13 +269,13 @@ export async function runAiBatchStage(cfg) {
                 // 只對尚未進 applyItem 者落帳(檔頭⑦):已套用者再記一次失敗會把成功結果覆寫成終態失敗
                 stat.failedBatches++
                 const rest = batch.filter((t) => !touched.has(t))
-                log.warn(`批次異常：${oneline(e?.message ?? e, null)}${rest.length < batch.length ? `（${batch.length - rest.length} 項已進套用，不再落帳）` : ''}`)
+                log.warn(`批次異常：${oneline(getErrorMessage(e), null)}${rest.length < batch.length ? `（${batch.length - rest.length} 項已進套用，不再落帳）` : ''}`)
                 if (onBatchFailed && rest.length) {
                     try {
-                        await onBatchFailed(rest, { ok: false, error: String(e?.message || e), skipped: false }, {})
+                        await onBatchFailed(rest, { ok: false, error: getErrorMessage(e), skipped: false }, {})
                     }
                     catch (e2) {
-                        log.warn(`批次異常之落帳失敗：${oneline(e2?.message ?? e2, null)}`)
+                        log.warn(`批次異常之落帳失敗：${oneline(getErrorMessage(e2), null)}`)
                     }
                 }
             }

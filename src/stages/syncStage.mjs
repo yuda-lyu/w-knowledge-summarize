@@ -7,18 +7,19 @@
 // 【讀者】下游讀筆記記錄者以記錄欄 knowledgeChangedAt 判該篇內容已變(跨套件之契約);同一管線內另有 ctx 旗標
 //   SUMMARIZE_CTX_FLAGS.contentChanged(logContract;本輪內容變更篇數之累計)。
 
-import isobj from 'wsemi/src/isobj.mjs'
 import { stdReport, stageFields, rejectChainOpts } from '../core/capturePackage.mjs'
+import { strictReader, boolOf } from '../core/strictOpts.mjs'
 import { syncNotes } from '../ops/syncNotes.mjs'
 import { SUMMARIZE_CTX_FLAGS } from '../logContract.mjs'
 
 /**
  * 筆記同步子階段
  *
- * @param {Object} [opt={}] 輸入設定物件，非物件則視為{}
- * @param {Boolean} [opt.enabled=true] 輸入是否啟用
+ * @param {Object} [opt={}] 輸入設定物件
+ * @param {Boolean} [opt.enabled=true] 輸入是否啟用(非布林即於建構時拋)
  * @returns {Object} 回傳 stage 物件 { name, run };run 經 ops/syncNotes,ctx.deps.clock.iso8() 非帶時差之時刻字串時拋出(未開 holds 亦驗;
  *   任何寫入之前)
+ * @throws {Error} opt 給了而非一般物件、opt.enabled 給了而非布林、或給了 tap／chain(本段無動作鏈)時拋出
  * @example
  * import fs from 'fs'
  * import os from 'os'
@@ -53,29 +54,30 @@ import { SUMMARIZE_CTX_FLAGS } from '../logContract.mjs'
 export function stageSync(opt = {}) {
 
     //check
-    if (!isobj(opt)) {
-        opt = {}
-    }
+    const enabled = boolOf(strictReader('stageSync', opt), 'enabled', true)
+    opt = opt ?? {}
     // 機制性子階段、無動作鏈:tap／chain 給了即拋(不靜默無效)
     rejectChainOpts('sync', opt)
 
     return {
         ...stageFields(opt, { name: 'sync' }),
         run: async (ctx) => {
-            if (opt.enabled === false) return stdReport({ detail: { disabled: true } })
+            if (!enabled) return stdReport({ detail: { disabled: true } })
             const { stores, dirs, clock } = ctx.deps
             const log = ctx.log
             // 語言設定(每輪依賴 deps.locale;與納入閘同一來源):同步路徑之 SS3 判定與確定性修正依之,非繁體中文不轉字形
             //   輪次 stamp(ctx.stamp)交 syncNotes:確定性修正寫入之產出鏈(stores/noteProduced)記之;輪次外為 null
             const det = await syncNotes({ stores, dirs, clock, log, vocab: ctx.deps.domains?.summarize?.vocab || ctx.deps.vocab, locale: ctx.deps.locale }, { stamp: ctx.stamp ?? null })
             if (det.mdMissing > 0) log.warn(`筆記同步：${det.mdMissing} 篇筆記之 md 讀不到（記錄仍在；例 ${det.missingSample.join('、')}）——不自動視為刪除，請還原 md，或確認不要後明示刪除其記錄`)
+            if (det.frontMissing > 0) log.warn(`筆記同步：${det.frontMissing} 篇筆記之 md 屬性區塊讀不到或不完整（例 ${det.frontMissingSample.join('、')}）——該篇略過，不以空值覆寫記錄之標題與概念，請修正該 md 檔首之屬性區塊`)
+            if (det.mdChanged > 0) log.warn(`筆記同步：${det.mdChanged} 篇筆記之 md 於讀取後被改動（例 ${det.mdChangedSample.join('、')}）——確定性修正未寫入，下輪依現況處置`)
             if (det.backfilled > 0) log.info(`筆記同步：回填同步雜湊 ${det.backfilled} 篇（首見，不視為變更）`)
             if (det.stdFixed + det.stdHeld + det.stdResolved > 0) log.info(`筆記同步之檢定標準：確定性修正 ${det.stdFixed} 篇、登錄待判 ${det.stdHeld} 項、待判結案 ${det.stdResolved} 項`)
             if (det.changed > 0) {
                 ctx.set(SUMMARIZE_CTX_FLAGS.contentChanged, (ctx.get(SUMMARIZE_CTX_FLAGS.contentChanged, 0) || 0) + det.changed)
                 log.info(`筆記同步：內容變更 ${det.changed} 篇${det.touchExtracted ? `（其中 ${det.touchExtracted} 篇已有下游處理時刻 extractedAt；下游可依 knowledgeChangedAt 重判）` : ''}`)
             }
-            const { changedIds: _ids, missingSample: _s, ...detail } = det
+            const { changedIds: _ids, missingSample: _s, frontMissingSample: _f, mdChangedSample: _c, ...detail } = det
             return stdReport({ stats: { in: det.read, out: det.changed, skip: 0, fail: 0, aiCalls: 0 }, detail })
         },
     }

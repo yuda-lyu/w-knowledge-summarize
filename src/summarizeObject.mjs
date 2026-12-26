@@ -19,7 +19,8 @@
 //   故以 mergeTaps 合併(同錨點 before／after 串接,雙方皆 replace 即拋錯)。
 
 import isobj from 'wsemi/src/isobj.mjs'
-import { subOpt, stageFields, runSubStages, summaryOf, objectReport } from './core/capturePackage.mjs'
+import { subOpt, stageFields, runSubStages, summaryOf, objectReport, checkStageConfig } from './core/capturePackage.mjs'
+import { strictReader } from './core/strictOpts.mjs'
 import { stageTriage } from './stages/triageStage.mjs'
 import { stageSummarize } from './stages/noteStage.mjs'
 import { stageRetag } from './stages/retagStage.mjs'
@@ -111,8 +112,8 @@ export function summarizeSummaryOf(reports) {
  * 摘要物件:triage(預篩:標題＋片段攔下明確無關者)→ summarize(放行文件 → md 知識筆記)→ retag(分類法變更 → 既有筆記重標)
  * → sync(筆記內容變更之偵測:md 之標題／概念／一句話重點同步回記錄,knowledgeChangedAt 供下游重判)。
  *
- * @param {Object} [opt={}] 輸入設定物件，非物件時視為{}；摘要子階段之 opts 亦可直接平鋪於 opt(見檔頭)
- * @param {Array} [opt.stages] 輸入整組重排之子階段陣列，給了即取代 triage／summarize／retag／sync 四個內建子階段
+ * @param {Object} [opt={}] 輸入設定物件；摘要子階段之 opts 亦可直接平鋪於 opt(見檔頭)
+ * @param {Array} [opt.stages] 輸入整組重排之子階段陣列(非空，元素 { name, run(ctx) }，名稱不重複；判準同 cfg.stages)，給了即取代 triage／summarize／retag／sync 四個內建子階段(四者之 opt 與平鋪之子階段選項即不起作用,仍於建構時驗)
  * @param {Object} [opt.triage] 輸入透傳給 stageTriage 之 opt(與平鋪之 SUMMARIZE_SHARED_KEYS 合併，triage 優先)；enabled:false 時摘要自動
  *   requireTriage:false(摘要明給 requireTriage 者從其給)；reserveMs 為保留給後段之時間(扣保留後剩餘不足一次呼叫即不開工),未給取每輪依賴之 deps.reserveMs
  * @param {Object} [opt.summarize] 輸入透傳給 stageSummarize 之 opt(與平鋪 opts 合併，opt.summarize 優先；tap 則與平鋪之 tap 合併)；reserveMs 同預篩
@@ -121,7 +122,7 @@ export function summarizeSummaryOf(reports) {
  * @param {String} [opt.name='摘要'] 輸入階段名稱
  * @param {String} [opt.onError='continue'] 輸入階段失敗處置，'continue'／'abort'
  * @returns {Object} 回傳階段物件 { name, onError, when?, timeoutMs?, always?, run(ctx) }
- * @throws {Error} 平鋪 tap 與 opt.summarize.tap 同錨點皆給 replace、子階段之 tap 對不上錨點、或對無動作鏈之子階段(retag／sync)給 tap／chain 時拋出
+ * @throws {Error} opt、opt.triage、opt.summarize、opt.retag、opt.sync 給了而非物件(要停用者給 { enabled:false })、opt.stages 給了而不合判準、平鋪 tap 與 opt.summarize.tap 同錨點皆給 replace、子階段之 tap 對不上錨點、或對無動作鏈之子階段(retag／sync)給 tap／chain 時拋出
  * @example
  * need test in nodejs.
  *
@@ -132,26 +133,31 @@ export function summarizeSummaryOf(reports) {
 export function createSummarizeObject(opt = {}) {
 
     //check
-    if (!isobj(opt)) {
-        opt = {}
-    }
+    //   各子階段之 opt 給了而非物件即拋:retag:false 等若視為未給,想停用之子階段照跑
+    const rd = strictReader('createSummarizeObject', opt)
+    const [triageOpt, ownOpt, retagOpt, syncOpt] = SUMMARIZE_STAGE_KEYS.map((k) => rd.strict(k, null, isobj, 'an object') ?? undefined)
+    opt = opt ?? {}
+    //   子階段之整組覆寫同總組裝之判準:false、空字串若視為未給,四個內建子階段照跑
+    checkStageConfig(opt.stages, undefined, SUMMARIZE_STAGE_KEYS)
 
     // 預篩只吃 opt.triage 與平鋪之共用鍵(檔頭【平鋪鍵不灌進預篩】)
     const shared = {}
     for (const k of SUMMARIZE_SHARED_KEYS) {
         if (opt[k] !== undefined) shared[k] = opt[k]
     }
-    const summarizeOpt = subOpt(opt, opt.summarize, 'summarize.summarize')
+    const summarizeOpt = subOpt(opt, ownOpt, 'summarize.summarize')
     // 以 opt.triage.enabled:false 停用預篩者,摘要自動不要求「已放行」(設定之預篩開關仍為開時,否則永遠取不到件);摘要明給 requireTriage 者從其給
-    if (opt.triage?.enabled === false && summarizeOpt.requireTriage === undefined) summarizeOpt.requireTriage = false
-    const stages = opt.stages || [
-        stageTriage({ ...shared, ...(opt.triage || {}) }),
+    if (triageOpt?.enabled === false && summarizeOpt.requireTriage === undefined) summarizeOpt.requireTriage = false
+    //   opt.stages 給了者,內建子階段與其 opt 不起作用而仍照建:給錯者一樣於建構時拋
+    const builtin = [
+        stageTriage({ ...shared, ...(triageOpt || {}) }),
         stageSummarize(summarizeOpt),
         // 重標(分類法變更 → 既有筆記;每輪同步分類法狀態,有工作且時間允許才處理)——不擋當輪摘要
-        stageRetag(opt.retag || {}),
+        stageRetag(retagOpt || {}),
         // 內容變更偵測(無 AI;排最末:本輪新建之筆記一併回填同步雜湊)
-        stageSync(opt.sync || {}),
+        stageSync(syncOpt || {}),
     ]
+    const stages = opt.stages ?? builtin
     return {
         ...stageFields(opt, { name: SUMMARIZE_REPORT_KEYS.stage }),
         run: async (ctx) => {

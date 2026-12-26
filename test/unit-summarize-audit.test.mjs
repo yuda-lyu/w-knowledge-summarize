@@ -315,12 +315,13 @@ describe('unit-summarize-audit', function() {
 
     describe('範圍、上限、設定之容錯', function() {
 
-        it('only:只掃所列(不認得之 id 略過;空陣列＝全部);maxIds:列表截至上限而計數照實;opt 非物件 → 預設', async () => {
+        it('only:只掃所列(不認得之 id 略過;空陣列＝一項都不掃);maxIds:列表截至上限而計數照實;opt 未給(null)→ 預設、給了而非物件 → 拋', async () => {
             const f = await fixture283(dirOf())
             const stores = () => ({ notes: memStore(f.notes), docs: memStore(f.docs), docTexts: f.docTexts })
             assert.deepEqual(Object.keys((await auditSummarizeStandards({ stores: stores(), vocab: VOCAB }, { only: ['SS3', 'XX'] })).standards), ['SS3'])
-            assert.deepEqual(Object.keys((await auditSummarizeStandards({ stores: stores(), vocab: VOCAB }, { only: [] })).standards), [...SUMMARIZE_AUDITED_STANDARD_IDS])
-            for (const bad of [null, 'x', 5, []]) assert.deepEqual(Object.keys((await auditSummarizeStandards({ stores: stores(), vocab: VOCAB }, bad)).standards), [...SUMMARIZE_AUDITED_STANDARD_IDS])
+            assert.deepEqual(Object.keys((await auditSummarizeStandards({ stores: stores(), vocab: VOCAB }, { only: [] })).standards), [])
+            assert.deepEqual(Object.keys((await auditSummarizeStandards({ stores: stores(), vocab: VOCAB }, null)).standards), [...SUMMARIZE_AUDITED_STANDARD_IDS])
+            for (const bad of ['x', 5, []]) await assert.rejects(() => auditSummarizeStandards({ stores: stores(), vocab: VOCAB }, bad), /^Error: invalid opt: must be a readable object$/)
             const one = (await auditSummarizeStandards({ stores: stores(), vocab: VOCAB }, { maxIds: 1 })).standards.SS4
             assert.deepEqual([one.undetermined, one.undetermineds.length], [2, 1])
             const zero = (await auditSummarizeStandards({ stores: stores(), vocab: VOCAB }, { maxIds: 0 })).standards.SS2

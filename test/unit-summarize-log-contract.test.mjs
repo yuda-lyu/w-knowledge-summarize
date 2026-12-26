@@ -18,7 +18,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { memStore, scanSource, acquireLock, genClockTZ } from './tools/captureForTest.mjs'
 import {
-    PKG_ROOT, DEAD_PORT, logsOf, tmpRoot, removeRoots, resetConceptFold, rawDoc, itemOf, scriptedAi, buildTestSummarize, withStores, seedDocs, subReport, fileLogFactory,
+    PKG_ROOT, DEAD_PORT, logsOf, tmpRoot, removeRoots, resetConceptFold, rawDoc, itemOf, scriptedAi, buildTestSummarize, withStores, seedDocs, subReport, fileLogFactory
 } from './tools/summarizeTestKit.mjs'
 import { resolveSummarizeSettings } from '../src/core/summarizeSettings.mjs'
 import { createSummarizeDomain } from '../src/domain/noteDomain.mjs'
@@ -108,9 +108,12 @@ describe('unit-summarize-log-contract', function() {
         await scenario('pool', { cfg: { aiAdapter: undefined, ai: { extraProviders: [dead], pools: { oc: { log: ocLog, resetUtcHour: 0 } } }, summarize: { ...NO_TRIAGE, ai: { use: 't:dead' } } }, docs: [rawDoc('i')] })
         // ── 必看字樣 ──
         // 逐項鏈異常(動作鏈之環拋錯)
-        const boom = defineMw({ name: 'boom', handle: async () => {
-            throw new Error('寫入層壞了')
-        } })
+        const boom = defineMw({
+            name: 'boom',
+            handle: async () => {
+                throw new Error('寫入層壞了')
+            }
+        })
         await scenario('chainFail', { cfg: { summarize: NO_TRIAGE, stageOpts: { summarize: { tap: { persistNote: { before: [boom] } } } } }, docs: [rawDoc('j')] })
         // 分類法守門(狀態檔無法解析)
         await scenario('taxonomyGuard', {
@@ -130,6 +133,56 @@ describe('unit-summarize-log-contract', function() {
             prepare: async (flow, dir) => withStores(flow, async (s) => {
                 await s.notes.insertNew([{ id: 'gone', title: '已刪除之筆記', concepts: ['甲概念', '乙概念'], file: `${dir}/knowledge/notes/gone.md`, syncHash: 'x' }])
             }),
+        })
+        // 筆記之 md 讀得到而沒有屬性區塊
+        await scenario('frontMissing', {
+            prepare: async (flow, dir) => withStores(flow, async (s) => {
+                fs.mkdirSync(`${dir}/knowledge/notes`, { recursive: true })
+                fs.writeFileSync(`${dir}/knowledge/notes/bare.md`, '# 筆記\n\n## 一句話重點\n\n重點\n', 'utf8')
+                await s.notes.insertNew([{ id: 'bare', title: '筆記', concepts: ['甲概念', '乙概念'], file: `${dir}/knowledge/notes/bare.md`, syncHash: 'x' }])
+            }),
+        })
+        // 筆記之 md 於讀取後、確定性修正寫回前被使用者改動
+        const real = fs.readFileSync
+        try {
+            await scenario('mdChanged', {
+                prepare: async (flow, dir) => withStores(flow, async (s) => {
+                    const file = `${dir}/knowledge/notes/edit.md`
+                    fs.mkdirSync(path.dirname(file), { recursive: true })
+                    fs.writeFileSync(file, '---\ntitle: "动量因子"\nconcepts: ["甲概念", "乙概念"]\n---\n\n## 一句話重點\n\n重點\n', 'utf8')
+                    await s.notes.insertNew([{ id: 'edit', title: '动量因子', concepts: ['甲概念', '乙概念'], file, syncHash: 'x' }])
+                    let n = 0
+                    fs.readFileSync = (f, ...a) => {
+                        const v = real(f, ...a)
+                        if (String(f).endsWith('/edit.md') && ++n === 1) fs.appendFileSync(file, '\n使用者之增修\n')
+                        return v
+                    }
+                }),
+            })
+        }
+        finally {
+            fs.readFileSync = real
+        }
+        // 摘要落地時同名之檔已存在而沒有記錄指向(第一輪成筆記後刪其記錄、文件退回待摘要)
+        await scenario('mdOrphaned', {
+            cfg: { summarize: NO_TRIAGE },
+            docs: [rawDoc('p')],
+            prepare: async (flow) => {
+                await flow.run()
+                await withStores(flow, async (s) => {
+                    const [n] = await s.notes.select()
+                    await s.notes.del(n.id)
+                    await s.docs.patch('p', { status: 'raw', noteSlug: '' })
+                })
+            },
+        })
+        // 前次重標之執行已改記錄而未交付篇數即中斷(狀態檔留有該次之標記)
+        await scenario('retagResumed', {
+            prepare: async (flow) => {
+                await flow.run()
+                const f = path.join(flow.info().dirs.state, TAXONOMY_STATE_FILE)
+                fs.writeFileSync(f, JSON.stringify({ ...JSON.parse(fs.readFileSync(f, 'utf8')), run: { ats: ['2026-10-01T00:00:00+08:00'], changed: 2 } }), 'utf8')
+            },
         })
         // 設定矛盾:預篩停用而摘要明給只取已放行者
         await scenario('noTriageResult', { cfg: { stageOpts: { triage: { enabled: false }, summarize: { requireTriage: true } } }, docs: [rawDoc('l')] })
@@ -160,9 +213,12 @@ describe('unit-summarize-log-contract', function() {
             throw new Error('寫入層壞了')
         }
         const wlog = logsOf().factory()
-        const domain = { ...createSummarizeDomain({}), buildPrompt: () => {
-            throw new Error('提示詞壞了')
-        } }
+        const domain = {
+            ...createSummarizeDomain({}),
+            buildPrompt: () => {
+                throw new Error('提示詞壞了')
+            }
+        }
         const deps = { stores: { docs, notes: memStore(), frontier: memStore() }, settings: resolveSummarizeSettings({ summarize: NO_TRIAGE }), clock: genClockTZ('Asia/Taipei'), dirs: { notes: `${root}/w/notes`, state: `${root}/w/state` }, domains: { summarize: domain } }
         await stageSummarize({ rounds: 1 }).run({ deps, log: wlog })
         runs.writeFail = { lines: wlog.lines, reps: [] }
@@ -193,8 +249,8 @@ describe('unit-summarize-log-contract', function() {
             assert.deepEqual([...AI_BATCH_REVIEW_LOG_KNOWN], ['套用前覆核中止'])
             assert.deepEqual([...AI_BATCH_LOG_MUST_SEE], ['批次異常之落帳失敗'])
             assert.ok([AI_BATCH_LOG_KNOWN, AI_BATCH_REVIEW_LOG_KNOWN, AI_BATCH_LOG_MUST_SEE].every(Object.isFrozen))
-            assert.deepEqual([...SUMMARIZE_LOG_KNOWN], ['未被模型完整涵蓋', '摘要批次失敗', '標為 summarize-failed', '放行交摘要', ...AI_BATCH_LOG_KNOWN, ...AI_BATCH_REVIEW_LOG_KNOWN, ...CORE_LOG_KNOWN])
-            assert.deepEqual([...SUMMARIZE_LOG_MUST_SEE], ['逐項鏈異常', '分類法守門', '篇筆記之 md 讀不到', '皆無預篩結果', ...AI_BATCH_LOG_MUST_SEE, ...CORE_LOG_MUST_SEE])
+            assert.deepEqual([...SUMMARIZE_LOG_KNOWN], ['未被模型完整涵蓋', '摘要批次失敗', '標為 summarize-failed', '放行交摘要', ...AI_BATCH_LOG_KNOWN, ...AI_BATCH_REVIEW_LOG_KNOWN, '篇筆記之 md 於讀取後被改動', ...CORE_LOG_KNOWN])
+            assert.deepEqual([...SUMMARIZE_LOG_MUST_SEE], ['逐項鏈異常', '分類法守門', '篇筆記之 md 讀不到', '篇筆記之 md 屬性區塊讀不到或不完整', '沒有筆記記錄指向它，已改名保留為', '皆無預篩結果', ...AI_BATCH_LOG_MUST_SEE, ...CORE_LOG_MUST_SEE])
             assert.equal(new Set(SUMMARIZE_LOG_KNOWN).size, SUMMARIZE_LOG_KNOWN.length, '已知字樣不重複')
             assert.equal(new Set(SUMMARIZE_LOG_MUST_SEE).size, SUMMARIZE_LOG_MUST_SEE.length, '須見字樣不重複')
         })
@@ -225,7 +281,7 @@ describe('unit-summarize-log-contract', function() {
             }
         })
 
-        it('實際日誌之代表行逐字:未涵蓋與整批失敗之終態、預篩放行、逐項鏈異常、分類法守門、md 讀不到、時間預算守門、覆核中止、略過本輪、調度層事件', () => {
+        it('實際日誌之代表行逐字:未涵蓋與整批失敗之終態、預篩放行、逐項鏈異常、分類法守門、md 讀不到、屬性區塊讀不到、時間預算守門、覆核中止、略過本輪、調度層事件', () => {
             const has = (name, re) => assert.ok(runs[name].lines.some((l) => re.test(l)), `${name}:\n${runs[name].lines.join('\n')}`)
             has('missed', /^WARN 摘要：\[甲文件\] 未被模型完整涵蓋（缺席或項目不合格式）（第 3 次），標為 summarize-failed$/)
             has('batchFail', /^WARN 批次 AI 失敗（stub 失敗，試 1 次）→ $/)
@@ -240,6 +296,9 @@ describe('unit-summarize-log-contract', function() {
             has('chainFail', /^WARN 摘要：\[測試文件j\] 逐項鏈異常：.*寫入層壞了.*（第 1 次；程式或寫入問題，不標終態，修復後重做）$/)
             has('taxonomyGuard', /^WARN 分類法守門：分類法狀態檔無法解析或格式版本不符（.*）.*；本輪不重標$/)
             has('mdMissing', /^WARN 筆記同步：1 篇筆記之 md 讀不到（記錄仍在；例 gone）——不自動視為刪除/)
+            has('frontMissing', /^WARN 筆記同步：1 篇筆記之 md 屬性區塊讀不到或不完整（例 bare：讀不到屬性區塊）——該篇略過，/)
+            has('mdChanged', /^WARN 筆記同步：1 篇筆記之 md 於讀取後被改動（例 edit）——確定性修正未寫入，下輪依現況處置$/)
+            has('mdOrphaned', /^WARN 摘要：筆記檔 (\S+\.md) 已存在而沒有筆記記錄指向它，已改名保留為 \1\.orphan-\d{8}T\d{6}，另寫新檔（內容請自行檢視後併回或刪除）$/)
             has('noTriageResult', /^WARN 摘要：raw 池 1 篇皆無預篩結果而本段只取已放行者——預篩段停用或未執行？/)
             has('missed', /^WARN 啟動期檢核：未給 scheduleLimitMin 亦未給 deadlineMs/)
             has('writeFail', /^WARN 批次異常：提示詞壞了$/)
@@ -349,8 +408,12 @@ describe('unit-summarize-log-contract', function() {
             assert.deepEqual([tri.stats.aiCalls, sm.stats.aiCalls], [2, 1], '前提:預篩與摘要之呼叫數不同(正則須取摘要者)')
             const parsed = Object.fromEntries(Object.entries(SUMMARIZE_LOG_PARSE).map(([k, re]) => [k, num(re)]))
             assert.deepEqual(parsed, {
-                processed: sm.detail.processed, notes: sm.detail.notes, skipped: sm.detail.skipped, aiCalls: sm.stats.aiCalls,
-                rawPool: sm.detail.pool, rawDays: sm.detail.poolOldestDays,
+                processed: sm.detail.processed,
+                notes: sm.detail.notes,
+                skipped: sm.detail.skipped,
+                aiCalls: sm.stats.aiCalls,
+                rawPool: sm.detail.pool,
+                rawDays: sm.detail.poolOldestDays,
             }, text.split('\n').filter((l) => /摘要 完成|raw 池/.test(l)).join('\n'))
             assert.deepEqual([parsed.processed, parsed.notes, parsed.skipped, parsed.rawPool], [2, 1, 1, 2])
             assert.ok(parsed.rawDays >= 60, `最舊者之天數:${parsed.rawDays}`)
@@ -422,7 +485,7 @@ describe('unit-summarize-log-contract', function() {
                 assert.ok(l, `${name}:${runs[name].lines.join('\n')}`)
                 assert.equal(visible(l), false, `常態不列:${l}`)
             }
-            for (const [name, re] of [['writeFail', /^WARN 批次異常之落帳失敗/], ['netDown', /本機網路不通/], ['chainFail', /逐項鏈異常/], ['taxonomyGuard', /分類法守門/], ['noTriageResult', /皆無預篩結果/]]) {
+            for (const [name, re] of [['writeFail', /^WARN 批次異常之落帳失敗/], ['netDown', /本機網路不通/], ['chainFail', /逐項鏈異常/], ['taxonomyGuard', /分類法守門/], ['noTriageResult', /皆無預篩結果/], ['frontMissing', /屬性區塊讀不到/]]) {
                 const l = pick(name, re)
                 assert.ok(l, name)
                 assert.equal(visible(l), true, `須見:${l}`)

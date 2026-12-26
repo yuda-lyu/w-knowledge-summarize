@@ -17,7 +17,7 @@ import isobj from 'wsemi/src/isobj.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import isPlainObj from 'wsemi/src/isPlainObj.mjs'
-import { msOfTimeTZ } from '../core/capturePackage.mjs'
+import { msOfTimeTZ, checkKeys } from '../core/capturePackage.mjs'
 
 /** 條件之可用鍵 */
 const COND_KEYS = Object.freeze(['stamp', 'stage', 'provider', 'seat', 'since', 'until', 'history'])
@@ -94,9 +94,7 @@ export async function notesByProvenance(deps, cond = {}) {
     if (!isPlainObj(cond)) { // 類別實例與 Object.create(…):承自原型之條件不入下方未知鍵之檢查,誤拼時會選出整庫
         throw new Error('notesByProvenance 之 cond 須為一般物件')
     }
-    for (const k of Object.keys(cond)) {
-        if (!COND_KEYS.includes(k)) throw new Error(`notesByProvenance 之 cond 含不認得之鍵：${k}（可用：${COND_KEYS.join('、')}）`)
-    }
+    checkKeys(cond, COND_KEYS, 'notesByProvenance 之 cond')
     const want = {}
     if (cond.stamp !== undefined) want.stamp = textCondOf(cond.stamp, 'stamp')
     if (cond.stage !== undefined) want.stage = textCondOf(cond.stage, 'stage')

@@ -17,8 +17,9 @@ import { lexSource } from './tools/captureForTest.mjs'
 
 const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
-// 不是公開模組:抓取埠(轉出抓取套件之件)、切章與寫入值單行化之內部檔(公開之讀寫函數在 core/md/md 與 core/md/noteContent)
-const NOT_PUBLIC = new Set(['core/capturePackage.mjs', 'core/md/sections.mjs'])
+// 不是公開模組:抓取埠(轉出抓取套件之件)、切章與寫入值單行化之內部檔(公開之讀寫函數在 core/md/md 與 core/md/noteContent)、選項之嚴格讀取小件、
+//   筆記 md 之改寫、筆記單位之分解與組回、作業標記檔(同步、存量處置、重標共用之內部件)
+const NOT_PUBLIC = new Set(['core/capturePackage.mjs', 'core/md/sections.mjs', 'core/strictOpts.mjs', 'stores/noteFile.mjs', 'stores/noteUnits.mjs', 'stores/openRun.mjs'])
 
 // 入口中與抓取套件之件同一實體之名:摘要之詞彙表模組轉出抓取套件之知識庫稱呼函數(詞彙之 kbLabel 鍵屬兩套件共用)
 const CAPTURE_NAMES_ALLOWED = ['kbLabelOf']
@@ -76,7 +77,7 @@ describe('unit-summarize-entry', function() {
         const missing = []
         for (const f of libraryFiles()) {
             const mod = await import(pathToFileURL(path.join(PKG, 'src', f)).href)
-            const own =Object.keys(mod).filter((k) => k !== 'default')
+            const own = Object.keys(mod).filter((k) => k !== 'default')
             assert.ok(own.length > 0, `${f} 無任何具名匯出(公開模組須有具名積木)`)
             for (const k of own) if (WKnowledgeSummarize[k] !== mod[k]) missing.push(`${f}:${k}`)
         }

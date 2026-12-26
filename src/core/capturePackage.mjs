@@ -12,14 +12,14 @@
 
 export {
     // ── ① 核心件:管線秩序、時間預算(含扣保留之守門閘、一次 AI 呼叫之估計、扣保留之 AI 呼叫之唯一包裝)、判定形狀、正體(非本篇文字之片段、證據規則之比對前折疊)、
-    //   語言設定(字形政策、輸出語言稱呼)、文字與概念鍵、入庫文字之截斷(不切開字元)、小工具(含值之字串化、命令列之直接執行判定)──
+    //   語言設定(字形政策、輸出語言稱呼)、文字與概念鍵、入庫文字之截斷(不切開字元)、小工具(含碼元序比較、值之字串化、命令列之直接執行判定)──
     defineMw, applyTaps, rejectChainOpts, makeMsg, count, runChainOverMsgs, stdReport,
     reserveOf, reserveMsOf, stageReserveGateOf, captureCallMsOf, reservedAiCallOf,
     STATUS, result, fromProblems,
     withoutForeignSpans, toTw,
     DEFAULT_LANG, SCRIPT_NA_DETAIL, resolveLocale, scriptOf, scriptApplies,
     sha1, normalizeConcept, slugify, cutAtBoundary, cutAtChar,
-    oneline, queueAge, readJson, writeFileAtomic, strOf, textValueOf, isDirectRun,
+    cmp, oneline, queueAge, readJson, writeFileAtomic, strOf, textValueOf, isDirectRun,
     toPatterns,
     // 帶時差之時刻字串(時刻參數之判準:YYYY-MM-DDTHH:mm:ss[.sss] 加 Z 或 ±hh:mm;給了而不合即拋、先於任何寫入)
     msOfTimeTZ, msOfTimeTZParam,
@@ -37,7 +37,7 @@ export {
     // ── ⑥ 檢定標準共用件(符合度掃描之累計器、總覽之形狀與計數摘要;待判登錄——鍵、登錄、結案、列出;存量處置之帳協定與待判件)──
     createStandardsTally, standardsScanOf, standardsCountsOf,
     holdKey, putHold, resolveHold, listHolds, holdDeadlineOf, retryRequestedOf,
-    stockLedgerFileOf, stockAtOf, stockLedgerRowsOf, stockLedgerWriter, appendRollbackRow, rollbackPlanOf, rollbackWriteOf, sameValue, stockErrorOf, holdStockUnfixable, rollbackStockHold, stockHoldProblems,
+    readJsonlRows, appendJsonlRow, stockLedgerFileOf, stockAtOf, stockLedgerRowsOf, stockLedgerWriter, appendRollbackRow, rollbackPlanOf, rollbackWriteOf, sameValue, stockErrorOf, holdStockUnfixable, rollbackStockHold, stockHoldProblems,
     // ── ⑦ 總組裝共用件(與工作內容無關之組裝機制:鍵檢核、目錄、時鐘、提示詞覆寫之驗證與套用〔cfg 層、執行期件、domain 工廠同一份:覆寫之 ctx、
     //   可覆寫成員、鍵之歸屬與子集〕與其和注入 domain 之衝突、domain 之注入與合併、cfg.data 之鍵集與解析、子階段設定、選開集合、lmdb、日誌、
     //   調度層之建構、啟動期警告、功能表之必填檢核、集合開關、每輪 run、info 共同欄、主入口之合成)──
@@ -51,5 +51,5 @@ export {
     // ── ⑨ 日誌契約:核心件(總組裝共用件之每輪序列、AI 調度層之事件、本機網路判斷)所發之字樣(本套件之契約以之組成)──
     CORE_LOG_KNOWN, CORE_LOG_MUST_SEE,
     // ── ⑩ 產出鏈共用件(跨套件規格「知識套件之產出鏈」§5):produced 之組出與追加、套件版、提示詞指紋之輪次快取──
-    makeProduced, appendProduced, pkgIdOf, createPromptFpCache,
+    makeProduced, appendProduced, pkgIdOf, createPromptFpCache
 } from 'w-knowledge-capture/src/WKnowledgeCapture.mjs'

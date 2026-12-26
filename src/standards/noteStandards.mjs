@@ -18,12 +18,14 @@
 //   不得靜默退回不啟用);未給詞彙(undefined／null)＝依賴詞彙之判定略過(清單檢查不做、證據等級不降、SS11 不適用)。取用一律經 standardsVocabOf。
 
 import isobj from 'wsemi/src/isobj.mjs'
+import isstr from 'wsemi/src/isstr.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import { noteContentText, sectionBodyOf, sectionItemsOf, originalTitleOf, evidenceNoteOf, NOTE_SECTION_TITLES } from '../core/md/noteContent.mjs'
 import { SOURCE_LOST_DETAIL, sourceLostOf } from '../core/md/sections.mjs'
 import { STATUS, result, fromProblems, withoutForeignSpans, scriptOf, scriptApplies, SCRIPT_NA_DETAIL } from '../core/capturePackage.mjs'
 import { ungroundedNumbers } from '../core/standards/numbers.mjs'
 import { assertSummarizeVocab } from '../core/vocab/summarizeVocab.mjs'
+import { strictReader, strListOf } from '../core/strictOpts.mjs'
 
 /** 筆記標準之版本(標準定義改變即升;符合度報告與檢核紀錄以此判斷須否重檢) */
 export const NOTE_STANDARDS = [
@@ -107,10 +109,10 @@ export function conceptLabelProblem(label) {
  * @param {Object} note 輸入 { front, body, record, text }(front／body 為 readMd 之產物;record 為筆記記錄,可缺;text 為無 md 之產物〔自訂契約〕供
  *        SS3／SS4 讀之內容文字——有 body 時不讀)
  * @param {Object} [ctx={}] 輸入 { vocab:resolveSummarizeVocab 之產物(未給＝清單檢查不做、SS11 不適用), material:String|null|undefined
- *        (SS4 之原文;undefined＝不檢 SS4,null＝原文不可得 → 未能判定), only:Array(只跑所列之標準 id;未給＝全部——契約之 standards),
+ *        (SS4 之原文;undefined＝不檢 SS4,null＝原文不可得 → 未能判定), only:Array(只跑所列之標準 id;未給＝全部、空陣列＝皆不判——契約之 standards),
  *        locale:語言設定或字形政策(抓取套件之 core/locale;SS3 只適用於臺灣正體,其餘列不適用;未給＝正體) }
  * @returns {Array} 回傳判定結果陣列(每條標準一筆;見抓取套件之 verdict)
- * @throws {Error} ctx.vocab 給了而非本套件解析後之詞彙表、或 ctx.locale 不合時拋出
+ * @throws {Error} ctx 非一般物件、ctx.only 給了而非非空字串之陣列、ctx.vocab 給了而非本套件解析後之詞彙表、或 ctx.locale 不合時拋出
  * @example
  * let note = { front: { title: '恆星分類', concepts: ['主序星', '赫羅圖'], claim_type: '理論模型', evidence_level: '中' }, body: '## 一句話重點\n\n依光譜型分類恆星。\n\n## 核心知識\n\n- 主序星以氫核融合維持亮度' }
  * console.log(checkNote(note).map((r) => `${r.std}:${r.status}`).join(' '))
@@ -122,6 +124,8 @@ export function conceptLabelProblem(label) {
  * // => SS4:violation 原文沒有之數字：8 倍
  */
 export function checkNote(note, ctx = {}) {
+    const wantOnly = strListOf(strictReader('checkNote', ctx, 'ctx'), 'only', 'ctx')
+    ctx = ctx ?? {}
     const vocab = standardsVocabOf(ctx.vocab, 'checkNote 之 ctx.vocab')
     const script = scriptOf(ctx.locale, 'checkNote 之 ctx.locale')
     const v = vocab || {}
@@ -131,7 +135,7 @@ export function checkNote(note, ctx = {}) {
     const content = body ? noteContentText(body) : String(note?.text ?? '')
     const concepts = isarr(front.concepts) ? front.concepts : (isarr(record.concepts) ? record.concepts : [])
     const title = String(front.title ?? record.title ?? '').trim()
-    const only = isarr(ctx.only) ? new Set(ctx.only) : null
+    const only = wantOnly ? new Set(wantOnly) : null
     const want = (id) => !only || only.has(id)
     const T = NOTE_SECTION_TITLES
     const out = []
@@ -143,7 +147,7 @@ export function checkNote(note, ctx = {}) {
         if (!sectionBodyOf(body, T.summary)) p2.push(`缺${T.summary}`)
         if (!sectionItemsOf(body, T.keyPoints).length) p2.push(`${T.keyPoints}為空`)
         if (concepts.length < CONCEPT_COUNT.min || concepts.length > CONCEPT_COUNT.max) p2.push(conceptCountDetail(concepts.length))
-        if (concepts.some((c) => typeof c !== 'string')) p2.push('概念含非字串元素')
+        if (concepts.some((c) => !isstr(c))) p2.push('概念含非字串元素')
         if (isarr(v.claimTypes) && !v.claimTypes.includes(front.claim_type)) p2.push(`內容類型「${front.claim_type ?? ''}」不在清單`)
         if (isarr(v.evidenceLevels) && !v.evidenceLevels.includes(front.evidence_level)) p2.push(`證據等級「${front.evidence_level ?? ''}」不在清單`)
         if (content.includes('[object Object]')) p2.push('內容含 [object Object]')
@@ -167,7 +171,7 @@ export function checkNote(note, ctx = {}) {
     // SS4 數字紮根於原文
     if (want('SS4')) {
         if (ctx.material === null) out.push(result('SS4', STATUS.UNDETERMINED, '原文不可得'))
-        else if (typeof ctx.material === 'string') {
+        else if (isstr(ctx.material)) {
             const ung = ungroundedNumbers(`${content}\n${concepts.map(String).join('\n')}`, ctx.material)
             const lost = ung.length > 0 && sourceLostOf(body) && ungroundedNumbers(content, ctx.material).length > 0
             out.push(ung.length ? result('SS4', STATUS.VIOLATION, `原文沒有之數字：${ung.slice(0, 8).join('、')}${ung.length > 8 ? `…共 ${ung.length} 處` : ''}${lost ? `（${SOURCE_LOST_DETAIL}）` : ''}`) : result('SS4', STATUS.PASS))

@@ -14,7 +14,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { memStore, nullLogger, genClockTZ, msgOf } from './tools/captureForTest.mjs'
+import { memStore, nullLogger, genClockTZ, msgOf, domainTermsIn } from './tools/captureForTest.mjs'
 import { recLog, bagCtx } from './tools/stageKit.mjs'
 import { rawDoc, itemOf } from './tools/summarizeTestKit.mjs'
 import { resolveSummarizeSettings } from '../src/core/summarizeSettings.mjs'
@@ -29,7 +29,6 @@ import { NOTE_SECTION_TITLES, NOTE_SECTION_ORDER, NOTE_SOURCE_LABELS, NOTE_QUALI
 import { SUMMARY_SECTION } from '../src/core/md/md.mjs'
 import { stageSummarize } from '../src/stages/noteStage.mjs'
 import { stageTriage } from '../src/stages/triageStage.mjs'
-import { domainTermsIn } from './tools/captureForTest.mjs'
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..').replace(/\\/g, '/')
 const TMP = `${ROOT}/test/_tmp/summarize-digest-${process.pid}`
@@ -51,8 +50,7 @@ function digestEnv(docs, itemsOf, stageOpt = {}, domainOpt = {}) {
     const stores = { docs: memStore(docs), notes: memStore(), frontier: memStore(), holds: memStore() }
     const domain = createDigestDomain(domainOpt)
     const calls = []
-    const callAI = async (p, check, o) => {
-        const prompt = await p
+    const callAI = async (prompt, check, o) => {
         calls.push(prompt)
         const titles = [...prompt.matchAll(/^標題：(.*)$/gm)].map((m) => m[1])
         const data = itemsOf(titles)
@@ -165,8 +163,8 @@ describe('unit-summarize-digest', function() {
             assert.ok(createDigestDomain({ vocab: { domain: '天文學', kbLabel: '星空庫' } }).buildPrompt([], []).includes('本知識庫之主題範圍為「天文學」'))
             assert.equal(createDigestDomain({ shortMax: 40, longMax: 100, tolerance: 2 }).contract.fields.long.maxChars, 200)
             assert.match(msgOf(() => createDigestDomain({ zzz: 1 })), /createDigestDomain 之 opt 含不認得之鍵：zzz/)
-            assert.match(msgOf(() => createDigestDomain({ shortMax: 0 })), /shortMax／longMax 須為正整數/)
-            assert.match(msgOf(() => createDigestDomain({ tolerance: 0.5 })), /tolerance 須為 ≥1 之數/)
+            assert.match(msgOf(() => createDigestDomain({ shortMax: 0 })), /^invalid opt\.shortMax: must be a positive integer$/)
+            assert.match(msgOf(() => createDigestDomain({ tolerance: 0.5 })), /^invalid opt\.tolerance: must be a number >= 1$/)
             assert.match(msgOf(() => createDigestDomain({ standards: ['SS2', 'ZZ'] })), /standards 須為標準 id 之陣列/)
             assert.ok(createDigestDomain({ prompts: { digest: (docs, o, ctx) => `${ctx.defaultPrompt(docs, o)}\n（附註）` } }).buildPrompt([], []).endsWith('（附註）'), '提示詞覆寫')
         })
@@ -216,10 +214,12 @@ describe('unit-summarize-digest', function() {
 
         it('stageOpts.summarize.sink：宿主落地取代寫檔與入庫(收 { record, md:null, doc, ctx });回 id 者作回鏈之 slug;既有產物判定仍以 stores.notes', async () => {
             const seen = []
-            const e = digestEnv([rawDoc('d1')], (titles) => titles.map((t, i) => ({ index: i + 1, relevant: true, reason: '', short: '一句', long: '一段說明。' })), { sink: async ({ record, md, doc, ctx }) => {
-                seen.push([record.id, md, doc.id, typeof ctx.deps])
-                return { ok: true, id: 'host-1' }
-            } })
+            const e = digestEnv([rawDoc('d1')], (titles) => titles.map((t, i) => ({ index: i + 1, relevant: true, reason: '', short: '一句', long: '一段說明。' })), {
+                sink: async ({ record, md, doc, ctx }) => {
+                    seen.push([record.id, md, doc.id, typeof ctx.deps])
+                    return { ok: true, id: 'host-1' }
+                }
+            })
             const r = await e.run()
             assert.deepEqual([r.detail.notes, seen], [1, [['digest-d1', null, 'd1', 'object']]])
             assert.deepEqual([(await e.stores.notes.select()).length, fs.readdirSync(`${TMP}/notes`)], [0, []], '不入庫、不寫檔')
@@ -238,13 +238,20 @@ describe('unit-summarize-digest', function() {
             ])
             const settings = resolveSummarizeSettings({ summarize: { triage: { enabled: true } } })
             const domain = { buildPrompt: async (batch) => batch.map((d) => d.title).join('\n'), isValidItem: (it, n) => !!it && Number.isInteger(it.index) && it.index >= 1 && it.index <= n && typeof it.relevant === 'boolean', reasonOf: (it) => it.reason || '無關' }
-            const callAI = async (p) => ({ ok: true, data: (await p).split('\n').map((t, i) => ({ index: i + 1, relevant: true })) })
+            const callAI = async (p) => ({ ok: true, data: p.split('\n').map((t, i) => ({ index: i + 1, relevant: true })) })
             const seen = []
             const docs = mk()
-            const r = await stageTriage({ domain, docsPerBatch: 3, parallel: 1, rounds: 1, callAI, rank: async (ready, x) => {
-                seen.push([ready.map((d) => d.id), typeof x.ctx])
-                return [ready.find((d) => d.id === 'b')]
-            } }).run({ deps: { stores: { docs }, clock, settings }, log })
+            const r = await stageTriage({
+                domain,
+                docsPerBatch: 3,
+                parallel: 1,
+                rounds: 1,
+                callAI,
+                rank: async (ready, x) => {
+                    seen.push([ready.map((d) => d.id), typeof x.ctx])
+                    return [ready.find((d) => d.id === 'b')]
+                }
+            }).run({ deps: { stores: { docs }, clock, settings }, log })
             assert.deepEqual(seen, [[['a', 'b', 'c'], 'object']])
             assert.deepEqual([r.detail.ranked, r.detail.rankSkipped, r.stats.out, r.stats.skip], [1, 2, 1, 2])
             const [a, b, c] = await Promise.all(['a', 'b', 'c'].map((id) => docs.get(id)))

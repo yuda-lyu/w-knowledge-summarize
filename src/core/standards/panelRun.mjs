@@ -34,7 +34,7 @@ export const PANEL_THIRD_STOP = Object.freeze({ PAGE: 'page', ITEMS: 'items' })
  *
  * @param {Object} o 輸入 {
  *   local:Array([{ index:正整數(項編號,頁內互異;提示詞與回覆以之對應), key(裁定之鍵), ...呼叫端之欄位 }]),
- *   buildPrompt:(xs)=>String(xs 為 local、第二席所見之項之打亂序、或第三席之子集;回提示詞),
+ *   buildPrompt:(xs)=>String(xs 為 local、第二席所見之項之打亂序、或第三席之子集;回提示詞,可回傳 Promise),
  *   shufflePrefix:String(第二席項序依 sha1(`<前綴>|<key>`) 排序;各標準一個前綴,編號不變),
  *   call:(stage, seat, prompt)=>Promise<{ ok, data, providerId, stop }>(呼叫端把原始結果正規化成此形狀;stop 為真＝預算或額度中止),
  *   seats:{ first, second?, third? }(first 恆叫;second、third 為物件才叫;非物件視為 {}),
@@ -134,8 +134,8 @@ export async function runPanelPage(o) {
     const askSecond = isobj(seats.second) && (!isfun(o.secondOf) || sees.length > 0)
     const shuffled = [...sees].sort((a, b) => (sha1(`${o.shufflePrefix}|${a.key}`) < sha1(`${o.shufflePrefix}|${b.key}`) ? -1 : 1))
     // 先組後叫:兩份提示詞先組好才呼叫(組字拋錯即不呼叫任何席位);兩席並行
-    const pA = o.buildPrompt(local)
-    const pB = askSecond ? o.buildPrompt(shuffled) : null
+    const pA = await o.buildPrompt(local)
+    const pB = askSecond ? await o.buildPrompt(shuffled) : null
     const [ra, rb] = await Promise.all([o.call(stages[0], seats.first, pA), askSecond ? o.call(stages[1], seats.second, pB) : null])
     let calls = askSecond ? 2 : 1
     if (ra?.stop || rb?.stop) return halt(calls, local.map((x) => x.index))
@@ -152,7 +152,7 @@ export async function runPanelPage(o) {
     const third = isobj(seats.third) ? local.filter((x) => needThirdOf(x, votes.get(x.index))) : []
     let thirdStopped = false
     if (third.length) {
-        const rc = await o.call(stages[2], seats.third, o.buildPrompt(third))
+        const rc = await o.call(stages[2], seats.third, await o.buildPrompt(third))
         calls++
         if (rc?.stop) {
             // 第三席中止:page＝整頁丟棄;items＝只使送第三席之項不判、其餘照回

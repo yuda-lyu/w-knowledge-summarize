@@ -12,10 +12,13 @@
 //   重標只處理分類法變更當下之存量,封存之筆記會錯過——還原時不做此對應,即留在清單外而無任何處置。
 // 【處置(呼叫端依之)】仍不合格 → 預設不還原並列出(不合格者不還原);使用者明示接受者照還原並登錄待判(使用者);未能判定者照還原並登錄待判。
 //   修正後之記錄同步 title／concepts／summary 與 syncHash(原有才寫)——不寫 knowledgeChangedAt(形式修正不是內容變更,同存量處置)。
+// 【屬性區塊讀不到者不修正】(core/md/md 之 mdFrontProblemOf)屬性區塊讀不到、沒有標題,或本文起首另有一段屬性區塊者:不做分類對應與修正
+//   (照修即以空值覆寫記錄之標題與概念),只列一項 SS2 違反說明原因,由呼叫端依上述處置(預設不還原)。
 // 【詞彙】deps.vocab 給了須為本套件解析後之詞彙表(建立時即驗,未經解析即拋);未給 → 依賴詞彙之判定略過(清單檢查、SS11)。
 
 import isarr from 'wsemi/src/isarr.mjs'
 import { docTextOf, cutAtChar } from '../core/capturePackage.mjs'
+import { mdFrontProblemOf } from '../core/md/md.mjs'
 import { syncFieldsOf, syncHashOf, recordPatchOf } from '../stores/noteSync.mjs'
 import { knownConceptOf } from '../stores/knownConcepts.mjs'
 import { syncNoteHolds } from '../stores/noteHolds.mjs'
@@ -43,6 +46,7 @@ import { checkNote, noteMaterialOf, standardsVocabOf } from '../standards/noteSt
  * // => { held: [], noHolds: true }
  */
 export function createNoteRestoreGate(deps = {}) {
+    deps = deps ?? {}
     const vocab = standardsVocabOf(deps.vocab, 'createNoteRestoreGate 之 deps.vocab')
     return {
         /**
@@ -51,6 +55,11 @@ export function createNoteRestoreGate(deps = {}) {
          * @returns {Promise} 回傳 Promise，resolve 回傳判定與修正結果
          */
         async check({ record, md }) {
+            const problem = mdFrontProblemOf(md)
+            if (problem) {
+                const results = [{ std: 'SS2', status: 'violation', detail: problem, field: '' }]
+                return { md, mdChanged: false, recordPatch: {}, changes: [], results, violations: [...results], undetermined: [], contentChanged: false, titleChanged: false }
+            }
             const knownConcept = await knownConceptOf(deps.stores)
             // ①分類欄位之確定性對應(SS9;檔頭【分類欄位】)——在其餘修正與判定之前:改名之內容類型不被清單檢查(SS2)誤判
             const tf = vocab ? taxonomyFixOf(record, taxonomyOf(vocab)) : { patch: {}, fields: [] }
@@ -81,7 +90,11 @@ export function createNoteRestoreGate(deps = {}) {
             const material = noteMaterialOf(src0, rec1, md1.body)
             const results = checkNote({ front: md1.front, body: md1.body, record: rec1 }, { vocab, material: material === null ? undefined : material, locale: deps.locale })
             return {
-                md: md1, mdChanged: changed, recordPatch, changes, results,
+                md: md1,
+                mdChanged: changed,
+                recordPatch,
+                changes,
+                results,
                 violations: results.filter((r) => r.status === 'violation'),
                 undetermined: results.filter((r) => r.status === 'undetermined'),
                 contentChanged: fix.contentChanged === true,

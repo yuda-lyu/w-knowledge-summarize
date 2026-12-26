@@ -80,8 +80,25 @@ export function renderFrontmatter(front) {
     return lines.join('\n')
 }
 
+/** 檔首之 BOM(U+FEFF;連續者一併;以碼位組 RegExp,理由同 LINE_BREAKS) */
+const LEAD_BOM = new RegExp(`^${String.fromCharCode(0xFEFF)}+`)
+
+/** 屬性區塊:首列為 ---,終止列為整列之 ---(其後只許空白);「---文字」不是終止列 */
+const FRONT_BLOCK = /^---\r?\n([\s\S]*?)\r?\n---[^\S\r\n]*(?:\r?\n([\s\S]*))?$/
+
+/** 一維字串陣列之元素(雙引號包住,允許跳脫) */
+const FRONT_ITEM = /"((?:[^"\\]|\\.)*)"/g
+
+/** 筆記 md 中值須為一維字串陣列之鍵 */
+const FRONT_ARRAY_KEYS = Object.freeze(['concepts', 'caveats'])
+
 /**
  * 解析 md 檔頭之 frontmatter 區塊(--- 包夾),還原純量與一維字串陣列;無 frontmatter 區塊時回空 front、原文全文為 body
+ *
+ * 檔首之 BOM(U+FEFF;部分編輯器存 UTF-8 時所加)先去除,front 與 body 皆不含之:留著即認不出區塊。其他位置之 U+FEFF 不動
+ *
+ * 終止列須為整列之 ---(其後只許空白):「---文字」不算,否則其後之鍵與真正之終止列會落入本文。陣列之元素須以雙引號包住;方括號內另有其他文字者
+ *   (如 [甲, 乙])不是可讀之陣列,回原字串——當成空陣列即等於清空該鍵
  *
  * @param {*} text 輸入 md 檔案全文，null／undefined 視為空字串
  * @returns {Object} 回傳 { front:Object, body:String }
@@ -93,10 +110,14 @@ export function renderFrontmatter(front) {
  * const { front: f2, body: b2 } = parseFrontmatter('no frontmatter here')
  * console.log(f2, JSON.stringify(b2))
  * // => {} "no frontmatter here"
+ *
+ * console.log(parseFrontmatter('---\ntags: [a, b]\nnote: ""\n---附註\nn: 1\n---\n文').front)
+ * // => { tags: '[a, b]', note: '', n: 1 }
  */
 export function parseFrontmatter(text) {
-    const m = String(text || '').match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/)
-    if (!m) return { front: {}, body: String(text || '') }
+    const s = String(text || '').replace(LEAD_BOM, '')
+    const m = s.match(FRONT_BLOCK)
+    if (!m) return { front: {}, body: s }
     const front = {}
     for (const line of m[1].split(/\r?\n/)) {
         // 值以 [\s\S] 取到行尾:`.` 不跨 \r／U+2028／U+2029,含這些字元之既有值會整鍵解析不回(見 quote)
@@ -104,10 +125,10 @@ export function parseFrontmatter(text) {
         if (!kv) continue
         const [, k, rawV] = kv
         const v = rawV.trim()
-        if (v.startsWith('[') && v.endsWith(']')) {
+        const inner = v.startsWith('[') && v.endsWith(']') && v.length > 1 ? v.slice(1, -1) : null
+        if (inner !== null && /^[\s,]*$/.test(inner.replace(FRONT_ITEM, ''))) {
             // 逐一抓出被雙引號包住的元素（允許 \" 轉義）；用切割字串的做法會被含逗號的元素咬到
-            const inner = v.slice(1, -1)
-            front[k] = [...inner.matchAll(/"((?:[^"\\]|\\.)*)"/g)]
+            front[k] = [...inner.matchAll(FRONT_ITEM)]
                 .map((mm) => mm[1].replace(/\\"/g, '"').replace(/\\\\/g, '\\'))
         }
         else if (v === 'true' || v === 'false') {
@@ -120,15 +141,49 @@ export function parseFrontmatter(text) {
             front[k] = unquote(v)
         }
     }
-    return { front, body: m[2] }
+    return { front, body: m[2] ?? '' }
+}
+
+/**
+ * 筆記 md 之屬性區塊(frontmatter)是否可信:寫回 md 或以 md 之標題、概念覆寫記錄之前先查,有問題者該篇略過並列明——
+ *   解析不出區塊時 front 為空,照寫即以空值清掉記錄之標題與概念,並在原內容前再加一段區塊
+ *
+ * 只供有屬性區塊之筆記 md(本套件寫出者恆有,至少有 title);一般文字檔之 front 為空屬正常,不必查
+ * 本文起首之分隔線(「---」)不算區塊,其內有行首 title 鍵者才算;title 有鍵而值為空者屬使用者之編修,不在此列
+ * 概念(concepts)、限制(caveats)有列而讀不成陣列者(分行之清單、元素未以雙引號包住等)同屬有問題:照寫即以空陣列清掉;寫成 [] 者為清空
+ *
+ * @param {Object} md 輸入 readMd 或 parseFrontmatter 之產物 { front, body }
+ * @returns {String} 回傳問題之說明;可信時回空字串
+ * @example
+ * console.log(JSON.stringify(mdFrontProblemOf(parseFrontmatter('---\ntitle: "T"\n---\n\n內文'))))
+ * // => ""
+ *
+ * console.log(mdFrontProblemOf(parseFrontmatter('內文')))
+ * // => 讀不到屬性區塊
+ *
+ * console.log(mdFrontProblemOf(parseFrontmatter('---\ncategory: "甲"\n---\n\n---\ntitle: "T"\n---\n\n內文')))
+ * // => 本文起首另有一段屬性區塊
+ *
+ * console.log(mdFrontProblemOf(parseFrontmatter('---\ntitle: "T"\nconcepts:\n  - 甲\n---\n\n內文')))
+ * // => 屬性區塊之 concepts 讀不成陣列（須為 ["甲", "乙"] 之形式）
+ */
+export function mdFrontProblemOf(md) {
+    if (!isobj(md)) return '讀不到 md'
+    const front = isobj(md.front) ? md.front : {}
+    if (!Object.keys(front).length) return '讀不到屬性區塊'
+    if (Object.hasOwn(parseFrontmatter(String(md.body ?? '').trimStart()).front, 'title')) return '本文起首另有一段屬性區塊'
+    if (!Object.hasOwn(front, 'title')) return '屬性區塊沒有標題（title）'
+    const bad = FRONT_ARRAY_KEYS.filter((k) => Object.hasOwn(front, k) && !Array.isArray(front[k]))
+    if (bad.length) return `屬性區塊之 ${bad.join('、')} 讀不成陣列（須為 ["甲", "乙"] 之形式）`
+    return ''
 }
 
 /**
  * 寫入 md 檔(frontmatter ＋ 空行 ＋ 本文),自動建立父目錄
  *
  * body 非字串視為空字串(以 String(body) 轉換時,body 為 undefined 會把字面 'undefined' 寫進筆記)
- * 原子寫(暫存檔＋rename;rename 被暫時占用時退回直接覆寫):筆記 md 是正文唯一副本(記錄只存 300 字之一句話重點),
- *   直接覆寫中途被砍即毀損正文
+ * 原子寫(暫存檔＋rename;rename 被暫時占用時短重試,仍占用即拋):筆記 md 是正文唯一副本(記錄只存 300 字之一句話重點),
+ *   直接覆寫中途被砍即毀損正文。改寫既有之筆記 md 一律經 stores/noteFile 之 replaceNoteFile(比對後才寫),本函數供建立新檔
  *
  * @param {String} file 輸入 md 檔案路徑字串
  * @param {Object} front 輸入 frontmatter 物件，非物件視為{}
@@ -153,7 +208,7 @@ export function writeMd(file, front, body) {
         body = ''
     }
 
-    writeFileAtomic(file, mdText(front, body), { fallbackOverwrite: true })
+    writeFileAtomic(file, mdText(front, body))
     return file
 }
 
@@ -175,6 +230,8 @@ export function mdText(front, body) {
 
 /**
  * 讀 md 檔並解析 frontmatter;file 非有效字串、讀取失敗或解析拋錯皆回 null(維持「失敗回 null」語意)
+ *
+ * 檔首之 BOM 去除(同 parseFrontmatter),故以回傳之 front、body 寫回者不帶 BOM;解析不出屬性區塊者 front 為空,寫回前以 mdFrontProblemOf 查
  *
  * @param {String} file 輸入 md 檔案路徑字串
  * @returns {Object|null} 回傳 { front, body }，失敗時回傳 null
@@ -300,4 +357,4 @@ export function summaryTextOf(md) {
     return strOneline(sec.text.replace(/^[^\n]*\n?/, ''))
 }
 
-export default { renderFrontmatter, parseFrontmatter, writeMd, mdText, readMd, section, sectionOf, dropSection, SUMMARY_SECTION, summaryTextOf }
+export default { renderFrontmatter, parseFrontmatter, mdFrontProblemOf, writeMd, mdText, readMd, section, sectionOf, dropSection, SUMMARY_SECTION, summaryTextOf }

@@ -9,8 +9,10 @@
 import path from 'path'
 import isobj from 'wsemi/src/isobj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
+import { cmp } from '../core/capturePackage.mjs'
 import { TAXONOMY_STATE_FILE, taxonomyOf, createTaxonomyStore, syncTaxonomy, queueRejudge, jobScope } from '../stores/taxonomy.mjs'
 import { SUMMARIZE_DEFAULT } from '../core/summarizeSettings.mjs'
+import { strictReader, settingsReader, countOf } from '../core/strictOpts.mjs'
 
 /**
  * 狀態檔路徑(與重標子階段同一份)
@@ -26,7 +28,7 @@ const stateFileOf = (dirs) => path.join(dirs.state, TAXONOMY_STATE_FILE)
  * @param {Object} deps 輸入 { stores:{notes}, dirs:{state}, vocab(resolveSummarizeVocab 之產出), settings? }
  * @param {Object} [opt={}] 輸入 { nowIso }
  * @returns {Promise} 回傳 Promise，resolve 回傳 { initialized, appliedVersion, version, toAdd, voided, guards, jobs:[{ id, kind, field?, from?, to?, reason?, category?, mechanical, ai, judged }], aiCallsEstimate }
- * @throws {Error} deps 不全，或狀態檔存在而無法解析時拋出
+ * @throws {Error} deps 不全，settings.summarize.retag.notesPerCall 給了而非正整數(與重標子階段同一判準)，或狀態檔存在而無法解析時拋出
  * @example
  * import fs from 'fs'
  * import os from 'os'
@@ -47,6 +49,8 @@ const stateFileOf = (dirs) => path.join(dirs.state, TAXONOMY_STATE_FILE)
  */
 export async function taxonomyStatus(deps, opt = {}) {
     if (!isobj(deps) || !isobj(deps.stores) || !isobj(deps.dirs) || !isobj(deps.vocab)) throw new Error('taxonomyStatus 需要 { stores, dirs, vocab }')
+    const batch = countOf(settingsReader('taxonomyStatus', deps.settings, 'summarize.retag'), 'notesPerCall', SUMMARIZE_DEFAULT.retag.notesPerCall)
+    opt = opt ?? {}
     const store = createTaxonomyStore(stateFileOf(deps.dirs))
     const before = store.load()
     const sync = syncTaxonomy(before, deps.vocab, opt.nowIso || '')
@@ -56,7 +60,6 @@ export async function taxonomyStatus(deps, opt = {}) {
         const s = jobScope(j, notes, cur)
         return { ...j, judged: (j.judged || []).length, fails: undefined, mechanical: s.mechanical.length, ai: s.ai.length }
     })
-    const batch = deps.settings?.summarize?.retag?.notesPerCall || SUMMARIZE_DEFAULT.retag.notesPerCall
     const guards = sync.pending.map((p) => {
         const field = { category: 'category', claimType: 'claimType', evidenceLevel: 'evidenceLevel' }[p.field]
         return { ...p, notes: notes.filter((n) => n[field] === p.name).length }
@@ -102,7 +105,7 @@ export function requeueCategory(deps, category, opt = {}) {
     if (!isobj(deps) || !isobj(deps.dirs) || !isobj(deps.vocab)) throw new Error('requeueCategory 需要 { dirs, vocab }')
     if (!isestr(category) || !deps.vocab.categories.includes(category)) throw new Error(`類別「${category}」不在現行分類清單（${deps.vocab.categories.join('、')}）`)
     const store = createTaxonomyStore(stateFileOf(deps.dirs))
-    const nowIso = opt.nowIso || ''
+    const nowIso = opt?.nowIso || ''
     const sync = syncTaxonomy(store.load(), deps.vocab, nowIso)
     const s = sync.state
     const q = queueRejudge(s, 'requeue', category, nowIso)
@@ -111,18 +114,30 @@ export function requeueCategory(deps, category, opt = {}) {
 }
 
 /**
- * 類別提案之彙整(純函數;維運與巡檢共用):筆記之 categoryRaw 依篇數降冪
+ * 類別提案之選項(proposalsOf、categoryProposals 共用;給了而無效即拋——core/strictOpts)
+ *
+ * @param {*} opt 輸入設定物件(未給可)
+ * @returns {Object} 回傳 { top, samples }
+ * @throws {Error} opt 給了而非一般物件、或 top／samples 給了而無效時拋出
+ */
+function proposalOptOf(opt) {
+    const rd = strictReader('proposalsOf', opt)
+    return { top: countOf(rd, 'top', 20), samples: countOf(rd, 'samples', 3, 0) }
+}
+
+/**
+ * 類別提案之彙整(純函數;維運與巡檢共用):筆記之 categoryRaw 依篇數降冪、同篇數者依碼元序
  *
  * @param {Array} notes 輸入筆記記錄陣列，非陣列視為[]
- * @param {Object} [opt={}] 輸入 { top=20, samples=3 }
+ * @param {Object} [opt={}] 輸入 { top=20(至多幾類,正整數), samples=3(每類之範例標題數,非負整數) }(皆收十進位數字字串)
  * @returns {Array} 回傳 [{ raw, count, samples:[標題] }]
+ * @throws {Error} opt 給了而非一般物件、或 top／samples 給了而無效時拋出
  * @example
  * console.log(proposalsOf([{ categoryRaw: '甲', title: 'a' }, { categoryRaw: '甲', title: 'b' }, { title: 'c' }], { samples: 1 }))
  * // => [ { raw: '甲', count: 2, samples: [ 'a' ] } ]
  */
 export function proposalsOf(notes, opt = {}) {
-    const top = Number.isInteger(opt.top) && opt.top > 0 ? opt.top : 20
-    const k = Number.isInteger(opt.samples) && opt.samples >= 0 ? opt.samples : 3
+    const { top, samples: k } = proposalOptOf(opt)
     const by = new Map()
     for (const n of Array.isArray(notes) ? notes : []) {
         const raw = String(n?.categoryRaw || '').trim()
@@ -132,7 +147,7 @@ export function proposalsOf(notes, opt = {}) {
         e.count++
         if (e.samples.length < k) e.samples.push(n.title)
     }
-    return [...by.values()].sort((a, b) => b.count - a.count || a.raw.localeCompare(b.raw)).slice(0, top)
+    return [...by.values()].sort((a, b) => b.count - a.count || cmp(a.raw, b.raw)).slice(0, top)
 }
 
 /**
@@ -141,6 +156,7 @@ export function proposalsOf(notes, opt = {}) {
  * @param {Object} stores 輸入 { notes }
  * @param {Object} [opt={}] 輸入 { top=20, samples=3 }
  * @returns {Promise} 回傳 Promise，resolve 回傳 [{ raw, count, samples:[標題] }](依篇數降冪)
+ * @throws {Error} opt 給了而非一般物件、或 top／samples 給了而無效時拋出(先於讀集合)
  * @example
  * let notes = {
  *     select: async () => [
@@ -153,7 +169,8 @@ export function proposalsOf(notes, opt = {}) {
  * // => [ { raw: '天文儀器', count: 2, samples: [ '甲' ] } ]
  */
 export async function categoryProposals(stores, opt = {}) {
-    return proposalsOf(await stores.notes.select(), opt)
+    const o = proposalOptOf(opt)
+    return proposalsOf(await stores.notes.select(), o)
 }
 
 export default { taxonomyStatus, requeueCategory, proposalsOf, categoryProposals }

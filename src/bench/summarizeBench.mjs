@@ -38,7 +38,7 @@ import iseint from 'wsemi/src/iseint.mjs'
 import {
     defineBenchRole, defineBenchRoles, benchArgPint,
     typeName, chunk, groupBy, vocabKeyOf, inputVocabProblemsOf, domainNeedsOf, noVerdict, benchPintOf, batchOption, textValueOf,
-    DEFAULT_FREE_MODELS, STATUS, oneline,
+    DEFAULT_FREE_MODELS, STATUS, oneline
 } from '../core/capturePackage.mjs'
 import { SUMMARIZE_DEFAULT } from '../core/summarizeSettings.mjs'
 import { resolveSummarizeVocab, assertSummarizeVocab, pickSummarizeVocab } from '../core/vocab/summarizeVocab.mjs'
@@ -446,7 +446,7 @@ function repairVerdictOf(data, c, at) {
     const adm = benchAdmitNoteItem(a.item, { domain: at.domain, doc: { id: c.id, title: c.input.title, sourceName: '', url: '' }, material: plan.material, count: 1, format: false })
     const fixed = adm.ok && adm.removed.length === 0
     const left = adm.ok ? adm.removed.map((x) => `移除含原文沒有之數字：${x}`).join('；') : `${adm.std}：${adm.reasons.join('；')}`
-    const valid = data.repairs.every((r) => isobj(r) && Number.isInteger(Number(r.no)) && Number(r.no) >= 1 && Number(r.no) <= plan.problems.length && Object.hasOwn(r, 'value'))
+    const valid = data.repairs.every((r) => isobj(r) && iseint(r.no) && Number(r.no) >= 1 && Number(r.no) <= plan.problems.length && Object.hasOwn(r, 'value'))
     return { cls: fixed ? 'fixed' : 'unfixed', valid, problem: '', fields: { problems: plan.problems.map(fieldPlaceOf).join('、'), applied: a.applied, left: oneline(left, 200) } }
 }
 

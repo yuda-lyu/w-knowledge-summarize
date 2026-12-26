@@ -19,13 +19,17 @@
 // 【詞彙】ctx.vocab 同 standards/noteStandards【詞彙之送達】:給了須為本套件解析後之詞彙表(未經解析即拋);未給＝SS11 不修。
 
 import isarr from 'wsemi/src/isarr.mjs'
+import isstr from 'wsemi/src/isstr.mjs'
+import isfun from 'wsemi/src/isfun.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
 import { NOTE_SECTION_TITLES, NOTE_SOURCE_LABELS, NOTE_QUALITY_LABELS, noteContentText, sectionBodyOf, sectionItemsOf, evidenceNoteOf } from '../core/md/noteContent.mjs'
 import { SOURCE_LOST_DETAIL, isNonContent, sectionsOf, joinSections, sourceLostOf } from '../core/md/sections.mjs'
 import { scriptOf, normalizeConcept, cutAtChar } from '../core/capturePackage.mjs'
+import { strictReader, strListOf } from '../core/strictOpts.mjs'
 import { ungroundedNumbers } from '../core/standards/numbers.mjs'
 import { normConcepts, NOTE_PLACEHOLDERS } from '../standards/noteNormalize.mjs'
 import { conceptLabelProblem, CONCEPT_COUNT, standardsVocabOf } from '../standards/noteStandards.mjs'
+import { conceptKeysOf } from '../stores/noteUnits.mjs'
 import { RENAME_FIELDS, rewriteFieldOf } from '../stores/taxonomy.mjs'
 
 /** 本模組可修之標準(SS4 須呼叫端給材料 ctx.material;未給即不修 SS4) */
@@ -63,12 +67,12 @@ const SOURCE_CUT_DETAIL = '修不了：來源章被一級標題切斷，其後�
  *
  * @param {Object} md 輸入 readMd 之產物 { front, body }
  * @param {Object} [record={}] 輸入筆記記錄(取 caveats、samplePeriod 之記錄值)
- * @param {Object} [ctx={}] 輸入 { stds:Array(要修之標準;預設全部), vocab:resolveSummarizeVocab 之產物(取 evidenceLevels、evidenceRule;
+ * @param {Object} [ctx={}] 輸入 { stds:Array(要修之標準;未給＝全部,空陣列＝一項都不修), vocab:resolveSummarizeVocab 之產物(取 evidenceLevels、evidenceRule;
  *   未給＝SS11 不修), knownConcept:(標籤)=>Boolean(既有概念;擠標籤之拆分條件), material:String(SS4 之材料;未給不修 SS4),
  *   locale:語言設定或字形政策(SS3 之轉正體依之;非繁體中文之語言為恆等、不改;未給＝臺灣正體) }
  * @returns {Object} 回傳 { front, body, changes:[{ std, what }], skipped:[{ std, what }], conceptKeys:{ removed:[分群鍵], added:[分群鍵] },
  *   titleChanged, contentChanged, conceptsChanged, evidenceChanged, recordPatch:Object(記錄之對應欄位;不含同步欄位) }
- * @throws {Error} ctx.vocab 給了而非本套件解析後之詞彙表、或 ctx.locale 不合時拋出
+ * @throws {Error} ctx 非一般物件、ctx.stds 給了而非非空字串之陣列、ctx.vocab 給了而非本套件解析後之詞彙表、或 ctx.locale 不合時拋出
  * @example
  * let md = { front: { title: '星系', concepts: ['星系(246)', '黑洞'] }, body: '# 星系\n\n## 一句話重點\n\n重點\n\n## 核心知識\n\n- 要點' }
  * let r = noteFixOf(md, {}, { stds: ['SS6'] })
@@ -76,11 +80,13 @@ const SOURCE_CUT_DETAIL = '修不了：來源章被一級標題切斷，其後�
  * // => [ '星系', '黑洞' ] [ { std: 'SS6', what: '概念去計數尾碼「星系(246)」' } ]
  */
 export function noteFixOf(md, record = {}, ctx = {}) {
+    const wantStds = strListOf(strictReader('noteFixOf', ctx, 'ctx'), 'stds', 'ctx') ?? NOTE_FIX_STDS
+    ctx = ctx ?? {}
     const vocab = standardsVocabOf(ctx.vocab, 'noteFixOf 之 ctx.vocab')
     const script = scriptOf(ctx.locale, 'noteFixOf 之 ctx.locale')
     // 正體修正一律 fixKeepLinks:`[[連結]]` 與網址指稱他物,轉換即斷連結(標題、內容章、樣本期間、限制、概念同一轉法)
     const toTwKeepLinks = (s) => script.fixKeepLinks(s)
-    const stds = new Set(isarr(ctx.stds) && ctx.stds.length ? ctx.stds : NOTE_FIX_STDS)
+    const stds = new Set(wantStds)
     let front = { ...(isobj(md?.front) ? md.front : {}) }
     let body = String(md?.body ?? '').replace(/\r\n/g, '\n')
     const body0 = body
@@ -136,7 +142,7 @@ export function noteFixOf(md, record = {}, ctx = {}) {
             if (cut) skipped.push({ std: 'SS3', what: SOURCE_CUT_DETAIL })
             body = b
         }
-        if (typeof front.sample_period === 'string') {
+        if (isstr(front.sample_period)) {
             const sp = toTwKeepLinks(front.sample_period)
             if (sp !== front.sample_period) {
                 front.sample_period = sp
@@ -145,7 +151,7 @@ export function noteFixOf(md, record = {}, ctx = {}) {
             }
         }
         if (isarr(front.caveats)) {
-            const cv = front.caveats.map((c) => (typeof c === 'string' ? toTwKeepLinks(c) : c))
+            const cv = front.caveats.map((c) => (isstr(c) ? toTwKeepLinks(c) : c))
             if (cv.some((c, i) => c !== front.caveats[i])) {
                 front.caveats = cv
                 recordPatch.caveats = cv
@@ -161,7 +167,7 @@ export function noteFixOf(md, record = {}, ctx = {}) {
         if (c0.some((c) => conceptLabelProblem(c)) || c0.length > CONCEPT_COUNT.max) {
             const fixes = []
             // 擠標籤須各段皆為既有概念才拆(檔頭【SS6 之三類】;ctx.knownConcept 由呼叫端以全庫概念給;未給＝不拆擠標籤)
-            const known = typeof ctx.knownConcept === 'function' ? ctx.knownConcept : () => false
+            const known = isfun(ctx.knownConcept) ? ctx.knownConcept : () => false
             const next = normConcepts(c0, fixes, { canSplit: (parts) => parts.every(known), locale: ctx.locale })
             for (const f of fixes) changes.push({ std: /截為/.test(f) ? 'SS2' : 'SS6', what: f })
             concepts = next
@@ -183,7 +189,7 @@ export function noteFixOf(md, record = {}, ctx = {}) {
     //   (standards/noteGate.dropUngrounded):內容章之清單行與參數列含原文沒有之數字者逐條移除、樣本期間改缺值字樣、概念與限制同;
     //   標題、一句話重點、非清單之行有之,或移除後核心知識讀不到任何一項、概念不足下限 → 修不了(skipped;呼叫端登錄待判),SS4 部分全數不改。
     //   改後以同一判定複驗,仍有則同修不了。不改之行(檔頭【程式寫入之行不改】)不計入複驗,另列修不了
-    if (stds.has('SS4') && typeof ctx.material === 'string') {
+    if (stds.has('SS4') && isstr(ctx.material)) {
         const g = (s) => ungroundedNumbers(String(s ?? ''), ctx.material)
         const fatal = new Set()
         const removed = []
@@ -228,8 +234,8 @@ export function noteFixOf(md, record = {}, ctx = {}) {
         const KP = NOTE_SECTION_TITLES.keyPoints
         const [kp0, kp1] = [body, nb].map((b) => sectionBodyOf(b, KP))
         if (kp0 !== kp1 && /^\s*[-*]\s/m.test(kp0) && !sectionItemsOf(nb, KP).length) fatal.add(`${KP}（皆含原文沒有之數字）`)
-        const cvs = isarr(front.caveats) ? front.caveats.filter((c) => !(typeof c === 'string' && g(c).length)) : null
-        const spNums = typeof front.sample_period === 'string' && front.sample_period !== NOTE_PLACEHOLDERS.samplePeriod ? g(front.sample_period) : []
+        const cvs = isarr(front.caveats) ? front.caveats.filter((c) => !(isstr(c) && g(c).length)) : null
+        const spNums = isstr(front.sample_period) && front.sample_period !== NOTE_PLACEHOLDERS.samplePeriod ? g(front.sample_period) : []
         // 不動本文者:front 之樣本期間與限制不隨本文之行,單獨列計
         if (srcLost) {
             if (spNums.length) removed.push(`樣本期間（${spNums.join('、')}）→ ${NOTE_PLACEHOLDERS.samplePeriod}`)
@@ -261,10 +267,7 @@ export function noteFixOf(md, record = {}, ctx = {}) {
     const conceptsChanged = JSON.stringify(concepts) !== JSON.stringify(c0)
     if (conceptsChanged) {
         front.concepts = concepts
-        const before = new Set(c0.map(normalizeConcept))
-        const after = new Set(concepts.map(normalizeConcept))
-        conceptKeys.removed = [...before].filter((k) => !after.has(k))
-        conceptKeys.added = [...after].filter((k) => !before.has(k))
+        Object.assign(conceptKeys, conceptKeysOf(c0, concepts))
     }
 
     // SS11:最高證據等級而 caveat 明確自承無其要件(詞彙表之證據規則,嚴式)→ 次高級(只往保守方向;只命中寬式者屬未能判定,不在此修);
@@ -284,7 +287,11 @@ export function noteFixOf(md, record = {}, ctx = {}) {
     }
 
     return {
-        front, body, changes, skipped, conceptKeys,
+        front,
+        body,
+        changes,
+        skipped,
+        conceptKeys,
         titleChanged: String(front.title ?? '') !== title0,
         contentChanged: body !== body0,
         conceptsChanged,

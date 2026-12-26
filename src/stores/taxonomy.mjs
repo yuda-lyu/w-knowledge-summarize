@@ -1,9 +1,11 @@
 // taxonomy.mjs — 分類法之版本、狀態與差異(分類得要能擴充;分類器之調整與擴充要能觸發既有知識之調整)
 //
 // 【版本】分類法＝categories／claimTypes／evidenceLevels／fallbackCategory 與變更宣告(categoryRenames、categoryRetire、categoryHints、
-//   claimTypeRenames、evidenceLevelRenames)之排序後序列化;版本＝其雜湊。只含清單與對照表:guide 措辭變動不自動重標
+//   claimTypeRenames、evidenceLevelRenames)之排序後序列化;版本＝其雜湊。排序為碼元序:
+//   依地區設定之排序隨作業系統語系與 ICU 版本而異,同一份詞彙會在不同機器或升級執行環境後得出不同版本。只含清單與對照表:guide 措辭變動不自動重標
 //   (改由維運之 requeue 明示排入);清單只換順序不算變動。
-// 【狀態】<state 目錄>/TAXONOMY_STATE_FILE:已套用之清單(applied)、版本、工作(jobs)、未宣告之移除(pending)、md 待修補(mdStale)、歷史(history)。
+// 【狀態】<state 目錄>/TAXONOMY_STATE_FILE:已套用之清單(applied)、版本、工作(jobs)、未宣告之移除(pending)、md 待修補(mdStale)、歷史(history);
+//   重標執行中另有 run 與 mdStale 內之改寫意向(stages/retagStage 檔頭【中斷後重跑】)。
 //   真理檔:原子寫;檔案存在而解析失敗即拋錯(不得當作首次而重建——工作進度會靜默丟失)。檔名只定義於此(子階段與維運同讀)。
 // 【差異 → 工作】類別改名、內容類型改名、證據等級改名 → 機械(rename);新增類別 → AI 重判(rejudge/add:落點類別之筆記
 //   ＋categoryHints 相符者,另 categoryRaw 恰為該類別者直接機械改,零 AI);退役類別 → AI 重判(rejudge/retire:該類筆記);
@@ -19,7 +21,8 @@ import path from 'path'
 import isobj from 'wsemi/src/isobj.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
-import { sha1, readJson, writeFileAtomic } from '../core/capturePackage.mjs'
+import getErrorMessage from 'wsemi/src/getErrorMessage.mjs'
+import { sha1, cmp, readJson, writeFileAtomic } from '../core/capturePackage.mjs'
 
 /** 狀態檔格式版本 */
 export const TAXONOMY_STATE_VERSION = 1
@@ -54,11 +57,11 @@ export function retagJobLabelOf(j) {
         : `${REJUDGE_REASON_LABELS[j?.reason] || j?.reason}「${j?.category}」`
 }
 
-const sortedObj = (o) => Object.fromEntries(Object.entries(isobj(o) ? o : {}).sort(([a], [b]) => a.localeCompare(b)))
-const sortedArr = (a) => [...(isarr(a) ? a : [])].map(String).sort((x, y) => x.localeCompare(y))
+const sortedObj = (o) => Object.fromEntries(Object.entries(isobj(o) ? o : {}).sort(([a], [b]) => cmp(a, b)))
+const sortedArr = (a) => [...(isarr(a) ? a : [])].map(String).sort(cmp)
 
 /**
- * 由詞彙表取分類法之正準形(排序;版本雜湊與差異之輸入)
+ * 由詞彙表取分類法之正準形(清單與對照之鍵依碼元序排序;版本雜湊與差異之輸入)
  *
  * @param {Object} vocab 輸入詞彙表(resolveSummarizeVocab 之產出)
  * @returns {Object} 回傳 { categories, claimTypes, evidenceLevels, fallbackCategory, categoryRenames, categoryRetire, categoryHints, claimTypeRenames, evidenceLevelRenames }
@@ -235,11 +238,18 @@ export function createTaxonomyStore(file) {
     return {
         file,
         /**
-         * 讀狀態;檔案不存在回 null(首次);存在而解析失敗或格式版本不符即拋錯(真理檔,見檔頭)
+         * 讀狀態;檔案不存在回 null(首次);存在而讀不到、解析失敗或格式版本不符即拋錯(真理檔,見檔頭)
          * @returns {Object|null} 回傳狀態物件或 null
          */
         load: () => {
-            if (!fs.existsSync(file)) return null
+            // 以錯誤碼判不存在:existsSync 於暫時查不到狀態時亦回 false,當成首次即以現行分類法覆寫、未完工作遺失
+            try {
+                fs.statSync(file)
+            }
+            catch (e) {
+                if (e?.code === 'ENOENT') return null
+                throw new Error(`分類法狀態檔讀不到（${file}）：${getErrorMessage(e)}`)
+            }
             const s = readJson(file, undefined)
             if (!isobj(s) || s.stateVersion !== TAXONOMY_STATE_VERSION) {
                 throw new Error(`分類法狀態檔無法解析或格式版本不符（${file}）：請自備份還原或刪除後重新記錄（刪除即以現行分類法為已套用，未完工作作廢）`)
@@ -303,7 +313,11 @@ export function syncTaxonomy(state, vocab, nowIso) {
     if (!state) {
         return {
             state: { version, applied, jobs: [], pending: [], mdStale: [], history: [{ at: nowIso, version, event: 'init' }] },
-            initialized: true, changed: true, added: [], voided: [], pending: [],
+            initialized: true,
+            changed: true,
+            added: [],
+            voided: [],
+            pending: [],
         }
     }
     const s = { ...state, jobs: [...(state.jobs || [])], pending: [...(state.pending || [])], history: [...(state.history || [])] }

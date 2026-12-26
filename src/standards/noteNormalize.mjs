@@ -185,7 +185,7 @@ export function normConcepts(raw, fixes, opt = {}) {
         const c = c0.normalize('NFKC').trim()
         // 先拆括號外之分隔(括號內之逗號是參數,如 Beta(1,1)),再逐個修正——「A(246), B(445)」同時有擠標籤與計數尾碼:
         //   若先判尾碼只去掉最後一個「(445)」,拆不開而成亂鍵
-        const parts = c.replace(/\([^()]*\)/g, (m) => m.replace(/[,，、;；]/g, '\u0000')).split(/[,，、;；]/).map((x) => x.replace(/\u0000/g, ',').trim()).filter(Boolean)
+        const parts = c.replace(/\([^()]*\)/g, (m) => m.replace(/[,，、;；]/g, '\u0000')).split(/[,，、;；]/).map((x) => x.replaceAll('\u0000', ',').trim()).filter(Boolean)
         const fixed = parts.map(fixOne)
         if (parts.length > 1 && !canSplit(fixed.map((x) => x.value))) {
             push(c) // 不可拆(有段非既有概念,或未給判定)→ 整個標籤原樣保留(仍為 SS6 不合格:新進不納入、存量列為修不了)
@@ -249,6 +249,7 @@ function normEnum(v, list, renames, fix) {
  * // => 實證研究 [ '內容類型「觀測紀錄」→「實證研究」' ]
  */
 export function normalizeNoteItem(it, opt = {}) {
+    opt = opt ?? {}
     const vocab = standardsVocabOf(opt.vocab, 'normalizeNoteItem 之 opt.vocab')
     const v = vocab || {}
     const fix = scriptOf(opt.locale, 'normalizeNoteItem 之 opt.locale').fix

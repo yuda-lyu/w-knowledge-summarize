@@ -11,8 +11,8 @@
 // 【摘要自身之欄位】退回時清預篩與摘要之舊判定(triage／triagedAt／triageTries／summarizeTries／skipReason)、記 formatRefetches;
 //   lastError 留作稽核(成功後不清)。
 
-import isobj from 'wsemi/src/isobj.mjs'
 import { toPatterns, refetchRequestOf, cutAtChar } from '../core/capturePackage.mjs'
+import { strictReader, countOf } from '../core/strictOpts.mjs'
 
 /**
  * 內建「素材壞了」之理由樣式(保守:須直指素材本身,不收題材判斷;中英)
@@ -44,9 +44,9 @@ export const MATERIAL_EXCLUDE_PATTERNS_DEFAULT = [
  *
  * @param {Object} [opt={}] 輸入設定物件
  * @param {Array} [opt.patterns=[]] 輸入安裝方追加之樣式({p,f} 或 RegExp;settings.summarize.refetch.patterns),接在內建之後
- * @param {Integer} [opt.max=1] 輸入同一篇至多退回幾次(settings.summarize.refetch.max;0＝停用回報)
+ * @param {Integer} [opt.max=1] 輸入同一篇至多退回幾次(settings.summarize.refetch.max;0＝停用回報;非負整數或其十進位數字字串,其他即拋)
  * @returns {Object} 回傳 { problemOf(reason):String(命中片段或 ''), refetchPatchOf(doc, reason, { nowIso, capture }):Object|null }
- * @throws {Error} 追加樣式形狀不合法時拋出
+ * @throws {Error} opt 給了而非一般物件、opt.max 給了而非非負整數、或追加樣式形狀不合法時拋出
  * @example
  * const policy = createMaterialPolicy()
  * console.log(JSON.stringify(policy.problemOf('內文為亂碼，無法判讀')))
@@ -61,10 +61,9 @@ export const MATERIAL_EXCLUDE_PATTERNS_DEFAULT = [
  * // => browser [ 'curl' ] 1
  */
 export function createMaterialPolicy(opt = {}) {
-    if (!isobj(opt)) opt = {}
-    const patterns = [...toPatterns(MATERIAL_PROBLEM_PATTERNS_DEFAULT, 'MATERIAL_PROBLEM_PATTERNS_DEFAULT'), ...toPatterns(opt.patterns, 'settings.summarize.refetch.patterns')]
+    const max = countOf(strictReader('createMaterialPolicy', opt), 'max', 1, 0)
+    const patterns = [...toPatterns(MATERIAL_PROBLEM_PATTERNS_DEFAULT, 'MATERIAL_PROBLEM_PATTERNS_DEFAULT'), ...toPatterns(opt?.patterns, 'settings.summarize.refetch.patterns')]
     const excludes = toPatterns(MATERIAL_EXCLUDE_PATTERNS_DEFAULT, 'MATERIAL_EXCLUDE_PATTERNS_DEFAULT')
-    const max = Number.isInteger(opt.max) && opt.max >= 0 ? opt.max : 1
 
     /**
      * 理由是否直指素材壞了(且非存取限制)

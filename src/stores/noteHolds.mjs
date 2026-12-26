@@ -86,6 +86,7 @@ async function openDocHolds(holds, docId, stds = DOC_STDS) {
  * // => { held: 1, resolved: 1, escalated: 0 } resolved user
  */
 export async function putDocHold(holds, doc, o = {}) {
+    o = o ?? {}
     const out = { held: 0, resolved: 0, escalated: 0 }
     const std = String(o.std || '')
     const gate = GATE_STDS.includes(std)
@@ -100,7 +101,9 @@ export async function putDocHold(holds, doc, o = {}) {
     }
     if (gate || (std && o.terminal)) {
         await putHold(holds, {
-            object: 'doc', oid: doc.id, std,
+            object: 'doc',
+            oid: doc.id,
+            std,
             reason: `摘要未達檢定標準（${std}）：〈${shortText(doc.title, 40)}〉${shortText(o.why, 300)}${o.terminal ? `——已試 ${o.tries ?? '?'} 次，轉 summarize-failed` : ''}`,
             next: o.terminal ? DOC_HOLD_NEXT.user : DOC_HOLD_NEXT.retry,
             owner: o.terminal ? 'user' : 'pipeline',
@@ -133,6 +136,7 @@ export async function putDocHold(holds, doc, o = {}) {
  * // => 0
  */
 export async function escalateDocHolds(holds, doc, o = {}) {
+    o = o ?? {}
     let n = 0
     for (const h of await openDocHolds(holds, doc.id, DOC_STDS.filter((s) => s !== o.except))) {
         // 已轉使用者者不重複:以 owner 判,不比 next 字樣(既有之登錄可能為他版字樣——比字樣會重轉並重複附加原因)
@@ -159,6 +163,7 @@ export async function escalateDocHolds(holds, doc, o = {}) {
  * // => 1 resolved
  */
 export async function resolveDocHolds(holds, docId, o = {}) {
+    o = o ?? {}
     let n = 0
     for (const h of await openDocHolds(holds, docId, o.withFaith ? DOC_STDS : GATE_STDS)) {
         if (await resolveHold(holds, h.id, { how: String(o.how || ''), at: o.nowIso })) n++
@@ -167,12 +172,28 @@ export async function resolveDocHolds(holds, docId, o = {}) {
 }
 
 /**
+ * 中斷之前次執行是否已登錄同一待判(重跑時再登錄一次即多計一次,次數失實)
+ *
+ * @param {Object} holds 輸入 holds 集合
+ * @param {String} id 輸入登錄鍵
+ * @param {String} reason 輸入本次之原因
+ * @param {Array} [doneAts] 輸入中斷之前次執行之時刻(未給或空陣列即否,不讀集合)
+ * @returns {Promise} 回傳 Promise,resolve 回傳布林值
+ */
+async function heldAlready(holds, id, reason, doneAts) {
+    if (!isarr(doneAts) || !doneAts.length) return false
+    const h = await holds.get(id)
+    return h?.status === 'open' && doneAts.includes(h.at) && h.reason === reason
+}
+
+/**
  * 筆記之待判依判定結果更新(同步入口):不合格／未能判定 → 登錄(使用者);經判定合格且有未結者 → 結案
  *
  * @param {Object} holds 輸入 holds 集合
  * @param {Object} note 輸入筆記記錄(取 id、title、file)
  * @param {Array} results 輸入 checkNote 之結果
- * @param {Object} o 輸入 { nowIso(帶時差之時刻字串), via:String(登錄來源說明,如「筆記同步」) }
+ * @param {Object} o 輸入 { nowIso(帶時差之時刻字串), via:String(登錄來源說明,如「筆記同步」), doneAts?:Array(中斷之前次執行之時刻:該等時刻所登錄
+ *   而原因相同之未結待判不再登錄,次數不加) }
  * @returns {Promise} 回傳 Promise，resolve 回傳 { held:Array(標準), resolved:Array(標準) }
  * @throws {RangeError} 有須登錄之結果而 o.nowIso 非帶時差之時刻字串時拋出(invalid nowIso: …;任何寫入之前)
  * @example
@@ -187,6 +208,7 @@ export async function resolveDocHolds(holds, docId, o = {}) {
  * // => { held: [], resolved: [ 'SS6' ] } 筆記同步重驗合格
  */
 export async function syncNoteHolds(holds, note, results, o = {}) {
+    o = o ?? {}
     const held = []
     const resolved = []
     const gated = (isarr(results) ? results : []).filter((r) => GATE_STDS.includes(r?.std))
@@ -197,15 +219,19 @@ export async function syncNoteHolds(holds, note, results, o = {}) {
     for (const r of gated) {
         const id = holdKey('note', note.id, r.std)
         if (toHold(r)) {
+            const reason = `${o.via || '筆記同步'}後${r.status === 'undetermined' ? '未能判定' : '未達檢定標準'}（${r.std}）：〈${shortText(note.title, 40)}〉${shortText(r.detail, 300)}`
+            held.push(r.std)
+            if (await heldAlready(holds, id, reason, o.doneAts)) continue
             await putHold(holds, {
-                object: 'note', oid: note.id, std: r.std,
-                reason: `${o.via || '筆記同步'}後${r.status === 'undetermined' ? '未能判定' : '未達檢定標準'}（${r.std}）：〈${shortText(note.title, 40)}〉${shortText(r.detail, 300)}`,
+                object: 'note',
+                oid: note.id,
+                std: r.std,
+                reason,
                 next: NOTE_HOLD_NEXT,
                 owner: 'user',
                 deadline,
                 ctx: { title: String(note.title || ''), file: String(note.file || '') },
             }, nowIso)
-            held.push(r.std)
         }
         else if (r.status === 'pass') {
             const h = await holds.get(id)
@@ -231,6 +257,7 @@ export async function syncNoteHolds(holds, note, results, o = {}) {
  * // => 1 筆記已不存在
  */
 export async function resolveNoteHolds(holds, noteId, o = {}) {
+    o = o ?? {}
     let n = 0
     for (const s of GATE_STDS) {
         const h = await holds.get(holdKey('note', noteId, s))
@@ -256,7 +283,7 @@ export const RETAG_MAX_FAILS = 2
  *
  * @param {Object} holds 輸入 holds 集合
  * @param {Object} note 輸入筆記記錄(取 id、title)
- * @param {Object} o 輸入 { category:退役之類別, why:未成原因, fails:Integer, nowIso(帶時差之時刻字串) }
+ * @param {Object} o 輸入 { category:退役之類別, why:未成原因, fails:Integer, nowIso(帶時差之時刻字串), doneAts?:Array(同 syncNoteHolds) }
  * @returns {Promise} 回傳 Promise，resolve 回傳 undefined
  * @throws {RangeError} o.nowIso 非帶時差之時刻字串時拋出(invalid nowIso: …;任何寫入之前)
  * @example
@@ -270,9 +297,14 @@ export const RETAG_MAX_FAILS = 2
  * // => user true
  */
 export async function putRetagHold(holds, note, o = {}) {
+    o = o ?? {}
+    const reason = `退役類別「${o.category}」之重判 ${o.fails ?? RETAG_MAX_FAILS} 次未成（${shortText(o.why, 120)}）：〈${shortText(note.title, 40)}〉仍在已退役之類別`
+    if (await heldAlready(holds, holdKey('note', note.id, RETAG_HOLD_STD), reason, o.doneAts)) return
     await putHold(holds, {
-        object: 'note', oid: note.id, std: RETAG_HOLD_STD,
-        reason: `退役類別「${o.category}」之重判 ${o.fails ?? RETAG_MAX_FAILS} 次未成（${shortText(o.why, 120)}）：〈${shortText(note.title, 40)}〉仍在已退役之類別`,
+        object: 'note',
+        oid: note.id,
+        std: RETAG_HOLD_STD,
+        reason,
         next: RETAG_HOLD_NEXT,
         owner: 'user',
         deadline: noteHoldDeadlineOf(o.nowIso),
@@ -302,6 +334,7 @@ export async function putRetagHold(holds, note, o = {}) {
  * // => 筆記已不存在 類別已在清單內（恆星）
  */
 export async function settleRetagHolds(holds, notesById, categories, o = {}) {
+    o = o ?? {}
     const out = { resolved: 0, open: 0, retry: [] }
     const list = isarr(categories) ? categories : []
     for (const h of await listHolds(holds, { status: 'open', object: 'note', std: RETAG_HOLD_STD })) {
@@ -318,6 +351,18 @@ export async function settleRetagHolds(holds, notesById, categories, o = {}) {
 }
 
 export default {
-    NOTE_HOLD_DEADLINE_DAYS, noteHoldDeadlineOf, DOC_HOLD_NEXT, NOTE_HOLD_NEXT,
-    putDocHold, escalateDocHolds, resolveDocHolds, syncNoteHolds, resolveNoteHolds, RETAG_HOLD_STD, RETAG_HOLD_NEXT, RETAG_MAX_FAILS, putRetagHold, settleRetagHolds,
+    NOTE_HOLD_DEADLINE_DAYS,
+    noteHoldDeadlineOf,
+    DOC_HOLD_NEXT,
+    NOTE_HOLD_NEXT,
+    putDocHold,
+    escalateDocHolds,
+    resolveDocHolds,
+    syncNoteHolds,
+    resolveNoteHolds,
+    RETAG_HOLD_STD,
+    RETAG_HOLD_NEXT,
+    RETAG_MAX_FAILS,
+    putRetagHold,
+    settleRetagHolds,
 }

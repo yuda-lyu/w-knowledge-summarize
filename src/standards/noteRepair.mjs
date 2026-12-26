@@ -11,6 +11,7 @@
 
 import isobj from 'wsemi/src/isobj.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
+import iseint from 'wsemi/src/iseint.mjs'
 import { textValueOf } from '../core/capturePackage.mjs'
 import { noteItemFieldProblems, shortText } from './noteNormalize.mjs'
 import { ungroundedLinesOf } from './noteGate.mjs'
@@ -19,9 +20,23 @@ import { NOTE_SECTION_TITLES, NOTE_QUALITY_LABELS } from '../core/md/noteContent
 
 /** 欄位之中文名(提示詞與修正紀錄用;章名與標注行首取版型常數——同一字樣一份) */
 export const NOTE_FIELD_LABELS = Object.freeze({
-    title: '標題', summary: NOTE_SECTION_TITLES.summary, key_points: NOTE_SECTION_TITLES.keyPoints, methods: NOTE_SECTION_TITLES.methods, conditions: NOTE_SECTION_TITLES.conditions, verifiable: NOTE_SECTION_TITLES.verifiable,
-    pros: '利', cons: '弊', regime_dependency: NOTE_SECTION_TITLES.regime, counter_views: NOTE_SECTION_TITLES.counterViews, caveats: '品質疑慮', parameters: NOTE_SECTION_TITLES.parameters,
-    concepts: '概念', sample_period: NOTE_QUALITY_LABELS.samplePeriod, evidence_note: '證據說明', claim_type: NOTE_QUALITY_LABELS.claimType, evidence_level: NOTE_QUALITY_LABELS.evidenceLevel,
+    title: '標題',
+    summary: NOTE_SECTION_TITLES.summary,
+    key_points: NOTE_SECTION_TITLES.keyPoints,
+    methods: NOTE_SECTION_TITLES.methods,
+    conditions: NOTE_SECTION_TITLES.conditions,
+    verifiable: NOTE_SECTION_TITLES.verifiable,
+    pros: '利',
+    cons: '弊',
+    regime_dependency: NOTE_SECTION_TITLES.regime,
+    counter_views: NOTE_SECTION_TITLES.counterViews,
+    caveats: '品質疑慮',
+    parameters: NOTE_SECTION_TITLES.parameters,
+    concepts: '概念',
+    sample_period: NOTE_QUALITY_LABELS.samplePeriod,
+    evidence_note: '證據說明',
+    claim_type: NOTE_QUALITY_LABELS.claimType,
+    evidence_level: NOTE_QUALITY_LABELS.evidenceLevel,
 })
 
 /**
@@ -53,6 +68,7 @@ export function fieldPlaceOf(p) {
  * // => 含原文沒有之數字（90%）
  */
 export function repairProblemsOf(k, o = {}) {
+    o = o ?? {}
     const vocab = standardsVocabOf(o.vocab, 'repairProblemsOf 之 o.vocab')
     if (!isobj(k) || !k.relevant) return []
     const out = noteItemFieldProblems(k, vocab).map((p) => ({ std: 'SS2', field: p.field, kind: p.kind, index: -1, line: p.line, detail: p.detail }))
@@ -108,8 +124,9 @@ export function applyRepairs(k, problems, reply) {
     const byNo = new Map()
     const bad = new Set()
     for (const r of isarr(reply?.repairs) ? reply.repairs : []) {
-        const no = Number(r?.no)
-        if (!Number.isInteger(no) || no < 1 || no > ps.length || !isobj(r) || !('value' in r)) continue
+        // 編號之收受同忠實性覆核之 index:整數或其十進位數字字串(true、[2]、'0x2' 等不轉數字,否則改到別處)
+        const no = iseint(r?.no) ? Number(r.no) : 0
+        if (no < 1 || no > ps.length || !isobj(r) || !('value' in r)) continue
         if (byNo.has(no) && JSON.stringify(byNo.get(no)) !== JSON.stringify(r.value)) bad.add(no)
         byNo.set(no, r.value)
     }

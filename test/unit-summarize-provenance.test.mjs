@@ -174,7 +174,7 @@ describe('unit-summarize-provenance', function() {
             assert.equal(mergeExactOf({ a: 1 }, { a: { x: 1 } }), true, '純量被物件取代')
         })
 
-        it('舊 produced 有 promptFp、新 produced(不呼叫 AI)無 → 不殘留舊 promptFp(先清後寫);歷史各筆亦不殘留;平常之追加為單一 patch(不開先清之空窗)', async () => {
+        it('舊 produced 有 promptFp、新 produced(不呼叫 AI)無 → 不殘留舊 promptFp(以現值組整筆、一次 replace);歷史各筆亦不殘留;平常之追加為單一 patch', async () => {
             const col = W.openCollection({ WOrm, path: `${TMP}/lmdb${++seq}/db`, db: 'knowledge', cl: 'notes' })
             try {
                 await col.insertNew([{ id: 'n1', title: 't' }])
@@ -184,6 +184,10 @@ describe('unit-summarize-provenance', function() {
                     patch: async (id, f) => {
                         writes.push(Object.keys(f))
                         return col.patch(id, f)
+                    },
+                    replace: async (r) => {
+                        writes.push('replace')
+                        return col.replace(r)
                     },
                 }
                 const write = async (o) => {
@@ -195,14 +199,14 @@ describe('unit-summarize-provenance', function() {
                 await write({ stage: 'summarize', stamp: stampOf(1), ai: { seat: 'summarize.ai', provider: 'a:b', promptFp: FP } })
                 assert.deepEqual(writes, [['produced', 'producedHistory', 'producedHistoryDropped']], '新建後首次寫入:單一 patch')
                 writes.length = 0
-                // 同形(皆有 promptFp)之追加:深合併之結果恰為新值 → 單一 patch、無先清
+                // 同形(皆有 promptFp)之追加:深合併之結果恰為新值 → 單一 patch
                 const n2 = await write({ stage: 'summarize', stamp: stampOf(2), ai: { seat: 'summarize.ai', provider: 'a:c', promptFp: FP } })
                 assert.deepEqual(writes, [['produced', 'producedHistory', 'producedHistoryDropped']])
                 assert.deepEqual([n2.produced.provider, n2.producedHistory.length], ['a:c', 2])
                 writes.length = 0
-                // 新者無 promptFp:舊 produced 之 promptFp 若不清會殘留
+                // 新者無 promptFp:直接 patch 會殘留舊 produced 之 promptFp
                 const n3 = await write({ stage: 'standards-fix', stamp: stampOf(3) })
-                assert.deepEqual(writes, [['produced'], ['produced', 'producedHistory', 'producedHistoryDropped']], '先清 produced 再寫(歷史為追加,不須清)')
+                assert.deepEqual(writes, ['replace'], '一次寫入:沒有 produced 被清空之中間狀態')
                 assert.equal('promptFp' in n3.produced, false, '不殘留舊 promptFp')
                 assert.deepEqual([n3.produced.seat, n3.produced.provider, n3.producedHistory.length], [null, null, 3])
                 assert.deepEqual(n3.producedHistory.map((x) => 'promptFp' in x), [true, true, false], '歷史各筆各依其形')
@@ -569,10 +573,10 @@ describe('unit-summarize-provenance', function() {
             const answer = { triage: { A: false, B: false, C: false }, cf: { A: false, B: true, C: true }, cf3: { B: true, C: false } }
             const callAI = async (prompt, check, co) => {
                 const seat = co?.segment === 'triageConfirm' ? co.spec.use : 'triage'
-                const ts = titles(typeof prompt === 'string' ? prompt : await prompt)
+                const ts = titles(prompt)
                 return { ok: true, providerId: `p-${seat}`, data: ts.map((t, i) => ({ index: i + 1, relevant: answer[seat][t[0]], reason: '與知識庫無關之內容' })) }
             }
-            await stageTriage({ domain, docsPerBatch: 3, parallel: 1, rounds: 1, callAI: async (p, c, o) => callAI(await p, c, o) }).run({ deps, log })
+            await stageTriage({ domain, docsPerBatch: 3, parallel: 1, rounds: 1, callAI }).run({ deps, log })
             const [a, b, c] = await Promise.all(['a', 'b', 'c'].map((id) => docs.get(id)))
             const T = { seat: 'triage', provider: 'p-triage', verdict: 'irrelevant' }
             assert.deepEqual(a.triageVotes, [T, { seat: 'confirm', provider: 'p-cf', verdict: 'irrelevant' }], '兩席攔下')

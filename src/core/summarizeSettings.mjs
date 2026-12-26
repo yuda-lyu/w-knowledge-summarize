@@ -27,9 +27,10 @@
 import isobj from 'wsemi/src/isobj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import {
-    AI_DEFAULT, AI_SCHEMA, mergeSettingsGroup, cloneSettingsDefault, resolveCaptureSettings, captureCapacityOf, featureProblemsOf, seatsFrom, seatLabelsFrom, checkKeys,
+    AI_DEFAULT, AI_SCHEMA, mergeSettingsGroup, cloneSettingsDefault, resolveCaptureSettings, captureCapacityOf, featureProblemsOf, seatsFrom, seatLabelsFrom, checkKeys
 } from './capturePackage.mjs'
 import { PANEL_SCHEMA, panelGroupOf, panelSameProviderWarnings, panelSeatRowsOf } from './standards/panelConfig.mjs'
+import { strictReader, settingsSection, enabledOf } from './strictOpts.mjs'
 
 
 /** ai 段之預設:抓取套件之 AI 調度層預設＋健康降序＋同時併發之 AI 呼叫數 */
@@ -114,7 +115,10 @@ const CONFIRM_SCHEMA = { first: 'seatOrNull', third: 'seatOrNull' }
 
 /** summarize 段之 schema(與 SUMMARIZE_DEFAULT 同形;節點為字串＝葉之型別名,為物件＝組) */
 export const SUMMARIZE_SCHEMA = {
-    rounds: 'p0int', docsPerCall: 'pint', yieldRate: 'ratio', ai: 'seat',
+    rounds: 'p0int',
+    docsPerCall: 'pint',
+    yieldRate: 'ratio',
+    ai: 'seat',
     triage: { enabled: 'bool', rounds: 'p0int', docsPerCall: 'pint', charsPerDoc: 'pint', maxTries: 'pint', passRate: 'ratio', ai: 'seatOrNull' },
     charsPerDoc: 'pint',
     refetch: { patterns: 'patterns', max: 'p0int' },
@@ -138,28 +142,31 @@ const SEAT_FALLBACK_STAGES = Object.freeze(['triage', 'retag'])
  * @param {Object} summarize 輸入 summarize 段(resolveSummarizeSettings 之產物之 summarize;可缺——回 undefined)
  * @param {String} [stage] 輸入 'triage'｜'retag'(未給或其他＝摘要席位)
  * @returns {Object|undefined} 回傳席位
+ * @throws {Error} summarize 段或該步之節給了而非一般物件時拋出(invalid settings.summarize…: …)
  * @example
  * const s = resolveSummarizeSettings({ summarize: { retag: { ai: { use: 'x:r' } } } }).summarize
  * console.log(summarizeSeatOf(s, 'retag').use, summarizeSeatOf(s, 'triage') === s.ai)
  * // => x:r true
  */
 export function summarizeSeatOf(summarize, stage) {
-    const own = SEAT_FALLBACK_STAGES.includes(stage) ? summarize?.[stage]?.ai : null
-    return own || summarize?.ai
+    const sectionOf = (at) => settingsSection('summarizeSeatOf', { summarize }, at)
+    const own = SEAT_FALLBACK_STAGES.includes(stage) ? sectionOf(`summarize.${stage}`)?.ai : null
+    return own || sectionOf('summarize')?.ai
 }
 
 /**
- * 預篩是否啟用之單一判準(summarize.triage.enabled === true;未經解析之裸設定視為未啟用):預篩子階段之開關、摘要之「只取已放行者」
+ * 預篩是否啟用之單一判準(summarize.triage.enabled 為 true;未給者〔含未經解析之裸設定〕視為未啟用):預篩子階段之開關、摘要之「只取已放行者」
  *   與容量推導同用此函數,不各寫一份
  *
  * @param {Object} summarize 輸入 summarize 段(resolveSummarizeSettings 之產物之 summarize;可缺)
  * @returns {Boolean} 回傳是否啟用
+ * @throws {Error} enabled 給了而非布林(invalid settings.summarize.triage.enabled: must be a boolean)、或 summarize 段、triage 節給了而非一般物件時拋出
  * @example
  * console.log(triageEnabledOf(resolveSummarizeSettings({}).summarize), triageEnabledOf(undefined))
  * // => true false
  */
 export function triageEnabledOf(summarize) {
-    return summarize?.triage?.enabled === true
+    return enabledOf('triageEnabledOf', { summarize }, 'summarize.triage')
 }
 
 /**
@@ -265,7 +272,7 @@ function capacityWarningsOf(s, cap) {
 /**
  * 摘要之功能表(唯一一份;抓取套件之 featureProblemsOf 之表):檢定標準之各功能——稱呼(含開啟之設定)、開啟判準、判定小組之必填席、所需之
  *   摘要 domain 之函數成員。執行期件之啟動期檢核、子階段之執行期檢核(summarizeFeatureProblems)、判定小組之開啟與成員之必填(summarizePanelsOf)、
- *   席位檢核工具同讀
+ *   席位檢核工具同讀。開關給了而非布林者,各讀者皆拋(core/strictOpts 之 enabledOf)
  *
  * @type {Array}
  */
@@ -273,20 +280,20 @@ export const SUMMARIZE_FEATURES = Object.freeze([
     {
         key: 'repair',
         what: '摘要欄位定向修補呼叫(summarize.standards.repair.enabled)',
-        on: (s) => s?.summarize?.standards?.repair?.enabled === true,
+        on: (s) => enabledOf('SUMMARIZE_FEATURES', s, 'summarize.standards.repair'),
         members: ['buildRepairPrompt'],
     },
     {
         key: 'faithCheck',
         what: '筆記忠實性覆核(summarize.standards.faithCheck.enabled)',
-        on: (s) => s?.summarize?.standards?.faithCheck?.enabled === true,
+        on: (s) => enabledOf('SUMMARIZE_FEATURES', s, 'summarize.standards.faithCheck'),
         panel: { path: 'summarize.standards.faithCheck.ai', seats: ['first', 'second'] },
         members: ['buildFaithCheckPrompt'],
     },
     {
         key: 'triageConfirm',
         what: '預篩攔下之第二席確認(summarize.standards.triageConfirm.enabled)',
-        on: (s) => s?.summarize?.standards?.triageConfirm?.enabled === true,
+        on: (s) => enabledOf('SUMMARIZE_FEATURES', s, 'summarize.standards.triageConfirm'),
         panel: { path: 'summarize.standards.triageConfirm.ai', seats: ['first'] },
     },
 ].map((x) => Object.freeze(x)))
@@ -298,6 +305,7 @@ export const SUMMARIZE_FEATURES = Object.freeze([
  * @param {Object} domain 輸入摘要 domain(非物件視為缺全部成員)
  * @param {Object} [o={}] 輸入 { enabled?:Array(開啟之功能鍵;子階段之選項覆寫設定時用), domainLabel?:String }
  * @returns {Array} 回傳問題說明陣列(無問題為空陣列)
+ * @throws {Error} 開關給了而非布林、或開關所在之節給了而非一般物件時拋出(invalid settings.summarize…: …)
  * @example
  * console.log(summarizeFeatureProblems(resolveSummarizeSettings({ summarize: { standards: { triageConfirm: { enabled: true } } } }), {}))
  * // => [ '預篩攔下之第二席確認(summarize.standards.triageConfirm.enabled)已啟用,但缺席位 settings.summarize.standards.triageConfirm.ai.first' ]
@@ -337,12 +345,13 @@ const PANEL_DEFS = Object.freeze([
  *
  * @param {Object} settings 輸入已解析之設定(取 summarize;本套件或組裝者之 resolve 產物皆可)
  * @returns {Array} 回傳 [{ std, path, name, on:Boolean, members:[{ label, seat:Object|null, required:Boolean }], ballots:[[0, 1, 2]] }](無 summarize 段回 [])
+ * @throws {Error} settings、summarize 段或其下之節給了而非一般物件、或功能開關給了而非布林時拋出(invalid settings…: …)
  * @example
  * console.log(summarizePanelsOf(resolveSummarizeSettings({})).map((g) => `${g.std}:${g.on}`))
  * // => [ 'SS5:false', 'SS14:false' ]
  */
 export function summarizePanelsOf(settings) {
-    if (!isobj(settings?.summarize)) return []
+    if (!settingsSection('summarizePanelsOf', settings, 'summarize')) return []
     return PANEL_DEFS.map((d) => panelGroupOf(d, settings, SUMMARIZE_FEATURES))
 }
 
@@ -353,12 +362,12 @@ const SECTIONS = Object.freeze(['ai', 'summarize', 'capture'])
  * 各段逐組覆寫(ai／summarize／capture;capture 委由抓取套件之 resolveCaptureSettings),每組依 schema 驗鍵集、型別與值域(檔頭);
  * 另推導容量(capacity)並產生啟動期警告(warnings):抓取 → 預篩 → 摘要之容量自洽、已開啟之判定小組兩席同家
  *
- * @param {Object} [cfg={}] 輸入執行端設定覆寫物件，非物件時視為{};只收 ai、summarize、capture 三段(總組裝只交原給之段)
+ * @param {Object} [cfg={}] 輸入執行端設定覆寫物件，未給(undefined、null)時為全部預設;只收 ai、summarize、capture 三段(總組裝只交原給之段)
  * @param {Object} [cfg.ai] 輸入 AI 調度層與併發之覆寫(鍵見 SUMMARIZE_AI_SCHEMA)
  * @param {Object} [cfg.summarize] 輸入摘要之覆寫(鍵見 SUMMARIZE_SCHEMA)
  * @param {Object} [cfg.capture] 輸入抓取之覆寫(鍵見抓取套件之 CAPTURE_SCHEMA)
  * @returns {Object} 回傳 { ai, summarize, capture, capacity:{ rawInflowMax, gridInflowMax, rawInflowDesc, triage, summarize, notesOut }, warnings:字串陣列 }
- * @throws {Error} 含三段以外之段(打錯之段名若靜默略過,該段即維持預設而無人察覺)、任一組給了但非物件、含不認得之鍵、或值型別與值域不符時拋出
+ * @throws {Error} cfg 給了而非一般物件(invalid settings: …)、含三段以外之段(打錯之段名若靜默略過,該段即維持預設而無人察覺)、任一組給了但非物件、含不認得之鍵、或值型別與值域不符時拋出
  *   (訊息含完整設定路徑與可用鍵)——不可讓安裝方之設定靜默失效
  * @example
  * let s = resolveSummarizeSettings({ summarize: { rounds: 8, triage: { docsPerCall: 40 } } })
@@ -368,9 +377,9 @@ const SECTIONS = Object.freeze(['ai', 'summarize', 'capture'])
 export function resolveSummarizeSettings(cfg = {}) {
 
     //check
-    if (!isobj(cfg)) {
-        cfg = {}
-    }
+    //   整包給了而非一般物件即拋:視為 {} 則全部之篇數、次數上限皆退回預設
+    strictReader('resolveSummarizeSettings', cfg, 'settings')
+    cfg = cfg ?? {}
     checkKeys(cfg, SECTIONS, 'settings')
 
     const s = {
@@ -424,17 +433,34 @@ export const SUMMARIZE_SEAT_LABELS = seatLabelsFrom(SUMMARIZE_SEATS)
  *
  * @param {Object} settings 輸入已解析之設定(取 summarize;本套件或組裝者之 resolve 產物皆可)
  * @returns {Object} 回傳 { '<設定路徑>': { use, fallback, … } }
+ * @throws {Error} 席位所在之任一節給了而非一般物件時拋出(invalid settings.summarize…: …)
  * @example
  * console.log(Object.keys(summarizeSeatsOf(resolveSummarizeSettings({}))))
  * // => [ 'summarize.ai' ]
  */
 export function summarizeSeatsOf(settings) {
+    // 席位所在之各節逐節驗:給錯者若當成未給,該席位不列入啟動期檢核
+    for (const { path } of SUMMARIZE_SEATS) settingsSection('summarizeSeatsOf', settings, path.split('.').slice(0, -1).join('.'))
     return seatsFrom(SUMMARIZE_SEATS, settings?.summarize)
 }
 
 
 export default {
-    SUMMARIZE_AI_DEFAULT, SUMMARIZE_AI_SCHEMA, SUMMARIZE_DEFAULT, SUMMARIZE_SCHEMA,
-    resolveSummarizeSettings, summarizeSeatOf, triageEnabledOf, summarizeCapacityOf, SUMMARIZE_CAPACITY_DESC, notesInflowOf, notesInflowProblem, summarizeWarningsOf,
-    SUMMARIZE_FEATURES, summarizeFeatureProblems, summarizePanelsOf, SUMMARIZE_SEAT_LABELS, summarizeSeatsOf,
+    SUMMARIZE_AI_DEFAULT,
+    SUMMARIZE_AI_SCHEMA,
+    SUMMARIZE_DEFAULT,
+    SUMMARIZE_SCHEMA,
+    resolveSummarizeSettings,
+    summarizeSeatOf,
+    triageEnabledOf,
+    summarizeCapacityOf,
+    SUMMARIZE_CAPACITY_DESC,
+    notesInflowOf,
+    notesInflowProblem,
+    summarizeWarningsOf,
+    SUMMARIZE_FEATURES,
+    summarizeFeatureProblems,
+    summarizePanelsOf,
+    SUMMARIZE_SEAT_LABELS,
+    summarizeSeatsOf,
 }

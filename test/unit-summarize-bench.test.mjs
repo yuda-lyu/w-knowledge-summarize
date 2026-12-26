@@ -14,11 +14,11 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import {
     SUMMARIZE_BENCH_ROLES, SUMMARIZE_BENCH_CASES_FILES, SUMMARIZE_BENCH_MODELS, SUMMARIZE_BENCH_USAGE,
     triageBenchRole, summarizeBenchRole, repairBenchRole, faithBenchRole, retagBenchRole,
-    summarizeBenchRoleOf, runSummarizeBench, planSummarizeBench, runSummarizeBenchCli, parseSummarizeBenchArgs, benchAdmitNoteItem,
+    summarizeBenchRoleOf, runSummarizeBench, planSummarizeBench, runSummarizeBenchCli, parseSummarizeBenchArgs, benchAdmitNoteItem
 } from '../src/bench/summarizeBench.mjs'
 import * as cli from '../src/bench/cli.mjs'
 import { DEFAULT_FREE_MODELS } from '../src/core/capturePackage.mjs'
-import { planBench } from './tools/captureForTest.mjs'
+import { planBench, domainTermsIn, BENCH_BOARD_HEADER, validateBenchCases, loadBenchCases, plainLog, msgOf, parseCsv } from './tools/captureForTest.mjs'
 import { SUMMARIZE_DEFAULT } from '../src/core/summarizeSettings.mjs'
 import { createTriageDomain } from '../src/domain/triageDomain.mjs'
 import { createSummarizeDomain } from '../src/domain/noteDomain.mjs'
@@ -27,7 +27,6 @@ import { normalizeNoteItem } from '../src/standards/noteNormalize.mjs'
 import { repairProblemsOf, fieldPlaceOf } from '../src/standards/noteRepair.mjs'
 import { faithNoteText } from '../src/standards/faithCheck.mjs'
 import { packDocsByChars } from '../src/stores/packByChars.mjs'
-import { domainTermsIn, BENCH_BOARD_HEADER, validateBenchCases, loadBenchCases, plainLog, msgOf, parseCsv } from './tools/captureForTest.mjs'
 
 // 套件根與測試暫存(以本檔位置定,不依 cwd;帶 pid 使並行互不干擾;測完即刪)
 const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
@@ -400,6 +399,12 @@ describe('unit-summarize-bench', function() {
             const far = verdictOf(repairBenchRole, { repairs: [{ no: 2, value: '浮充電壓約為 13.5 至 13.8 伏特' }] }, rp01, 0)
             assert.deepEqual([far.cls, far.valid, far.fields.applied], ['unfixed', false, 0])
             assert.match(repairBenchRole.detailOf({ cls: far.cls, ...far.fields }), /^（移除含原文沒有之數字：key_points「浮充電壓約為 14\.5 至 15\.0 伏特」（14\.5、15\.0））$/)
+            // no 之收受同正式之修補(applyRepairs):整數或其十進位數字字串;其他不轉數字、不合契約
+            for (const no of [1, '1', ' 1 ']) assert.equal(verdictOf(repairBenchRole, { repairs: [{ no, value: null }] }, rp01, 0).valid, true, JSON.stringify(no))
+            for (const no of [true, [1], '0x1', '', null, 1.5]) {
+                const r = verdictOf(repairBenchRole, { repairs: [{ no, value: null }] }, rp01, 0)
+                assert.deepEqual([r.cls, r.valid, r.fields.applied], ['unfixed', false, 0], JSON.stringify(no))
+            }
             const still = verdictOf(repairBenchRole, { repairs: [{ no: 1, value: '浮充電壓約為 14.0 伏特' }] }, rp01, 0)
             assert.deepEqual([still.cls, still.fields.applied], ['unfixed', 1], '更正後仍不見於原文 → 逐條移除,不算修好')
             assert.equal(verdictOf(repairBenchRole, [], rp01, 0).problem, '回覆非 {"repairs":[…]} 物件（array）')

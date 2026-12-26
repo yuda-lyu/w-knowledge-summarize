@@ -49,9 +49,8 @@ describe('unit-summarize-stages', function() {
     // ══════════════════════════ 預篩(stages/triageStage)══════════════════════════
     describe('預篩子階段(triageStage)', function() {
 
-        it('stageTriage:opt 非物件視為{},不拋錯;有效輸入(停用預篩)行為不變', async () => {
-            const bad = stageTriage('not-object')
-            assert.equal(typeof bad.run, 'function')
+        it('stageTriage:opt 給了而非物件即拋;有效輸入(停用預篩)行為不變', async () => {
+            assert.throws(() => stageTriage('not-object'), /^Error: invalid opt: must be a readable object$/)
 
             const stage = stageTriage({ enabled: false })
             const r = await stage.run({ deps: { settings: resolveSummarizeSettings({}) }, log })
@@ -104,10 +103,11 @@ describe('unit-summarize-stages', function() {
             const callAI = async (prompt, check, co) => {
                 const seat = co?.segment === 'triageConfirm' ? co.spec.use : 'triage'
                 calls.push(seat)
-                const ts = typeof prompt === 'string' ? titles(prompt) : titles(await prompt)
+                assert.equal(typeof prompt, 'string', `${seat} 收到之提示詞須為字串`)
+                const ts = titles(prompt)
                 return { ok: true, providerId: seat === 'triage' ? 'p-triage' : `p-${seat}`, data: ts.map((t, i) => ({ index: i + 1, relevant: answer[seat][t[0]], reason: '與知識庫無關之內容' })) }
             }
-            const r = await stageTriage({ domain, docsPerBatch: 3, parallel: 1, rounds: 1, callAI: async (p, c, o) => callAI(await p, c, o) }).run({ deps, log })
+            const r = await stageTriage({ domain, docsPerBatch: 3, parallel: 1, rounds: 1, callAI }).run({ deps, log })
             assert.deepEqual(calls, ['triage', 'cf', 'cf3'])
             const [a, b, c] = await Promise.all(['a', 'b', 'c'].map((id) => docs.get(id)))
             assert.deepEqual([a.status, a.triage, /（兩席確認）$/.test(a.skipReason)], ['skip', 'irrelevant', true], '兩家皆判無關 → 攔下')
@@ -132,6 +132,26 @@ describe('unit-summarize-stages', function() {
             assert.deepEqual([y.status, y.triage, y.triageConfirmTries, r3.detail.confirmRetry], ['raw', 'reject-pending', 1, 1])
         })
 
+        it('預篩 SS5 之確認佇列:依預篩時刻(triagedAt)之字串碼元序,先判者先確認;同一秒而一有毫秒一無者,無毫秒者先', async () => {
+            const domain = { buildPrompt: (batch) => batch.map((d) => d.title).join('\n'), isValidItem: (it, n) => it?.index >= 1 && it.index <= n && typeof it.relevant === 'boolean', reasonOf: () => '無關' }
+            const at = { a: '2026-10-05T10:00:01+08:00', b: '2026-10-05T10:00:00.500+08:00', c: '2026-10-05T10:00:00+08:00', d: '2026-10-04T23:00:00+08:00' }
+            const docs = memStore(Object.entries(at).map(([id, triagedAt]) => ({ id, status: 'raw', title: id, text: 'x', triage: 'reject-pending', triageRejectBy: 'p-triage', triageRejectReason: '無關', triagedAt })))
+            const seen = []
+            const settings = resolveSummarizeSettings({ summarize: { triage: { enabled: true }, standards: { triageConfirm: { enabled: true, ai: { first: { use: 'cf' } } } } } })
+            await stageTriage({
+                domain,
+                docsPerBatch: 1,
+                parallel: 3,
+                rounds: 1,
+                callAI: async (p) => {
+                    seen.push(p)
+                    return { ok: true, providerId: 'p-cf', data: [{ index: 1, relevant: false, reason: '無關' }] }
+                }
+            }).run({ deps: { stores: { docs, notes: memStore(), frontier: memStore() }, clock, settings }, log })
+            assert.deepEqual(seen, ['d', 'c', 'b'], '本輪容量 3 篇,第 4 篇留待下輪')
+            assert.equal((await docs.get('a')).triage, 'reject-pending')
+        })
+
         it('預篩 SS5 之確認席被略過(額度、時間預算、本機網路不通 → skipped)即中止、不記次:第一席略過 → 本批不判;第三席略過 → 須第三席之篇留待下輪(tries 不變),兩席已定者照常落帳,其後之批次不再呼叫(同忠實性覆核)', async () => {
             const domain = {
                 buildPrompt: async (batch) => batch.map((d) => d.title).join('\n'),
@@ -146,7 +166,7 @@ describe('unit-summarize-stages', function() {
                 const calls = []
                 const callAI = async (prompt, check, co) => {
                     const seat = co?.segment === 'triageConfirm' ? co.spec.use : 'triage'
-                    const ts = titles(await prompt)
+                    const ts = titles(prompt)
                     calls.push(`${seat}:${ts.map((t) => t[0]).join('')}`)
                     return seatOf(seat, ts)
                 }
@@ -334,9 +354,8 @@ describe('unit-summarize-stages', function() {
     // ══════════════════════════ 摘要(stages/noteStage)══════════════════════════
     describe('摘要子階段(noteStage)', function() {
 
-        it('stageSummarize:opt 非物件視為{},不拋錯;有效輸入(空 raw 池)行為不變', async () => {
-            const bad = stageSummarize('not-object')
-            assert.equal(typeof bad.run, 'function')
+        it('stageSummarize:opt 給了而非物件即拋;有效輸入(空 raw 池)行為不變', async () => {
+            assert.throws(() => stageSummarize('not-object'), /^Error: invalid opt: must be a readable object$/)
 
             const docs = memStore([])
             const stage = stageSummarize({ domain: { buildPrompt: async () => 'p', isValidItem: () => true }, docsPerBatch: 2, parallel: 1, rounds: 1 })
@@ -346,9 +365,9 @@ describe('unit-summarize-stages', function() {
             assert.equal(r.stats.aiCalls, 0)
         })
 
-        it('mwSaveClues:opt 非物件視為{},不拋錯;有效輸入回收線索(白名單套用)行為不變', async () => {
-            const bad = mwSaveClues('not-object')
-            assert.equal(bad.name, 'saveClues')
+        it('mwSaveClues:opt 給了而非物件即拋;有效輸入回收線索(白名單套用)行為不變', async () => {
+            assert.throws(() => mwSaveClues('not-object'), /^Error: invalid opt: must be a readable object$/)
+            assert.equal(mwSaveClues().name, 'saveClues')
 
             const frontier = memStore([])
             const mw = mwSaveClues({})
@@ -454,9 +473,12 @@ describe('unit-summarize-stages', function() {
             const docs = memStore([{ id: 'a', status: 'raw', title: 'A', collectedAt: '2026-06-01' }])
             const deps = { stores: { docs, notes: memStore(), frontier: memStore() }, clock, settings: resolveSummarizeSettings({ summarize: { triage: { enabled: false } } }) }
             const domain = { buildPrompt: async () => 'p', isValidItem: () => true }
-            const boomMw = defineMw({ name: 'boom', handle: async () => {
-                throw new Error('ENOSPC')
-            } })
+            const boomMw = defineMw({
+                name: 'boom',
+                handle: async () => {
+                    throw new Error('ENOSPC')
+                }
+            })
             for (let i = 1; i <= 4; i++) {
                 const logger = recLog()
                 // 項目須過納入閘(欄位完整)才進逐項鏈——本案測的是鏈異常之落帳
@@ -748,10 +770,12 @@ describe('unit-summarize-stages', function() {
 
         it('摘要段(正式呼叫 ai.callJson):摘要之 callOpt 帶 spec(摘要席)、acceptTruncated:true 與末次重試之 avoid;修補與覆核之 callOpt 不帶 acceptTruncated、不帶 avoid', async () => {
             const calls = []
-            const ai = { callJson: async (prompt, check, o) => {
-                calls.push({ kind: kindOf(prompt), o })
-                return reply(prompt, o)
-            } }
+            const ai = {
+                callJson: async (prompt, check, o) => {
+                    calls.push({ kind: kindOf(prompt), o })
+                    return reply(prompt, o)
+                }
+            }
             const notes = memStore()
             const r = await stageSummarize({ docsPerBatch: 1, parallel: 1, rounds: 1, maxTries: 3 }).run({ deps: { stores: { docs: sumDocs(), notes, frontier: memStore(), holds: memStore() }, settings: sumSettings, ai, clock: fixed, dirs: { notes: `${TMP}/at-real` }, domains: { summarize: domain } }, log })
             assert.deepEqual(calls.map((c) => c.kind), ['summarize', 'repair', 'faith', 'faith'])
@@ -782,25 +806,43 @@ describe('unit-summarize-stages', function() {
             const docsOf = () => memStore([{ id: 'a', status: 'raw', title: 'A', text: 'x', collectedAt: '2026-06-01' }])
             const triDomain = { buildPrompt: (b) => b.map((d) => d.id).join(','), isValidItem: (it, n) => !!it && Number.isInteger(it.index) && it.index >= 1 && it.index <= n && typeof it.relevant === 'boolean', reasonOf: () => '無關' }
             const calls = []
-            const ai = { callJson: async (p, c, o) => {
-                calls.push(o)
-                return { ok: true, providerId: `p-${o.spec.use}`, data: [{ index: 1, relevant: false, reason: '無關' }] }
-            } }
+            const ai = {
+                callJson: async (p, c, o) => {
+                    calls.push(o)
+                    return { ok: true, providerId: `p-${o.spec.use}`, data: [{ index: 1, relevant: false, reason: '無關' }] }
+                }
+            }
             const r = await stageTriage({ domain: triDomain, docsPerBatch: 1, parallel: 1, rounds: 1 }).run({ deps: { stores: { docs: docsOf() }, settings, ai, clock }, log })
             assert.deepEqual(calls.map((o) => [o.spec.use, o.acceptTruncated, typeof o.shouldStop, o.budgetMs]), [['tri', true, 'function', Infinity], ['cf', true, 'function', Infinity]])
             assert.equal(r.detail.confirmed, 1)
             const viaOpt = []
-            await stageTriage({ domain: triDomain, docsPerBatch: 1, parallel: 1, rounds: 1, callAI: async (p, c, o) => {
-                viaOpt.push(o)
-                return { ok: true, providerId: o.segment ? 'p-cf' : 'p-tri', data: [{ index: 1, relevant: false, reason: '無關' }] }
-            } }).run({ deps: { stores: { docs: docsOf() }, settings, clock }, log })
+            await stageTriage({
+                domain: triDomain,
+                docsPerBatch: 1,
+                parallel: 1,
+                rounds: 1,
+                callAI: async (p, c, o) => {
+                    viaOpt.push(o)
+                    return { ok: true, providerId: o.segment ? 'p-cf' : 'p-tri', data: [{ index: 1, relevant: false, reason: '無關' }] }
+                }
+            }).run({ deps: { stores: { docs: docsOf() }, settings, clock }, log })
             assert.deepEqual(viaOpt.map((o) => [o.segment || '', o.acceptTruncated, o.spec?.use || '']), [['', true, ''], ['triageConfirm', true, 'cf']])
             // 未給 summarize.triage.ai → 沿用摘要席
             const calls2 = []
-            await stageTriage({ domain: triDomain, docsPerBatch: 1, parallel: 1, rounds: 1 }).run({ deps: { stores: { docs: docsOf() }, settings: resolveSummarizeSettings({ summarize: { ai: SUM_SEAT, triage: { enabled: true } } }), ai: { callJson: async (p, c, o) => {
-                calls2.push(o)
-                return { ok: true, data: [{ index: 1, relevant: true }] }
-            } }, clock }, log })
+            await stageTriage({ domain: triDomain, docsPerBatch: 1, parallel: 1, rounds: 1 }).run({
+                deps: {
+                    stores: { docs: docsOf() },
+                    settings: resolveSummarizeSettings({ summarize: { ai: SUM_SEAT, triage: { enabled: true } } }),
+                    ai: {
+                        callJson: async (p, c, o) => {
+                            calls2.push(o)
+                            return { ok: true, data: [{ index: 1, relevant: true }] }
+                        }
+                    },
+                    clock
+                },
+                log
+            })
             assert.deepEqual([calls2[0].spec, calls2[0].acceptTruncated], [SUM_SEAT, true])
         })
 
@@ -820,10 +862,12 @@ describe('unit-summarize-stages', function() {
             await stageRetag().run(ctxOf(BASE, { ai: {} })) // 首次只記錄
             const v2 = { ...BASE, categories: ['方法', '風控', '其他'] }
             const calls = []
-            const ai = { callJson: async (p, c, o) => {
-                calls.push(o)
-                return answer(p, '風控')
-            } }
+            const ai = {
+                callJson: async (p, c, o) => {
+                    calls.push(o)
+                    return answer(p, '風控')
+                }
+            }
             const r = await stageRetag({ reserveMs: 1_000_000 }).run(ctxOf(v2, { ai }))
             assert.equal(calls.length, 1)
             assert.deepEqual([calls[0].spec, calls[0].acceptTruncated, calls[0].budgetMs, typeof calls[0].shouldStop], [{ use: 'rt' }, true, 9_000_000, 'function'])
@@ -831,10 +875,12 @@ describe('unit-summarize-stages', function() {
             // 覆寫 opt.callAI 亦收同一組鍵(席位由正式呼叫補);保留未給 → budgetMs 為整輪剩餘
             const v3 = { ...BASE, categories: ['方法', '風控', '新類', '其他'] }
             const viaOpt = []
-            await stageRetag({ callAI: async (p, c, o) => {
-                viaOpt.push(o)
-                return { ok: true, data: [{ index: 1, category: '新類' }] }
-            } }).run(ctxOf(v3, { ai: {} }))
+            await stageRetag({
+                callAI: async (p, c, o) => {
+                    viaOpt.push(o)
+                    return { ok: true, data: [{ index: 1, category: '新類' }] }
+                }
+            }).run(ctxOf(v3, { ai: {} }))
             assert.deepEqual(viaOpt.map((o) => [o.acceptTruncated, 'spec' in o, o.budgetMs]), [[true, false, 10_000_000]])
         })
     })

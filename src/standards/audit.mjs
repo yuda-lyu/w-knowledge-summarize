@@ -18,9 +18,9 @@
 //   未給 → 依賴詞彙之判定略過(內容類型／證據等級之清單、SS11)。
 
 import isobj from 'wsemi/src/isobj.mjs'
-import isarr from 'wsemi/src/isarr.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import { STATUS, result, docTextOf, createStandardsTally, standardsScanOf } from '../core/capturePackage.mjs'
+import { strictReader, countOf, boolOf, strListOf } from '../core/strictOpts.mjs'
 import { readMd } from '../core/md/md.mjs'
 import { checkNote, noteMaterialOf, standardsVocabOf } from './noteStandards.mjs'
 import { SS14 } from './faithCheck.mjs'
@@ -36,6 +36,9 @@ export const SUMMARIZE_AI_PENDING_STANDARD_IDS = Object.freeze(['SS5', 'SS9', 'S
 
 /** 掃描結果之物件名(併入總覽時之對象欄) */
 export const SUMMARIZE_SCAN_OBJECT = 'notes'
+
+/** 掃描之 opt 之可用鍵 */
+const AUDIT_OPT_KEYS = Object.freeze(['only', 'material', 'maxIds', 'onNote'])
 
 /** AI 標準之待判來源:holds 之登錄標準,或文件之預篩判定 */
 const AI_PENDING_SOURCE = Object.freeze({
@@ -53,16 +56,17 @@ const NO_MATERIAL_DETAIL = '未讀原文（material:false），數字紮根無�
  * @param {Object} deps 輸入 { stores:{ notes, docs?, docTexts?, holds? }, vocab?(resolveSummarizeVocab 之產物), locale?(語言設定;SS3 只適用於臺灣正體,
  *   其餘逐篇列不適用;未給＝正體), dirs?(不讀;同形之依賴物件可原樣傳入) }
  * @param {Object} [opt={}] 輸入設定物件
- * @param {Array} [opt.only] 輸入只跑這些標準 id(未給或空陣列＝全部:可掃描之標準與 AI 標準之待判;不認得之 id 略過)
- * @param {Boolean} [opt.material=true] 輸入 SS4 是否讀原文(docs 或 docTexts);false 時 SS4 每篇記未能判定
- * @param {Integer} [opt.maxIds] 輸入每態列出之 id 上限(非負整數;預設全部)
+ * @param {Array} [opt.only] 輸入只跑這些標準 id(未給＝全部:可掃描之標準與 AI 標準之待判;空陣列＝一項都不跑,standards 為 {}、無 ai、不走訪筆記;不認得之 id 略過;非陣列、元素非非空字串即拋)
+ * @param {Boolean} [opt.material=true] 輸入 SS4 是否讀原文(docs 或 docTexts);false 時 SS4 每篇記未能判定;非布林即拋
+ * @param {Integer} [opt.maxIds] 輸入每態列出之 id 上限(非負整數或其十進位數字字串,其他即拋;預設全部)
  * @param {Function} [opt.onNote] 輸入每篇讀得到 md 之筆記之回呼 (record, md) => void:他工作於同一次走訪取其所需(如自筆記內容建材料快取),
  *   不另讀一次 md;只在範圍內有逐件判定之標準時走訪(未走訪即不呼叫)
  * @returns {Promise} 回傳 Promise,resolve 回傳 { counts:{ notes }, standards:{ [id]: { id, title, kind, v, module:'summarize', object,
  *   total, pass, violation, undetermined, na, waived, violations:[{ id, detail }], undetermineds:[{ id, detail }], waiveds:[{ id, detail }],
  *   fp?(SS11:規則指紋,停用者 '') } }, ai?:{ [AI 標準]: { id, title, kind, v, module:'summarize', object, source:'holds'|'docs',
  *   open:Integer|null, waived:Integer|null } }(範圍內有 AI 標準時才有) }
- * @throws {Error} deps.stores.notes 缺 select 方法、或 deps.vocab 給了而非本套件解析後之詞彙表時拋出
+ * @throws {Error} deps.stores.notes 缺 select 方法、deps.vocab 給了而非本套件解析後之詞彙表,或 opt 非一般物件、含不認得之鍵(訊息列可用鍵)、only／material／maxIds 給了而無效時拋出
+ *   (invalid opt.<鍵>: …;先於讀任何集合)
  * @example
  * need test in nodejs.
  *
@@ -77,17 +81,18 @@ export async function auditSummarizeStandards(deps, opt = {}) {
         throw new Error('auditSummarizeStandards 需要 deps.stores.notes（具 select 方法）')
     }
     const vocab = standardsVocabOf(deps.vocab, 'auditSummarizeStandards 之 deps.vocab')
-    if (!isobj(opt)) {
-        opt = {}
-    }
+    // 決定掃描範圍之鍵:給了而無效即拋,先於讀任何集合(core/strictOpts)
+    const rd = strictReader('auditSummarizeStandards', opt, 'opt', AUDIT_OPT_KEYS)
+    const wantOnly = strListOf(rd, 'only')
+    const maxIds = countOf(rd, 'maxIds', undefined, 0)
+    const useMaterial = boolOf(rd, 'material', true)
 
-    const only = isarr(opt.only) && opt.only.length ? new Set(opt.only) : null
-    const useMaterial = opt.material !== false
-    const onNote = isfun(opt.onNote) ? opt.onNote : null
+    const only = wantOnly ? new Set(wantOnly) : null
+    const onNote = isfun(opt?.onNote) ? opt.onNote : null
 
     // 待判登錄(一次讀;集合可缺):使用者豁免映射回四態(累計器;refs＝該筆記於待判登錄之 [物件, id],可多個)、AI 標準之待判數
     const allHolds = isfun(stores.holds?.select) ? await stores.holds.select() : null
-    const { std, add } = createStandardsTally(SUMMARIZE_STANDARDS, { module: 'summarize', only, holds: allHolds, maxIds: opt.maxIds })
+    const { std, add } = createStandardsTally(SUMMARIZE_STANDARDS, { module: 'summarize', only, holds: allHolds, maxIds })
     // 規則指紋(判讀規則變更;停用或未給詞彙 → '')
     if (std.SS11) std.SS11.fp = vocab ? vocab.evidenceRule.fp : ''
     const want = (id) => !!std[id]

@@ -137,7 +137,7 @@ export const checkFaithChecks = (d) => isobj(d) && isarr(d.checks)
  * 判定小組之執行(一批為一頁,交 runPanelPage:第一、二席並行,第二席項序打亂、編號不變;未成立而可成立者叫第三席,只送該些項;
  *   任一席 skipped 即整個覆核中止)
  *
- * @param {Object} o 輸入 { items:[{ key, title, material, note(項目) }], buildPrompt(domain.buildFaithCheckPrompt),
+ * @param {Object} o 輸入 { items:[{ key, title, material, note(項目) }], buildPrompt(domain.buildFaithCheckPrompt;可回傳 Promise),
  *   call:(seatKey, seat, prompt)=>Promise<{ ok, data, providerId, skipped }>, seats:{ first, second, third? } }
  * @returns {Promise<Object>} 回傳 { decisions:Map(key → decidePanel 之結果＋votes), calls, stopped };無項目、缺 call 或缺 buildPrompt → 不呼叫(calls 0)
  * @example

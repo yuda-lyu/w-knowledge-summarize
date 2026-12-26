@@ -41,7 +41,6 @@ function vclock(totalMs) {
         usedMs: () => used,
     }
 }
-const seconds = (ms) => Math.round(ms / 1000)
 const docIds = (n) => Array.from({ length: n }, (_, i) => `d${String(i + 1).padStart(2, '0')}`)
 const rawDocs = (n, extra = {}) => docIds(n).map((id, i) => ({ id, status: 'raw', title: `文件${i + 1}`, collectedAt: `2026-11-01T00:${String(i).padStart(2, '0')}:00+08:00`, ...extra }))
 const statusOf = async (docs, ids) => Object.fromEntries(await Promise.all(ids.map(async (id) => [id, (await docs.get(id)).status])))
@@ -155,10 +154,13 @@ describe('unit-summarize-reserve', function() {
             const viaNull = await runSum({ total: 20 * MIN, depsReserve: 15 * MIN, optReserve: null })
             assert.deepEqual([viaNull.calls.length, viaNull.rep.detail.deferred], [0, true], 'opt 為 null 取 deps')
             const seen = []
-            const viaOpt = await runSum({ total: 20 * MIN, optReserve: (ctx) => {
-                seen.push(ctx)
-                return 15 * MIN
-            } })
+            const viaOpt = await runSum({
+                total: 20 * MIN,
+                optReserve: (ctx) => {
+                    seen.push(ctx)
+                    return 15 * MIN
+                }
+            })
             assert.deepEqual([viaOpt.calls.length, viaOpt.rep.detail.deferred, seen.length], [0, true, 1])
             assert.equal(typeof seen[0].remainingMs, 'function', '以本輪之 ctx 求值')
             const viaDepsFn = await runSum({ total: 20 * MIN, depsReserve: (ctx) => (ctx.deps ? 15 * MIN : -1) })
@@ -319,10 +321,16 @@ describe('unit-summarize-reserve', function() {
                     const calls = []
                     const settings = resolveSummarizeSettings({ summarize: { ai: SUM_SEAT }, ai: { parallel: 1 } })
                     const log = recLog()
-                    const rep = await stageSummarize({ domain: SUM_DOMAIN, docsPerBatch: 2, parallel: 1, rounds: 1, callAI: async () => {
-                        calls.push(1)
-                        return { ok: true, data: JUDGE_OFF(2) }
-                    } }).run({ deps: { stores: { docs, notes: memStore(), frontier: memStore() }, clock, settings, reserveMs: reserve }, log, remainingMs: vc.remainingMs, expired: vc.expired })
+                    const rep = await stageSummarize({
+                        domain: SUM_DOMAIN,
+                        docsPerBatch: 2,
+                        parallel: 1,
+                        rounds: 1,
+                        callAI: async () => {
+                            calls.push(1)
+                            return { ok: true, data: JUDGE_OFF(2) }
+                        }
+                    }).run({ deps: { stores: { docs, notes: memStore(), frontier: memStore() }, clock, settings, reserveMs: reserve }, log, remainingMs: vc.remainingMs, expired: vc.expired })
                     const tag = `${name} 保留 ${reserve}`
                     assert.deepEqual([calls.length, 'deferred' in rep.detail, rep.detail.stopped, rep.detail.ready], [0, false, false, 0], tag)
                     assert.ok(!log.lines.some((l) => DEFER_RE.test(l) || /逾時間預算/.test(l)), `${tag}\n${log.lines.join('\n')}`)
@@ -386,7 +394,7 @@ describe('unit-summarize-reserve', function() {
             isValidItem: (it, n) => !!it && Number.isInteger(it.index) && it.index >= 1 && it.index <= n && typeof it.relevant === 'boolean',
             reasonOf: (it) => it.reason || '無關',
         }
-        const titlesOf = async (p) => (await p).split('\n').filter(Boolean)
+        const titlesOf = (p) => p.split('\n').filter(Boolean)
 
         /** 跑一次預篩(AI 替身每次耗 perCallMs 並全判相關) */
         async function runTri(o) {
@@ -395,8 +403,9 @@ describe('unit-summarize-reserve', function() {
             const docs = memStore(o.docs || rawDocs(n))
             const calls = []
             const callAI = async (p, c, co) => {
-                const ts = await titlesOf(p)
+                const ts = titlesOf(p)
                 calls.push({ budgetMs: co.budgetMs, n: ts.length })
+                await null // 同一輪並行之各批皆送出後才耗時
                 vc.spend(perCallMs)
                 return { ok: true, providerId: 'p-tri', data: ts.map((t, i) => ({ index: i + 1, relevant: true })) }
             }
@@ -460,7 +469,7 @@ describe('unit-summarize-reserve', function() {
             const docs = memStore(pending(ids))
             const calls = []
             const callAI = async (p, c, co) => {
-                const ts = await titlesOf(p)
+                const ts = titlesOf(p)
                 calls.push(co.spec.use)
                 vc.spend(spendMs)
                 if (skipCf) return { ok: false, error: '略過（替身）', skipped: true, attempts: 1 }
@@ -558,7 +567,7 @@ describe('unit-summarize-reserve', function() {
             const log = recLog()
             // 預篩席逾時 1 分(扣保留後 5 分足夠),確認席 first 逾時 6 分(5 分不足)
             const settings = resolveSummarizeSettings({ summarize: { triage: { enabled: true }, ai: { use: 'x:main', timeoutMs: 1 * MIN }, ...CONFIRM() }, ai: { parallel: 1 } })
-            const callAI = async (p) => ({ ok: true, providerId: 'p-tri', data: (await titlesOf(p)).map((t, i) => ({ index: i + 1, relevant: true })) })
+            const callAI = async (p) => ({ ok: true, providerId: 'p-tri', data: titlesOf(p).map((t, i) => ({ index: i + 1, relevant: true })) })
             const rep = await stageTriage({ domain: TRI_DOMAIN, docsPerBatch: 2, parallel: 1, rounds: 1, callAI })
                 .run({ deps: { stores: { docs, notes: memStore(), frontier: memStore() }, clock, settings, reserveMs: 15 * MIN }, log, remainingMs: vc.remainingMs, expired: vc.expired })
             assert.deepEqual([rep.detail.relevant, rep.detail.confirmCalls, 'deferred' in rep.detail], [2, 0, false])

@@ -19,7 +19,7 @@ import providers from 'w-dispatch-ai/src/providers.mjs'
 import {
     SUMMARIZE_AI_DEFAULT, SUMMARIZE_AI_SCHEMA, SUMMARIZE_DEFAULT, SUMMARIZE_SCHEMA,
     resolveSummarizeSettings, triageEnabledOf, summarizeCapacityOf, summarizePanelsOf, SUMMARIZE_SEAT_LABELS, summarizeSeatsOf, summarizeSeatOf,
-    SUMMARIZE_CAPACITY_DESC, summarizeWarningsOf, SUMMARIZE_FEATURES, summarizeFeatureProblems, notesInflowOf, notesInflowProblem,
+    SUMMARIZE_CAPACITY_DESC, summarizeWarningsOf, SUMMARIZE_FEATURES, summarizeFeatureProblems, notesInflowOf, notesInflowProblem
 } from '../src/core/summarizeSettings.mjs'
 import { AI_SCHEMA, AI_DEFAULT, resolveCaptureSettings, captureCapacityOf } from '../src/core/capturePackage.mjs'
 import { showSettingValue, SETTING_TYPES, msgOf } from './tools/captureForTest.mjs'
@@ -134,11 +134,12 @@ describe('unit-settings', function() {
 
     describe('① 預設值', function() {
 
-        it('回傳 ai、summarize、capture、capacity、warnings;未給 cfg、給 {}、給非物件皆同;預設設定無警告', () => {
+        it('回傳 ai、summarize、capture、capacity、warnings;未給 cfg、給 null、給 {} 皆同,給了而非物件即拋;預設設定無警告', () => {
             const s = RS({})
             assert.deepEqual(Object.keys(s), ['ai', 'summarize', 'capture', 'capacity', 'warnings'])
             assert.equal(snap(RS()), snap(s))
-            assert.equal(snap(RS('x')), snap(s))
+            assert.equal(snap(RS(null)), snap(s))
+            assert.throws(() => RS('x'), /^Error: invalid settings: must be a readable object$/)
             assert.deepEqual(s.warnings, [])
             assert.equal(snap(s.capture), snap(resolveCaptureSettings()), 'capture 段即抓取套件之預設')
         })
@@ -402,7 +403,8 @@ describe('unit-settings', function() {
             const seat = (n) => ({ use: `x:${n}` })
             const s = RS({
                 summarize: {
-                    triage: { ai: seat('t') }, retag: { ai: seat('r') },
+                    triage: { ai: seat('t') },
+                    retag: { ai: seat('r') },
                     standards: { triageConfirm: { ai: { first: seat('c1'), third: seat('c3') } }, faithCheck: { ai: { first: seat('f1'), second: seat('f2'), third: seat('f3') } } },
                 },
             })
@@ -475,10 +477,11 @@ describe('unit-settings', function() {
 
     describe('⑧ 預設之單一來源(各退路讀 SUMMARIZE_DEFAULT;啟用判準只有 triageEnabledOf)', function() {
 
-        it('triageEnabledOf:=== true 才啟用(未經解析之裸設定、缺段皆未啟用);容量推導與之一致', () => {
+        it('triageEnabledOf:為 true 才啟用(未給、缺段皆未啟用),給了而非布林即拋;容量推導與之一致', () => {
             assert.equal(triageEnabledOf(RS({}).summarize), true)
             assert.equal(triageEnabledOf(RS({ summarize: { triage: { enabled: false } } }).summarize), false)
-            for (const bare of [undefined, null, {}, { triage: {} }, { triage: { enabled: 'true' } }, { triage: { enabled: 1 } }]) assert.equal(triageEnabledOf(bare), false, JSON.stringify(bare))
+            for (const bare of [undefined, null, {}, { triage: {} }, { triage: { enabled: null } }]) assert.equal(triageEnabledOf(bare), false, JSON.stringify(bare))
+            for (const v of ['true', 1, 0, '']) assert.throws(() => triageEnabledOf({ triage: { enabled: v } }), /^Error: invalid settings\.summarize\.triage\.enabled: must be a boolean$/, JSON.stringify(v))
             const off = RS({ summarize: { triage: { enabled: false } } })
             assert.equal(summarizeCapacityOf(off).triage, 0)
             assert.ok(summarizeCapacityOf(RS({})).triage > 0)

@@ -157,6 +157,7 @@ function trimItem(it) {
  * // => false SS2 [ '概念 1 個（須 2～6）' ]
  */
 export function gateNoteItem(it, opt = {}) {
+    opt = opt ?? {}
     standardsVocabOf(opt.vocab, 'gateNoteItem 之 opt.vocab')
     if (!isobj(it) || !it.relevant) return { ok: true, item: it, fixes: [], reasons: [], std: '', removed: [] }
     const contract = isobj(opt.contract) ? opt.contract : null

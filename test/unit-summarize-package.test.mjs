@@ -29,7 +29,7 @@ import { SUMMARIZE_VOCAB_DEFAULT, resolveSummarizeVocab, guideDefaultOf } from '
 import { renderSummarizePrompts } from './tools/promptFixtures.mjs'
 import { tmpRoot, removeRoots, resetConceptFold, scriptedAi } from './tools/summarizeTestKit.mjs'
 import {
-    domainTermsIn, lexSource, specifiersOf, exportedNamesOf, namedImportsOf, HOST_CLI, historyHitsOf, userTextHitsOf, historyScanOf, userTextScanOf, benchCaseNotesOf,
+    domainTermsIn, lexSource, specifiersOf, exportedNamesOf, namedImportsOf, HOST_CLI, historyHitsOf, userTextHitsOf, historyScanOf, userTextScanOf, benchCaseNotesOf
 } from './tools/captureForTest.mjs'
 import { NON_CONTENT_SECTIONS } from '../src/core/md/noteContent.mjs'
 
@@ -167,16 +167,16 @@ describe('unit-summarize-package', function() {
         it('掃描器自檢:各種 import 形式皆能取出指定詞;註解行與範例行不計;分類器抓得到跑出套件、專案目錄、繞過匯入點與絕對路徑', () => {
             // 動態 import 之固定樣本以拼接組成:本檔自身亦在掃描範圍,不可含完整之 import(...) 字樣
             const fixture = [
-                "import a from './a.mjs'",
+                'import a from \'./a.mjs\'',
                 'import {',
                 '    b,',
-                "} from '../../srcPack/x.mjs'",
-                "export * from 'wsemi/src/isobj.mjs'",
-                "import 'side-effect-pkg'",
-                `const m = await ${'imp'}${"ort('../../src/y.mjs')"}`,
-                "// import c from 'commented-out'",
+                '} from \'../../srcPack/x.mjs\'',
+                'export * from \'wsemi/src/isobj.mjs\'',
+                'import \'side-effect-pkg\'',
+                `const m = await ${'imp'}${'ort(\'../../src/y.mjs\')'}`,
+                '// import c from \'commented-out\'',
                 '/**',
-                " * import d from 'in-jsdoc'",
+                ' * import d from \'in-jsdoc\'',
                 ' */',
             ].join('\n')
             assert.deepEqual(specifiersOf(fixture).sort(), ['../../src/y.mjs', '../../srcPack/x.mjs', './a.mjs', 'side-effect-pkg', 'wsemi/src/isobj.mjs'])
@@ -207,20 +207,21 @@ describe('unit-summarize-package', function() {
             const fixture = [
                 'import {',
                 '    b, // 註解含;分號與 \'單引號\' 與 "雙引號"',
-                "} from './b.mjs'",
+                '} from \'./b.mjs\'',
                 'export {',
-                "    c, // 註解;含 'quote'",
-                "} from './c.mjs'",
-                "/* import e from 'in-block' */",
-                "const s = \"import g from './in-string.mjs'\"",
-                "const t = `import h from './in-template.mjs'`",
-                "const u = `x${'y'}\nimport i from './in-template-expr.mjs'\n`",
-                "const re = /['\"]/g; import k from './after-regex.mjs'",
-                "const z = a / 2; import l from './after-division.mjs'",
+                '    c, // 註解;含 \'quote\'',
+                '} from \'./c.mjs\'',
+                '/* import e from \'in-block\' */',
+                'const s = "import g from \'./in-string.mjs\'"',
+                'const t = `import h from \'./in-template.mjs\'`',
+                // eslint-disable-next-line no-template-curly-in-string
+                'const u = `x${\'y\'}\nimport i from \'./in-template-expr.mjs\'\n`',
+                'const re = /[\'"]/g; import k from \'./after-regex.mjs\'',
+                'const z = a / 2; import l from \'./after-division.mjs\'',
             ].join('\n')
             assert.deepEqual(specifiersOf(fixture).sort(), ['./after-division.mjs', './after-regex.mjs', './b.mjs', './c.mjs'])
             // 骨架:註解、字串與正規表示式字面之內容不留(比對只見程式之結構)
-            const sk = lexSource("const x = 'import y from \"z\"' // 註解 import w from 'v'\nconst r = /from 'q'/").skeleton
+            const sk = lexSource('const x = \'import y from "z"\' // 註解 import w from \'v\'\nconst r = /from \'q\'/').skeleton
             assert.doesNotMatch(sk, /import|from|註解/)
         })
 
@@ -248,6 +249,13 @@ describe('unit-summarize-package', function() {
             assert.deepEqual(intoTestOf(scan.rows), [])
         })
 
+        it('非測試檔之排序不依執行環境之地區設定(無 localeCompare、Intl.Collator):排序結果入版本雜湊與輸出,各機器須一致;字串比較取抓取套件之 cmp(碼元序)', () => {
+            const LOCALE_SORT = /\blocaleCompare\b|\bIntl\s*\.\s*Collator\b/
+            assert.ok(['a.localeCompare(b)', 'new Intl.Collator(\'en\')'].every((s) => LOCALE_SORT.test(s)) && !LOCALE_SORT.test('cmp(a, b)'))
+            const hits = sourceFiles().filter((f) => !f.startsWith('test/')).flatMap((f) => (readText(f) || '').split('\n').map((l, i) => (LOCALE_SORT.test(l) ? `${f}:${i + 1}` : '')).filter(Boolean))
+            assert.deepEqual(hits, [])
+        })
+
         it('匯入點所列名稱皆可自抓取套件之主入口解析(非 undefined);本套件之 core/ 與抓取套件之 core/ 無同相對路徑之檔(同名異實)', () => {
             const names = Object.keys(CapturePort)
             assert.ok(names.length >= 50, `匯入點之名過少:${names.length}`)
@@ -272,8 +280,8 @@ describe('unit-summarize-package', function() {
         it('匯入點只列套件程式碼所需之名:所列每一名,非測試檔至少一檔經匯入點具名取用(只供測試之名經測試專用之橋接)', () => {
             // 規則:上層可依賴之面以埠明列之名為準——埠多列只供測試之名,即把測試之需求寫成套件之依賴面(移植時誤以為套件需要)
             // 判準自檢:轉出取對外之名(x as y → y)、匯入取被匯入之名(y as z → y);多行、註解與字串不干擾
-            assert.deepEqual(exportedNamesOf("export {\n    a, // 說明;b\n    c as d,\n} from '../x.mjs'\nconst s = \"export { q } from './q.mjs'\""), ['a', 'd'])
-            assert.deepEqual(namedImportsOf("import { d as e, a } from '../core/capturePackage.mjs'\n// import { q } from './q.mjs'").map((x) => `${x.spec}:${x.name}`), ['../core/capturePackage.mjs:d', '../core/capturePackage.mjs:a'])
+            assert.deepEqual(exportedNamesOf('export {\n    a, // 說明;b\n    c as d,\n} from \'../x.mjs\'\nconst s = "export { q } from \'./q.mjs\'"'), ['a', 'd'])
+            assert.deepEqual(namedImportsOf('import { d as e, a } from \'../core/capturePackage.mjs\'\n// import { q } from \'./q.mjs\'').map((x) => `${x.spec}:${x.name}`), ['../core/capturePackage.mjs:d', '../core/capturePackage.mjs:a'])
             const names = exportedNamesOf(readText(BRIDGE))
             assert.deepEqual([...names].sort(), Object.keys(CapturePort).sort(), '解析之清單＝匯入點之命名空間')
             const target = path.join(ROOT, BRIDGE).replace(/\\/g, '/')
@@ -426,8 +434,8 @@ describe('unit-summarize-package', function() {
 
         it('發布內容(README、*.csv、非測試 .mjs)不含宿主之痕跡:磁碟機絕對路徑(含字串字面中之跳脫形)與使用者目錄;test/ 內不計', () => {
             // 判準自檢:被抓到與不誤判(盤符之相對寫法、網址、正斜線之範例路徑不算)
-            for (const s of ['C:\\work\\x', "'d:\\\\kb'", '/Users/me/x', 'C:/Users/me']) assert.ok(HOST_PATH.test(s), s)
-            for (const s of ['c:/kb/db', "workDir: 'd:/my-kb'", 'https://a.example/b', 'a:b', '相對\\路徑']) assert.ok(!HOST_PATH.test(s), s)
+            for (const s of ['C:\\work\\x', '\'d:\\\\kb\'', '/Users/me/x', 'C:/Users/me']) assert.ok(HOST_PATH.test(s), s)
+            for (const s of ['c:/kb/db', 'workDir: \'d:/my-kb\'', 'https://a.example/b', 'a:b', '相對\\路徑']) assert.ok(!HOST_PATH.test(s), s)
             const files = [...sourceFiles('.mjs').filter((f) => !f.startsWith('test/')), ...sourceFiles('.csv').filter((f) => !f.startsWith('test/')), 'README.md']
             assert.ok(files.length >= 45 && files.some((f) => f.endsWith('.csv')), `掃描量過少或漏 csv：${files.length}`)
             const bad = []
@@ -513,9 +521,11 @@ describe('unit-summarize-package', function() {
         const LEDGER_WIDE = /\b[A-Z]{2,5}-\d{2,3}\b/
         const CLI = new RegExp(`${HOST_CLI.source}|revive-failed`)
         // 具名例外(只此一項):提示詞之原文——改即改提示詞與題目識別(既有評比失效),須經正式席位之評比才改
-        const ALLOW = [{ file: 'src/domain/noteDomain.mjs', mark:'他工作', token: '跨篇關聯與提煉', why: '摘要提示詞之原文(concepts 之用途說明)' }]
+        const ALLOW = [{ file: 'src/domain/noteDomain.mjs', mark: '他工作', token: '跨篇關聯與提煉', why: '摘要提示詞之原文(concepts 之用途說明)' }]
         const LINE = {
-            old: OLD, allow: ALLOW, contractNames: NON_CONTENT_SECTIONS,
+            old: OLD,
+            allow: ALLOW,
+            contractNames: NON_CONTENT_SECTIONS,
             extra: [['審查代稱', /終審|方案|CLAUDE/], ['帳本代號(寬)', LEDGER_WIDE], ['日期(字面)', /\b20\d\d-\d\d-\d\d\b/], ['執行端之指令', CLI], ['他工作', OTHER_JOBS]],
         }
         // 字串字面另禁「CLI」(面向使用者之字樣指本套件之 API);README 之「CLI」為 AI 之種類(opencode CLI 等),不在此列
@@ -535,12 +545,13 @@ describe('unit-summarize-package', function() {
             assert.deepEqual([user('以 notes 工具明示刪除'), user('使用者處置：standards holds retry'), user('以 CLI 重開')], [['執行端之指令'], ['執行端之指令'], ['執行端之指令']])
             assert.deepEqual([user('關聯將重判、鄰居重投'), user('提煉段將依內容鍵偵測'), user('（STD-07）')], [['他工作'], ['他工作'], ['規則帳本代號', '帳本代號(寬)']])
             for (const s of ['不覆寫關聯與衝突章', '使用者重開（reviveFailedDocs）：要求重試（requestRetry）或豁免（waiveHold）', 'SS14 判不了；SS9 待判', '關聯']) assert.deepEqual(user(s), [], s)
-            assert.deepEqual([line('// 2026-10-10 剖析'), line("collectedAt: '2026-09-01'"), line('// 見終審與方案'), line('// 如關聯理由')], [['日期', '日期(字面)'], ['日期(字面)'], ['審查代稱'], ['他工作']])
-            for (const s of ["export const NON_CONTENT_SECTIONS = ['來源', '關聯', '⚠ 衝突與反例']", '// 下游投影之「關聯」「⚠ 衝突與反例」章', "'2026-01-01T08:00:00+08:00'"]) assert.deepEqual(line(s), [], s)
+            assert.deepEqual([line('// 2026-10-10 剖析'), line('collectedAt: \'2026-09-01\''), line('// 見終審與方案'), line('// 如關聯理由')], [['日期', '日期(字面)'], ['日期(字面)'], ['審查代稱'], ['他工作']])
+            for (const s of ['export const NON_CONTENT_SECTIONS = [\'來源\', \'關聯\', \'⚠ 衝突與反例\']', '// 下游投影之「關聯」「⚠ 衝突與反例」章', '\'2026-01-01T08:00:00+08:00\'']) assert.deepEqual(line(s), [], s)
         })
 
         it('掃描器自檢:取得字串字面(含樣板字面之文字段與運算式內之字串)、不含註解;本套件之已知字樣取得到', () => {
-            assert.deepEqual(lexSource("const a = 'x' // 註解 '不取'\nlog(`甲${b ? 'c' : ''}乙`) /* '亦不取' */").strings, ['x', 'c', '', '甲\u0000乙'])
+            // eslint-disable-next-line no-template-curly-in-string
+            assert.deepEqual(lexSource('const a = \'x\' // 註解 \'不取\'\nlog(`甲${b ? \'c\' : \'\'}乙`) /* \'亦不取\' */').strings, ['x', 'c', '', '甲\u0000乙'])
             const ns = lexSource(readText('src/stages/noteStage.mjs') || '')
             assert.ok(ns.strings.includes('摘要：未開 holds 集合，未達檢定標準之不納入與其終態未登錄待判'))
             assert.ok(ns.strings.some((s) => s.startsWith('使用者判讀：要求重試（requestRetry')))

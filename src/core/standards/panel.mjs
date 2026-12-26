@@ -7,6 +7,9 @@
 // 【未成立之原因】missing(缺票)、same-provider(有一致之明確兩票但供應者相同或不明)、unsure(有不確定)、disagree(明確而不一致)。
 //   呼叫端據此分流:缺票重試;其餘依各標準之「未能判定」處置(新進不納入、存量隔離,入待判登錄)。面向使用者之字樣一律取 PANEL_WHY_LABELS。
 
+import isfun from 'wsemi/src/isfun.mjs'
+import isarr from 'wsemi/src/isarr.mjs'
+
 /** 不確定之裁決值(各標準之提示詞皆以此字樣回覆「拿不準」) */
 export const PANEL_UNSURE = 'unsure'
 
@@ -44,8 +47,8 @@ const defaultSame = (a, b) => JSON.stringify(a) === JSON.stringify(b)
  * // => {"status":"undetermined","why":"unsure"}
  */
 export function decidePanel(votes, o = {}) {
-    const same = typeof o.same === 'function' ? o.same : defaultSame
-    const vs = (Array.isArray(votes) ? votes : []).filter((x) => x && typeof x === 'object')
+    const same = isfun(o?.same) ? o.same : defaultSame
+    const vs = (isarr(votes) ? votes : []).filter((x) => x && typeof x === 'object')
     let sameProvider = false
     for (let i = 0; i < vs.length; i++) {
         for (let j = i + 1; j < vs.length; j++) {
@@ -78,7 +81,7 @@ export function decidePanel(votes, o = {}) {
  * // => false
  */
 export function needThird(votes, o = {}) {
-    const vs = (Array.isArray(votes) ? votes : []).filter((x) => x && typeof x === 'object')
+    const vs = (isarr(votes) ? votes : []).filter((x) => x && typeof x === 'object')
     if (vs.length < 2 || vs.some((x) => isMissing(x.verdict))) return false
     if (decidePanel(vs, o).status === 'decided') return false
     return vs.some((x) => isExplicit(x.verdict))
@@ -94,7 +97,7 @@ export function needThird(votes, o = {}) {
  * // => A|B|-
  */
 export function panelSeats(votes) {
-    return (Array.isArray(votes) ? votes : []).filter(Boolean).map((x) => provOf(x) || '-').join('|')
+    return (isarr(votes) ? votes : []).filter(Boolean).map((x) => provOf(x) || '-').join('|')
 }
 
 export default { PANEL_UNSURE, PANEL_WHY, PANEL_WHY_LABELS, decidePanel, needThird, panelSeats }

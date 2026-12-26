@@ -1,6 +1,6 @@
 {
   "name": "w-knowledge-summarize",
-  "version": "1.0.97",
+  "version": "1.0.98",
   "description": "通用知識摘要之管線:預篩、摘要成筆記、重標與同步",
   "main": "dist/w-knowledge-summarize.umd.js",
   "dependencies": {

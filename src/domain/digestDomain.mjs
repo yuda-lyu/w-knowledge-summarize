@@ -9,12 +9,12 @@
 
 import isarr from 'wsemi/src/isarr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
-import ispint from 'wsemi/src/ispint.mjs'
 import iseint from 'wsemi/src/iseint.mjs'
 import strTruncate from 'wsemi/src/strTruncate.mjs'
 import { resolveSummarizeVocab, kbLabelOf } from '../core/vocab/summarizeVocab.mjs'
 import { SUMMARIZE_DEFAULT } from '../core/summarizeSettings.mjs'
 import { promptOverridesOf, promptCtxOf, overridablePrompt, checkKeys, resolveLocale } from '../core/capturePackage.mjs'
+import { strictReader, countOf } from '../core/strictOpts.mjs'
 import { NOTE_CONTRACT_STANDARDS } from '../stores/noteBuild.mjs'
 
 /**
@@ -42,15 +42,15 @@ const OPT_KEYS = Object.freeze(['vocab', 'shortMax', 'longMax', 'tolerance', 'st
  *
  * @param {Object} [opt={}] 輸入設定物件
  * @param {Object} [opt.vocab=null] 輸入詞彙表覆寫(見 resolveSummarizeVocab;取 domain 主題範圍與 kbLabel 稱呼)，預設null代表全用內建
- * @param {Integer} [opt.shortMax=60] 輸入一句話摘要之字數上限(提示詞所載)
- * @param {Integer} [opt.longMax=200] 輸入段落摘要之字數上限(提示詞所載)
- * @param {Number} [opt.tolerance=1.5] 輸入納入閘之容差(≥1;上限×容差為不納入之門檻,模型略逾提示詞之上限不整篇重摘)
+ * @param {Integer} [opt.shortMax=60] 輸入一句話摘要之字數上限(提示詞所載;1～4294967295 之整數或其十進位數字字串,其他即拋)
+ * @param {Integer} [opt.longMax=200] 輸入段落摘要之字數上限(提示詞所載;同 shortMax)
+ * @param {Number} [opt.tolerance=1.5] 輸入納入閘之容差(≥1 之有限數或其數字字串,其他即拋;上限×容差為不納入之門檻,模型略逾提示詞之上限不整篇重摘)
  * @param {Array} [opt.standards=['SS3','SS4']] 輸入落地前以筆記標準判之子集(無 md:只能列可於 text 判者——SS3、SS4)
  * @param {Object} [opt.prompts] 輸入提示詞覆寫 { digest? }(函數形式見 DIGEST_PROMPT_SIGS)
  * @param {Integer} [opt.summarizeCharsPerDoc=6000] 輸入每篇送入提示詞之內文字數上限(未給 budgets 時;1～4294967295 之整數或其十進位數字字串；Infinity、'0x10'、包裝物件、逾上限者等非預期值視為未給,改用預設;預設取 SUMMARIZE_DEFAULT.charsPerDoc)
  * @param {String|Object} [opt.locale='zh-TW'] 輸入語言設定(語言代碼或抓取套件 resolveLocale 之產物;書寫語言句取其稱呼)
  * @returns {Object} 回傳 domain 物件 { vocab, locale, buildPrompt(docs, conceptVocab, { budgets }), isValidItem(it, count), skipReasonOf(it), contract }
- * @throws {Error} opt 含不認得之鍵、vocab／prompts／locale 不合規格、shortMax／longMax 非正整數、tolerance 非 ≥1 之數、standards 不合時拋出
+ * @throws {Error} opt 給了而非一般物件、含不認得之鍵、vocab／prompts／locale 不合規格、shortMax／longMax 非正整數、tolerance 非 ≥1 之數、standards 不合時拋出
  * @example
  * let d = createDigestDomain({ vocab: { domain: '天文學' } })
  * console.log(d.contract.kind, d.contract.fields.short.maxChars, d.isValidItem({ index: 1, relevant: true, short: '一句', long: '一段' }, 1))
@@ -59,18 +59,15 @@ const OPT_KEYS = Object.freeze(['vocab', 'shortMax', 'longMax', 'tolerance', 'st
 export function createDigestDomain(opt = {}) {
 
     //check
-    if (!isobj(opt)) {
-        opt = {}
-    }
+    const rd = strictReader('createDigestDomain', opt)
+    opt = opt ?? {}
     checkKeys(opt, OPT_KEYS, 'createDigestDomain 之 opt')
 
     const vocab = resolveSummarizeVocab(opt.vocab)
     const custom = promptOverridesOf(opt.prompts, DIGEST_PROMPT_SIGS, 'createDigestDomain')
-    const shortMax = opt.shortMax === undefined ? DIGEST_DEFAULT.shortMax : opt.shortMax
-    const longMax = opt.longMax === undefined ? DIGEST_DEFAULT.longMax : opt.longMax
-    const tolerance = opt.tolerance === undefined ? DIGEST_DEFAULT.tolerance : opt.tolerance
-    if (!ispint(shortMax) || !ispint(longMax)) throw new Error('createDigestDomain 之 shortMax／longMax 須為正整數')
-    if (!(typeof tolerance === 'number' && Number.isFinite(tolerance) && tolerance >= 1)) throw new Error('createDigestDomain 之 tolerance 須為 ≥1 之數')
+    const shortMax = countOf(rd, 'shortMax', DIGEST_DEFAULT.shortMax)
+    const longMax = countOf(rd, 'longMax', DIGEST_DEFAULT.longMax)
+    const tolerance = rd.strictNum('tolerance', DIGEST_DEFAULT.tolerance, { min: 1 }, 'a number >= 1')
     const standards = opt.standards === undefined ? DIGEST_DEFAULT.standards : opt.standards
     if (!isarr(standards) || !standards.every((id) => NOTE_CONTRACT_STANDARDS.includes(id))) throw new Error(`createDigestDomain 之 standards 須為標準 id 之陣列（可用：${NOTE_CONTRACT_STANDARDS.join('、')}）`)
     let charsPerDoc = opt.summarizeCharsPerDoc

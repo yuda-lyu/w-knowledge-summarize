@@ -18,11 +18,10 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { memStore, setConceptFold, requestRetry, waiveHold } from './tools/captureForTest.mjs'
-import { slugify } from '../src/core/capturePackage.mjs'
+import { slugify, holdKey, putHold } from '../src/core/capturePackage.mjs'
 import { readMd, writeMd } from '../src/core/md/md.mjs'
 import { evidenceMessagesOf } from '../src/core/standards/evidenceRules.mjs'
 import { resolveSummarizeVocab } from '../src/core/vocab/summarizeVocab.mjs'
-import { holdKey, putHold } from '../src/core/capturePackage.mjs'
 import { createSummarizeDomain } from '../src/domain/noteDomain.mjs'
 import { createTriageDomain } from '../src/domain/triageDomain.mjs'
 import { shortText } from '../src/standards/noteNormalize.mjs'
@@ -38,11 +37,11 @@ import { packDocsByChars } from '../src/stores/packByChars.mjs'
 import { NOTE_ARRAY_FIELDS, patchNoteRecord } from '../src/stores/notePatch.mjs'
 import {
     NOTE_HOLD_DEADLINE_DAYS, noteHoldDeadlineOf, DOC_HOLD_NEXT, NOTE_HOLD_NEXT, RETAG_HOLD_STD, RETAG_HOLD_NEXT,
-    putDocHold, escalateDocHolds, resolveDocHolds, syncNoteHolds, resolveNoteHolds, putRetagHold, settleRetagHolds,
+    putDocHold, escalateDocHolds, resolveDocHolds, syncNoteHolds, resolveNoteHolds, putRetagHold, settleRetagHolds
 } from '../src/stores/noteHolds.mjs'
 import {
     TAXONOMY_STATE_VERSION, TAXONOMY_STATE_FILE, RENAME_FIELDS, taxonomyOf, taxonomyVersion, syncTaxonomy, createTaxonomyStore, queueRejudge, jobScope,
-    rewriteFieldOf, retagTargetOf, taxonomyFixOf, retagJobLabelOf, REJUDGE_REASON_LABELS, taxonomySnapshotOf,
+    rewriteFieldOf, retagTargetOf, taxonomyFixOf, retagJobLabelOf, REJUDGE_REASON_LABELS, taxonomySnapshotOf
 } from '../src/stores/taxonomy.mjs'
 import { MATERIAL_PROBLEM_PATTERNS_DEFAULT, createMaterialPolicy } from '../src/stores/materialPolicy.mjs'
 
@@ -141,8 +140,8 @@ describe('unit-summarize-stores', function() {
     // ══════════════════════════ notePatch ══════════════════════════
     describe('筆記記錄之寫入(stores/notePatch;同步與存量處置共用)', function() {
 
-        /** 模擬深合併之集合:陣列依索引合併、null 清除(與真集合之 patch 語意同),供驗「先清後寫」 */
-        const deepStore = (rows) => {
+        /** 模擬深合併之集合:patch 之陣列依索引合併、null 清除,replace 為整筆取代(與真集合同);withReplace=false 者沒有 replace */
+        const deepStore = (rows, withReplace = true) => {
             const m = new Map(rows.map((r) => [r.id, structuredClone(r)]))
             const merge = (a, b) => {
                 if (b === null) return null
@@ -155,18 +154,49 @@ describe('unit-summarize-stores', function() {
                 writes,
                 get: async (id) => (m.has(id) ? structuredClone(m.get(id)) : null),
                 patch: async (id, p) => {
-                    writes.push(structuredClone(p))
+                    writes.push(['patch', structuredClone(p)])
                     m.set(id, merge(m.get(id), p))
                 },
+                ...(withReplace
+                    ? {
+                        replace: async (r) => {
+                            writes.push(['replace', structuredClone(r)])
+                            m.set(r.id, structuredClone(r))
+                        },
+                    }
+                    : {}),
             }
         }
 
-        it('陣列欄有變先清為 null 再寫(深合併下不殘留舊尾項);未變之陣列不清;回驗預設比 patch 全部欄', async () => {
-            const st = deepStore([{ id: 'n1', concepts: ['甲', '乙'], caveats: ['c'], title: 'T' }])
+        it('一次寫入:深合併會殘留舊尾項者以現值組出整筆、一次 replace(沒有先清空之中間狀態);不殘留者一次 patch;回驗預設比 patch 全部欄', async () => {
+            // 規則(notePatch 檔頭【一次寫入】):中斷於兩次寫入之間者停在既非舊值亦非新值之狀態,故任何寫入皆只有一次
+            const st = deepStore([{ id: 'n1', concepts: ['甲', '乙'], caveats: ['c'], title: 'T', view: 3 }])
             const back = await patchNoteRecord(st, { id: 'n1', concepts: ['甲', '乙'], caveats: ['c'] }, { concepts: ['丙'], caveats: ['c'], title: 'T2' })
-            assert.deepEqual(back.concepts, ['丙'], '不殘留「乙」')
-            assert.deepEqual(st.writes, [{ concepts: null }, { concepts: ['丙'], caveats: ['c'], title: 'T2' }], '只清有變之陣列欄,再寫一次')
+            assert.deepEqual(back, { id: 'n1', concepts: ['丙'], caveats: ['c'], title: 'T2', view: 3 }, '不殘留「乙」;未列於 patch 之欄(含傳入之現值所無者)照舊')
+            assert.deepEqual(st.writes, [['replace', { id: 'n1', concepts: ['丙'], caveats: ['c'], title: 'T2', view: 3 }]], '只寫一次')
+            st.writes.length = 0
+            await patchNoteRecord(st, back, { concepts: ['丙', '丁'], title: 'T3' })
+            assert.deepEqual(st.writes, [['patch', { concepts: ['丙', '丁'], title: 'T3' }]], '追加不殘留:一次 patch')
             assert.deepEqual(NOTE_ARRAY_FIELDS, ['concepts', 'caveats', 'stdFixes'])
+        })
+
+        it('刪鍵(unset)與寫欄同一次寫入;讀後他人寫入之欄不被較早所讀之現值覆寫', async () => {
+            // 規則(notePatch 檔頭【一次寫入】;patchNoteRecord 之 unset):以寫入當下之現值組整筆
+            const st = deepStore([{ id: 'n1', title: 'T', stdFixes: ['x'], view: 9 }])
+            const back = await patchNoteRecord(st, { id: 'n1', title: 'T', stdFixes: ['x'], view: 1 }, { title: 'T2' }, { unset: ['stdFixes'] })
+            assert.deepEqual(back, { id: 'n1', title: 'T2', view: 9 })
+            assert.deepEqual(st.writes.map((w) => w[0]), ['replace'])
+        })
+
+        it('集合沒有 replace:不殘留者照常;會殘留者於寫後回驗拋(限定回驗之欄亦驗該欄);須刪鍵者於寫入前拋', async () => {
+            // 規則(notePatch 檔頭【集合之 replace】)
+            const st = deepStore([{ id: 'n1', concepts: ['甲', '乙'], title: 'T' }], false)
+            const cur = { id: 'n1', concepts: ['甲', '乙'], title: 'T' }
+            assert.equal((await patchNoteRecord(st, cur, { title: 'T2' })).title, 'T2')
+            await assert.rejects(patchNoteRecord(st, cur, { concepts: ['丙'] }, { verify: [] }), /筆記 n1 之寫入後回驗不符（concepts）/)
+            st.writes.length = 0
+            await assert.rejects(patchNoteRecord(st, cur, { title: 'T3' }, { unset: ['concepts'] }), /刪除記錄之鍵需要 notes 集合之 replace 方法/)
+            assert.deepEqual(st.writes, [], '先於任何寫入')
         })
 
         it('回驗不符即拋(訊息含筆記 id、用途字樣與欄名);verify 可限定回驗之欄;現值無 id 即拋', async () => {
@@ -333,6 +363,24 @@ describe('unit-summarize-stores', function() {
             assert.equal(taxonomyVersion(taxonomyOf(R({ ...BASE, categories: ['其他', '風險', '方法'] }))), v1)
             assert.equal(taxonomyVersion(taxonomyOf(R({ ...BASE, guide: { summarize: { regime: '換句話' }, faith: { scope: '換句話' } } }))), v1)
             assert.notEqual(taxonomyVersion(taxonomyOf(R({ ...BASE, categoryHints: { 風險: ['回撤'] } }))), v1)
+        })
+
+        it('正準形依碼元序排序(不隨執行環境之地區設定與 ICU 版本而異):清單與對照之鍵;版本值固定', () => {
+            const MIX = {
+                categories: ['AI', 'finance', 'Other', 'data_science', 'data-mining', '統計', '其他'],
+                claimTypes: ['實證研究', 'Opinion', 'theory'],
+                evidenceLevels: ['高', '中', '低'],
+                categoryRenames: { machine: 'AI', Banking: 'finance' },
+                categoryRetire: ['misc', 'Legacy'],
+                categoryHints: { finance: ['risk', 'Alpha'], AI: ['neural', 'GPU'] },
+            }
+            const t = taxonomyOf(R(MIX))
+            assert.deepEqual(t.categories, ['AI', 'Other', 'data-mining', 'data_science', 'finance', '其他', '統計'], '大寫在小寫之前、連字號在底線之前、中文在英文之後')
+            assert.deepEqual([t.claimTypes, t.evidenceLevels, t.categoryRetire], [['Opinion', 'theory', '實證研究'], ['中', '低', '高'], ['Legacy', 'misc']])
+            assert.deepEqual([Object.keys(t.categoryRenames), Object.entries(t.categoryHints)], [['Banking', 'machine'], [['AI', ['GPU', 'neural']], ['finance', ['Alpha', 'risk']]]])
+            assert.deepEqual(Object.keys(taxonomyOf({ categoryRenames: { b: 'x', 甲: 'x', B: 'x', a: 'x' } }).categoryRenames), ['B', 'a', 'b', '甲'])
+            assert.deepEqual(taxonomyOf(R({})).categories, ['其他', '原理與概念', '工具與實作', '方法與技術', '模型與演算法', '流程與實務', '評估與驗證', '資料與指標', '風險與限制'])
+            assert.deepEqual([taxonomyVersion(taxonomyOf(R({}))), taxonomyVersion(t)], ['9c964a0ca07e', 'a00f245f50ef'], '值變動即使用者之狀態檔多一筆沿革')
         })
 
         it('首次只記錄(不排工作);新增 → AI 重判、改名 → 機械、退役 → AI 重判、未宣告之移除 → 守門(宣告或恢復後撤銷)', () => {
@@ -523,9 +571,19 @@ describe('unit-summarize-stores', function() {
             const o = { nowIso: '2026-10-04T10:00:00+08:00', capture: { browser: { perRun: 3 } } }
             const rp = p.refetchPatchOf({ id: 'd', textFrom: 'article', fetchTries: 2 }, MATERIAL[0], o)
             assert.deepEqual(rp, {
-                status: 'new', fetcher: 'browser', lastClass: 'render', refetchSkip: ['curl'], deferredAt: o.nowIso,
-                formatRefetches: 1, lastReason: 'material', lastError: `摘要回報素材問題（亂碼）：${MATERIAL[0]}`,
-                triage: null, triagedAt: null, triageTries: 0, summarizeTries: 0, skipReason: '',
+                status: 'new',
+                fetcher: 'browser',
+                lastClass: 'render',
+                refetchSkip: ['curl'],
+                deferredAt: o.nowIso,
+                formatRefetches: 1,
+                lastReason: 'material',
+                lastError: `摘要回報素材問題（亂碼）：${MATERIAL[0]}`,
+                triage: null,
+                triagedAt: null,
+                triageTries: 0,
+                summarizeTries: 0,
+                skipReason: '',
             })
             assert.equal(p.refetchPatchOf({ textFrom: 'article' }, TOPIC[0], o), null, '題材判斷')
             assert.equal(p.refetchPatchOf({ textFrom: 'article' }, ACCESS[0], o), null, '存取限制')

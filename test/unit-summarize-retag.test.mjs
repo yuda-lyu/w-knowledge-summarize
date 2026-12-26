@@ -574,6 +574,98 @@ describe('unit-summarize-retag', function() {
             const rows = [{ categoryRaw: '乙', title: '1' }, { categoryRaw: '甲', title: '2' }, { categoryRaw: '甲', title: '3' }, { categoryRaw: ' ', title: '4' }]
             assert.deepEqual(proposalsOf(rows, { top: 1, samples: 1 }), [{ raw: '甲', count: 2, samples: ['2'] }])
             assert.deepEqual(proposalsOf('x'), [])
+            // 同篇數者依碼元序(不隨執行環境之地區設定而異);top 截取者亦依此序
+            const tie = ['統計', 'b', '其他', 'B', 'a-1', 'a_1'].map((categoryRaw) => ({ categoryRaw }))
+            assert.deepEqual([proposalsOf(tie).map((x) => x.raw), proposalsOf(tie, { top: 1 }).map((x) => x.raw)], [['B', 'a-1', 'a_1', 'b', '其他', '統計'], ['B']])
+        })
+    })
+
+    // ══════════════════════════ 升版:分類法之排序改碼元序 ══════════════════════════
+    describe('升版:以排序改碼元序之前之狀態檔為起點', () => {
+        /** 改前版本所存之版本雜湊與清單次序(實跑改前程式所得,寫死) */
+        const OLD = {
+            '預設詞彙': {
+                vocab: {},
+                version: 'f9f2c7dd9fe1',
+                next: '9c964a0ca07e',
+                applied: {
+                    categories: ['工具與實作', '方法與技術', '其他', '流程與實務', '風險與限制', '原理與概念', '評估與驗證', '資料與指標', '模型與演算法'],
+                    claimTypes: ['教學示範', '理論模型', '實務經驗', '實證研究', '廠商內容', '觀點評論'],
+                    evidenceLevels: ['中', '低', '高'],
+                },
+            },
+            '中英混排、有改名退役與關鍵詞之宣告': {
+                vocab: {
+                    categories: ['AI', 'finance', 'Other', 'data_science', 'data-mining', '統計', '其他'],
+                    claimTypes: ['實證研究', 'Opinion', 'theory'],
+                    evidenceLevels: ['高', '中', '低'],
+                    categoryRenames: { machine: 'AI', Banking: 'finance' },
+                    categoryRetire: ['misc', 'Legacy'],
+                    categoryHints: { finance: ['risk', 'Alpha'], AI: ['neural', 'GPU'] },
+                },
+                version: 'b0cab0c008f7',
+                next: 'a00f245f50ef',
+                applied: {
+                    categories: ['其他', '統計', 'AI', 'data_science', 'data-mining', 'finance', 'Other'],
+                    claimTypes: ['實證研究', 'Opinion', 'theory'],
+                    evidenceLevels: ['中', '低', '高'],
+                },
+            },
+        }
+
+        for (const [name, { vocab, version, next, applied }] of Object.entries(OLD)) {
+            it(`${name}:狀態檔只多一筆沿革(工作 0、守門 0),AI 呼叫 0、重標工作 0,記錄與 md 不變;其後之輪不再增`, async () => {
+                const dir = `${TMP}/upgrade-${version}`
+                const file = `${dir}/state/${TAXONOMY_STATE_FILE}`
+                const T0 = '2026-10-01T10:00:00+08:00'
+                const guard = { field: 'category', name: '未宣告之舊類' }
+                const old = { version, applied, jobs: [], pending: [guard], mdStale: [], history: [{ at: T0, version, event: 'init' }], stateVersion: 1 }
+                fs.mkdirSync(path.dirname(file), { recursive: true })
+                fs.writeFileSync(file, JSON.stringify(old, null, 2))
+                const notes = seedRetagNotes(`${dir}/notes`, vocab, applied.categories.map((category, i) => ({ title: `筆記${i}`, category, claimType: applied.claimTypes[i % applied.claimTypes.length], evidenceLevel: '中' })))
+                const snap = async () => {
+                    const rows = await notes.select()
+                    return [JSON.stringify(rows), rows.map((n) => [fs.readFileSync(n.file, 'utf8'), fs.statSync(n.file).mtimeMs])]
+                }
+                const before = await snap()
+                assert.equal(before[1].length, applied.categories.length)
+                const run = () => runRetag({ notes, vocab, dir, callAI: async () => assert.fail('升版不得呼叫 AI') })
+                const r1 = await run()
+                const s1 = JSON.parse(fs.readFileSync(file, 'utf8'))
+                assert.deepEqual(s1.history, [...old.history, { at: NOW, from: version, version: next, event: 'change', jobs: 0, pending: 0 }])
+                assert.deepEqual([s1.version, s1.jobs, s1.pending, s1.mdStale], [next, [], [guard], []])
+                for (const k of Object.keys(applied)) assert.deepEqual([...s1.applied[k]].sort(), [...applied[k]].sort(), `${k} 之成員不變`)
+                assert.deepEqual([r1.r.detail.initialized, r1.r.detail.changed, r1.r.detail.aiJudged, r1.r.detail.mechChanged, r1.bag.has('notesTagChanged')], [false, 0, 0, 0, false])
+                assert.ok(!r1.logger.lines.some((l) => l.includes('排入重標工作')), r1.logger.lines.join('\n'))
+                assert.deepEqual(await snap(), before, '記錄、md 內容與修改時刻')
+                await run()
+                assert.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')).history, s1.history, '再跑不再增')
+                assert.deepEqual(await snap(), before)
+            })
+        }
+
+        it('升版時有未完之重標工作:工作照留(不重複、不作廢),續辦如常', async () => {
+            const { vocab, version, next, applied } = OLD['中英混排、有改名退役與關鍵詞之宣告']
+            const dir = `${TMP}/upgrade-jobs`
+            const file = `${dir}/state/${TAXONOMY_STATE_FILE}`
+            const T0 = '2026-10-01T10:00:00+08:00'
+            const job = { kind: 'rejudge', reason: 'requeue', category: 'finance', id: 'rejudge:requeue:finance', createdAt: T0, judged: [], fails: {} }
+            fs.mkdirSync(path.dirname(file), { recursive: true })
+            fs.writeFileSync(file, JSON.stringify({ version, applied, jobs: [job], pending: [], mdStale: [], history: [], stateVersion: 1 }))
+            const notes = seedRetagNotes(`${dir}/notes`, vocab, [{ title: '甲', category: 'finance' }, { title: '乙', category: 'AI' }])
+            let n = 0
+            const r = await runRetag({
+                notes,
+                vocab,
+                dir,
+                callAI: async () => {
+                    n++
+                    return { ok: true, data: [{ index: 1, category: 'finance' }] }
+                }
+            })
+            const s = JSON.parse(fs.readFileSync(file, 'utf8'))
+            assert.deepEqual([n, r.r.detail.aiJudged, r.r.detail.jobsDone, s.jobs, s.version], [1, 1, 1, [], next])
+            assert.deepEqual(s.history.map((h) => [h.event, h.jobs, h.job]), [['change', 0, undefined], ['done', undefined, job.id]])
         })
     })
 

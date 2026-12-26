@@ -47,15 +47,19 @@
 //   (第一席同步拋出 → 執行器不呼叫第二席)。
 
 import isobj from 'wsemi/src/isobj.mjs'
+import isarr from 'wsemi/src/isarr.mjs'
+import isstr from 'wsemi/src/isstr.mjs'
+import isfun from 'wsemi/src/isfun.mjs'
+import isestr from 'wsemi/src/isestr.mjs'
+import getErrorMessage from 'wsemi/src/getErrorMessage.mjs'
 import {
     defineMw, applyTaps, makeMsg, count, runChainOverMsgs, stdReport, stageFields, saveClues, byRetryTierFifo, oneline, queueAge, cutAtChar,
-    listHolds, putHold, resolveHold, holdKey, retryRequestedOf, createPromptFpCache, stageReserveGateOf, captureCallMsOf, reservedAiCallOf,
+    listHolds, putHold, resolveHold, holdKey, retryRequestedOf, createPromptFpCache, stageReserveGateOf, captureCallMsOf, reservedAiCallOf
 } from '../core/capturePackage.mjs'
 import { PANEL_WHY, PANEL_WHY_LABELS } from '../core/standards/panel.mjs'
 import { conceptVocabulary, tagSuspects } from '../core/vocab/conceptGroups.mjs'
 import { runAiBatchStage } from '../core/stages/aiBatchStage.mjs'
 import { reserveFnOf } from '../core/stages/stageReserve.mjs'
-import { writeMd } from '../core/md/md.mjs'
 import { SS14_OBJECT, runFaithCheck, checkFaithChecks } from '../standards/faithCheck.mjs'
 import { gateNoteItem } from '../standards/noteGate.mjs'
 import { normalizeNoteItem } from '../standards/noteNormalize.mjs'
@@ -64,12 +68,14 @@ import { checkNote, noteFeedbackOf } from '../standards/noteStandards.mjs'
 import { createMaterialPolicy } from '../stores/materialPolicy.mjs'
 import { packDocsByChars } from '../stores/packByChars.mjs'
 import { contractOf } from '../stores/noteBuild.mjs'
+import { writeNewNoteFile } from '../stores/noteFile.mjs'
 import { NOTE_WRITE_STAGE, noteProducedOf, withProducedFront } from '../stores/noteProduced.mjs'
 import { summarizeBenchRole } from '../bench/summarizeBench.mjs'
 import { knownConceptOf } from '../stores/knownConcepts.mjs'
 import { putDocHold, escalateDocHolds, resolveDocHolds, noteHoldDeadlineOf } from '../stores/noteHolds.mjs'
 import { SUMMARIZE_DOC_STATUS, SUMMARIZE_SKIP_KIND, triageReadyOf } from '../stores/docStatus.mjs'
-import { SUMMARIZE_DEFAULT, triageEnabledOf, summarizeFeatureProblems } from '../core/summarizeSettings.mjs'
+import { strictReader, settingsSection, settingsReader, enabledOf, countOf, boolOf, funOf, strListOf, statusesOf } from '../core/strictOpts.mjs'
+import { SUMMARIZE_DEFAULT, triageEnabledOf, summarizeFeatureProblems, summarizeSeatOf } from '../core/summarizeSettings.mjs'
 
 /**
  * 忠實性覆核判不了之待判(SS14)之下一步:首次由管線下輪重摘重判;同一待判仍未結而再判不了 → 使用者以本套件之待判處置 API 判讀
@@ -86,9 +92,10 @@ export const FAITH_HOLD_NEXT = Object.freeze({
  *
  * 讀 msg.data(doc.id、_aiItem、_domain);不寫 msg.data(線索寫入 stores.frontier);不短路(恆呼叫 next)
  *
- * @param {Object} [opt={}] 輸入設定物件，非物件則視為{}
- * @param {Array} [opt.clueTypes] 輸入線索型別白名單，傳給 saveClues
+ * @param {Object} [opt={}] 輸入設定物件
+ * @param {Array} [opt.clueTypes] 輸入線索型別白名單(非空字串之陣列)，傳給 saveClues;未給用抓取套件之預設
  * @returns {Object} 回傳 defineMw 產物
+ * @throws {Error} opt 給了而非一般物件、或 opt.clueTypes 給了而非非空字串之陣列時拋出
  * @example
  * let rows = []
  * let frontier = {
@@ -106,9 +113,7 @@ export const FAITH_HOLD_NEXT = Object.freeze({
 export const mwSaveClues = (opt = {}) => {
 
     //check
-    if (!isobj(opt)) {
-        opt = {}
-    }
+    const clueTypes = strListOf(strictReader('mwSaveClues', opt), 'clueTypes')
 
     return defineMw({
         name: 'saveClues',
@@ -121,7 +126,9 @@ export const mwSaveClues = (opt = {}) => {
             //   線索之格式、網址須見於材料(標題＋正文＋本文件網址)、值轉正體等檢核在抓取套件之 saveClues
             const doc = msg.data.doc
             const clue = await saveClues(stores.frontier, explore, {
-                types: opt.clueTypes, nowIso: clock.iso8(), fromRef: `${item.relevant ? 'doc' : 'skip'}:${doc.id}`,
+                types: clueTypes,
+                nowIso: clock.iso8(),
+                fromRef: `${item.relevant ? 'doc' : 'skip'}:${doc.id}`,
                 groundText: [doc.title, doc.text || doc.feedText || '', doc.url, doc.finalUrl].filter(Boolean).join('\n'),
                 locale: ctx.deps.locale,
             })
@@ -212,7 +219,7 @@ export const mwRenderNote = () => defineMw({
         const md = isobj(n.md) ? n.md : null
         // 可疑標籤(括號說明／英文對照、一個標籤擠多個概念):只計數與記錄,不改資料——量測提示詞之「一標籤一概念」是否有效,
         //   存量之清理由使用方以 suggestConceptRenames 之候選人審
-        const sus = tagSuspects(Array.isArray(n.concepts) ? n.concepts : [])
+        const sus = tagSuspects(isarr(n.concepts) ? n.concepts : [])
         if (sus.length) {
             count(msg, 'tagSuspect', sus.length)
             ctx.log.info(`摘要標籤可疑[${n.record.id}]：${sus.map((x) => `「${oneline(x.tag, null)}」`).join('、')}（括號說明或多概念；只計數，清理見 suggestConceptRenames）`)
@@ -223,10 +230,10 @@ export const mwRenderNote = () => defineMw({
             ctx.log.info(`摘要分類[${n.record.id}]：「${oneline(n.categoryRaw, null)}」不在分類清單，落「${oneline(n.category, null)}」（原值存 categoryRaw）`)
         }
         // 納入閘之修正紀錄(正規化、逐條移除;檔頭【納入閘】)隨筆記記錄留存備查
-        const fixes = Array.isArray(msg.data._fixes) ? msg.data._fixes : []
+        const fixes = isarr(msg.data._fixes) ? msg.data._fixes : []
         const record = fixes.length ? { ...n.record, stdFixes: fixes.slice(0, 20).map((x) => oneline(x, 120)) } : n.record
         if (fixes.length) count(msg, 'stdFixed')
-        msg.data._note = { slug: n.record.id, file: md?.file || '', nowIso: n.nowIso || nowIso, front: md?.front || {}, body: md?.body || '', md, text: typeof n.text === 'string' ? n.text : '', record }
+        msg.data._note = { slug: n.record.id, file: md?.file || '', nowIso: n.nowIso || nowIso, front: md?.front || {}, body: md?.body || '', md, text: isstr(n.text) ? n.text : '', record }
         return next(msg)
     },
 })
@@ -253,7 +260,7 @@ export const mwGateNote = () => defineMw({
     name: 'gateNote',
     handle: async (msg, ctx, next) => {
         const { _note: n, _domain: domain, _source: source } = msg.data
-        const rs = checkNote({ front: n.front, body: n.body, record: n.record, text: n.text }, { vocab: domain.vocab, material: typeof source === 'string' ? source : undefined, only: contractOf(domain).standards, locale: ctx.deps.locale })
+        const rs = checkNote({ front: n.front, body: n.body, record: n.record, text: n.text }, { vocab: domain.vocab, material: isstr(source) ? source : undefined, only: contractOf(domain).standards, locale: ctx.deps.locale })
         const bad = rs.filter((r) => r.status === 'violation' || r.status === 'undetermined')
         if (bad.length) {
             msg.data._stdReject = bad.map((r) => `${r.std} ${r.detail}`)
@@ -273,7 +280,8 @@ export const mwGateNote = () => defineMw({
  * 讀 msg.data._note({ file, front, body, md, record })、_provenance(選;階段給之 { stamp, seat, provider, promptFp?}——有且 provider 非空時,新建之記錄加 produced／
  * producedHistory／producedHistoryDropped、md front matter 加 produced_stamp／produced_stage／produced_provider 純量鍵;見 stores/noteProduced);
  * 寫 msg.data._note.slug(既有筆記時改為其 id;宿主落地回 id 時為之)、_note.existing、(有產出鏈時)_note.record／_note.md;
- * 落地為 md 檔(有 md 時)與 stores.notes,或交 opt.sink;不短路(恆呼叫 next)
+ * 落地為 md 檔(有 md 時)與 stores.notes,或交 opt.sink;不短路(恆呼叫 next)。md 之路徑上已有檔案者不覆寫:沒有筆記記錄指向它即同夾改名為
+ * <原檔名>.orphan-<時刻> 保留(計 mdOrphaned、WARN 列明)再寫新檔;有他篇之記錄指向它、或改名失敗即拋錯而不寫不入庫(stores/noteFile)
  *
  * @param {Object} [opt={}] 輸入子階段 opts,非物件則回退為 {}
  * @param {Function} [opt.sink] 輸入宿主落地 async ({ record, md, doc, ctx }) => { ok?, id? }:給了即不寫檔、不入庫(既有筆記判定仍以 stores.notes),
@@ -305,9 +313,7 @@ export const mwGateNote = () => defineMw({
 export const mwPersistNote = (opt = {}) => {
 
     //check
-    if (!isobj(opt)) {
-        opt = {}
-    }
+    const sink = funOf(strictReader('mwPersistNote', opt), 'sink')
 
     return defineMw({
         name: 'persistNote',
@@ -331,13 +337,21 @@ export const mwPersistNote = (opt = {}) => {
                 n.record = { ...n.record, ...prod.patch }
                 if (n.md) n.md = { ...n.md, front: withProducedFront(n.md.front, prod.produced) }
             }
-            if (typeof opt.sink === 'function') {
-                const r = await opt.sink({ record: n.record, md: n.md, doc, ctx })
-                if (isobj(r) && typeof r.id === 'string' && r.id) n.slug = r.id
+            if (sink) {
+                const r = await sink({ record: n.record, md: n.md, doc, ctx })
+                if (isobj(r) && isstr(r.id) && r.id) n.slug = r.id
                 count(msg, 'notes', 1)
                 return next(msg)
             }
-            if (n.md) writeMd(n.md.file, n.md.front, n.md.body)
+            if (n.md) {
+                await writeNewNoteFile(stores.notes, n.md.file, n.md, {
+                    nowIso: n.nowIso,
+                    onMoved: ({ from, to }) => {
+                        count(msg, 'mdOrphaned')
+                        ctx.log.warn(`摘要：筆記檔 ${from} 已存在而沒有筆記記錄指向它，已改名保留為 ${to}，另寫新檔（內容請自行檢視後併回或刪除）`)
+                    },
+                })
+            }
             const ins = await stores.notes.insertNew([n.record])
             count(msg, 'notes', ins.addCount)
             return next(msg)
@@ -375,10 +389,14 @@ export const mwMarkDoc = () => defineMw({
 /**
  * 摘要子階段:佇列→批次 AI 摘要→逐項動作鏈→線索回收。hook 錨點:summarize.summarize.{saveClues, skipGate, renderNote, gateNote, persistNote, markDoc}
  *
- * @param {Object} [opt={}] 輸入設定物件，非物件則視為{}
- * @param {Array} [opt.chain] 輸入自組動作鏈(defineMw 產物陣列)，未給則以 tap 組裝預設鏈
+ * 決定範圍、停止條件、批量與開關之鍵(docsPerBatch、parallel、rounds、maxTries、triesField、statuses、clueTypes、enabled、requireTriage、packByChars、repair、
+ *   faithCheck、sink)給了而無效即於建構時拋,不改用設定或預設;整數收十進位數字字串。設定(settings.summarize 之 docsPerCall、rounds、charsPerDoc、
+ *   standards.faithCheck.maxTries、refetch.max 與 settings.ai.parallel)同一判準,於開工前(讀集合、呼叫 AI 之前)驗,opt 給了者不讀設定
+ *
+ * @param {Object} [opt={}] 輸入設定物件
+ * @param {Array} [opt.chain] 輸入自組動作鏈(defineMw 產物陣列)，未給則以 tap 組裝預設鏈；給了則 tap、clueTypes、sink 不起作用(仍於建構時驗)
  * @param {Object} [opt.tap] 輸入認名掛載規格(applyTaps 之 taps)
- * @param {Object} [opt.domain] 輸入整組置換之摘要領域物件，未給則用 ctx.deps.domains.summarize
+ * @param {Object} [opt.domain] 輸入整組置換之摘要領域物件(buildPrompt、buildRepairPrompt、buildFaithCheckPrompt 可回傳 Promise,其餘函數為同步)，未給則用 ctx.deps.domains.summarize
  * @param {Function} [opt.callAI] 輸入覆寫之 AI 呼叫函數 (prompt, check, callOpt) => Promise，未給則用 ai.callJson;callOpt 同正式呼叫:
  *   摘要為 { shouldStop, budgetMs, acceptTruncated:true, avoid? }(席位 spec 由正式呼叫補;avoid 只在末次重試且有曾產出不合格者時給),
  *   修補為 { spec, segment:'summarizeRepair', shouldStop, budgetMs },忠實性覆核為 { spec, segment:'summarizeFaith', shouldStop, budgetMs }
@@ -400,7 +418,7 @@ export const mwMarkDoc = () => defineMw({
  *   扣保留後剩餘 ≥ 該席位一次呼叫之估計(鏈首家之單次逾時),否則不開工／不再開輪(文件留 raw 池待下輪、detail.deferred:true;修補與覆核不成立 → 本批不套用、不記 tries),
  *   每次 AI 呼叫以「剩餘−保留」封頂;由組裝者注入(如後段工作之最低時間),本段不讀他工作之設定。未給(或 null)則取每輪依賴之 ctx.deps.reserveMs,皆未給為 0(行為不變);明給 0 優先於依賴
  * @returns {Object} 回傳 stage 物件 { name, run }(階段契約欄位 enabled／when 等見抓取套件之 stageFields)
- * @throws {Error} opt.reserveMs 非非負毫秒數亦非函數時拋出(deps.reserveMs 不合、函數回傳不合者於該輪執行期拋出)
+ * @throws {Error} opt 給了而非一般物件、上列之鍵給了而無效(invalid opt.<鍵>: …;設定者於執行期拋 invalid settings.…)、opt.reserveMs 非非負毫秒數亦非函數時拋出(deps.reserveMs 不合、函數回傳不合者於該輪執行期拋出)
  * @example
  * import fs from 'fs'
  * import os from 'os'
@@ -431,14 +449,28 @@ export const mwMarkDoc = () => defineMw({
 export function stageSummarize(opt = {}) {
 
     //check
-    if (!isobj(opt)) {
-        opt = {}
+    const rd = strictReader('stageSummarize', opt)
+    opt = opt ?? {}
+    const own = {
+        docsPerBatch: countOf(rd, 'docsPerBatch', null),
+        parallel: countOf(rd, 'parallel', null),
+        rounds: countOf(rd, 'rounds', null, 0),
+        maxTries: countOf(rd, 'maxTries', 3),
+        triesField: rd.strict('triesField', 'summarizeTries', isestr, 'a non-empty string'),
+        requireTriage: boolOf(rd, 'requireTriage', null),
+        packByChars: boolOf(rd, 'packByChars', true),
+        repair: boolOf(rd, 'repair', null),
+        faithCheck: boolOf(rd, 'faithCheck', null),
+        statuses: statusesOf(rd),
     }
+    boolOf(rd, 'enabled', null) // 由階段執行器讀(stageFields 原樣帶出);無效者不得視為啟用
 
-    const chain = opt.chain || applyTaps(
+    // 自組鏈給了者,內建鏈(含 clueTypes、sink)與 tap 不起作用而仍照建:其餘選項給錯者一樣於建構時拋
+    const builtin = applyTaps(
         [mwSaveClues(opt), mwSkipGate(opt), mwRenderNote(opt), mwGateNote(opt), mwPersistNote(opt), mwMarkDoc(opt)],
         opt.tap, { chainName: 'summarize.summarize' },
     )
+    const chain = rd.strict('chain', null, isarr, 'an array') ?? builtin
     // 保留時間:opt 明給者優先(建構即檢核);未給者每輪取 ctx.deps.reserveMs(組裝者之依賴);取值規則同重標(core/stages/stageReserve)
     const reserveFn = reserveFnOf(opt, 'stageSummarize')
 
@@ -455,7 +487,7 @@ export function stageSummarize(opt = {}) {
             const secs = (ms) => Math.round(ms / 1000)
             /** 該席位一次呼叫之估計(鏈首家之單次逾時,抓取套件之 captureCallMsOf);保留為 0 時恆 0(不加開工門檻) */
             const callMsOf = (seat) => (gate.keep > 0 ? captureCallMsOf(settings, seat) : 0)
-            const mainMs = callMsOf(settings.summarize?.ai)
+            const mainMs = callMsOf(summarizeSeatOf(settings.summarize))
             // 無待摘要者(池空、或只取已預篩放行而皆未放行)時不加一次呼叫之門檻:只看整輪是否逾期(不因保留而讓空轉的批次調度回報 stopped、WARN);
             //   摘要席之進門門檻(主呼叫與修補)同此
             let idle = false
@@ -478,9 +510,20 @@ export function stageSummarize(opt = {}) {
             }, gate, { firstMs })
             let deferred = false // 因扣保留後時間不足而未開工、提前結束或本批不套用(文件留 raw 池待下輪)
             let reviewCut = false // 修補或忠實性覆核曾因扣保留後時間不足而拒絕送出(本批不套用、不記 tries)
-            const st = { pending: SUMMARIZE_DOC_STATUS.pending, failed: SUMMARIZE_DOC_STATUS.failed, ...(opt.statuses || {}) }
-            const triesField = opt.triesField || 'summarizeTries'
-            const maxTries = opt.maxTries ?? 3
+            const st = { pending: SUMMARIZE_DOC_STATUS.pending, failed: SUMMARIZE_DOC_STATUS.failed, ...own.statuses }
+            const { triesField, maxTries } = own
+            // 容量、字數預算與停止條件:opt 優先(建構時已驗),未給取設定;設定給了而無效即於讀集合與呼叫 AI 之前拋(core/strictOpts)
+            const rs = settingsReader('stageSummarize', settings, 'summarize')
+            const batchSize = own.docsPerBatch ?? countOf(rs, 'docsPerCall')
+            const parallel = own.parallel ?? countOf(settingsReader('stageSummarize', settings, 'ai'), 'parallel')
+            const rounds = own.rounds ?? countOf(rs, 'rounds', undefined, 0)
+            const charsPerDoc = countOf(rs, 'charsPerDoc', SUMMARIZE_DEFAULT.charsPerDoc)
+            const faithMax = countOf(settingsReader('stageSummarize', settings, 'summarize.standards.faithCheck'), 'maxTries', SUMMARIZE_DEFAULT.standards.faithCheck.maxTries)
+            settingsSection('stageSummarize', settings, 'capture') // 素材退回時讀之(skipGate):先於讀集合驗
+            const faithSeats = settingsSection('stageSummarize', settings, 'summarize.standards.faithCheck.ai') ?? {}
+            const faithOn = own.faithCheck ?? enabledOf('stageSummarize', settings, 'summarize.standards.faithCheck')
+            const repairOn = own.repair ?? enabledOf('stageSummarize', settings, 'summarize.standards.repair')
+            const material = opt.material || createMaterialPolicy({ patterns: settingsSection('stageSummarize', settings, 'summarize.refetch')?.patterns, max: countOf(settingsReader('stageSummarize', settings, 'summarize.refetch'), 'max', undefined, 0) })
             const holds = stores.holds || null
             // 本批驗證之不合格原因({ reasons, std })與套用前修補之閘結果:每批開始時清空——同一輪後續 round 重取同一篇時不沿用前批之判定
             const problemsByDoc = new Map()
@@ -562,17 +605,12 @@ export function stageSummarize(opt = {}) {
         typeof it.index === 'number' && it.index >= 1 && it.index <= cnt &&
         typeof it.relevant === 'boolean'
 
-            const batchSize = opt.docsPerBatch ?? settings.summarize.docsPerCall
-            const parallel = opt.parallel ?? settings.ai.parallel
-            const rounds = opt.rounds ?? settings.summarize.rounds
             // 預篩接縫(stages/triageStage):啟用(設定解析之預設 true)時只摘要已放行者(triage 為 relevant);未預篩者等預篩,攔下者已轉 skip。
             //   未經設定解析之裸設定視為未啟用,與預篩段同一判準
-            const requireTriage = opt.requireTriage ?? triageEnabledOf(settings.summarize)
+            const requireTriage = own.requireTriage ?? triageEnabledOf(settingsSection('stageSummarize', settings, 'summarize'))
             const ready = (d) => !requireTriage || triageReadyOf(d)
-            const material = opt.material || createMaterialPolicy({ patterns: settings.summarize?.refetch?.patterns, max: settings.summarize?.refetch?.max })
 
             // 依字數打包(檔頭【長文】;規則在 stores/packByChars,與評分題組共用):每批篇數 ≤ batchSize、字數 ≤ batchSize×charsPerDoc
-            const charsPerDoc = settings.summarize?.charsPerDoc ?? SUMMARIZE_DEFAULT.charsPerDoc
             const budgetById = new Map() // doc.id → 本篇送入 AI 之字數上限(buildPrompt 之 budgets、處理範圍皆讀它)
             /**
              * 依池之順序貪婪裝批;各篇預算記入 budgetById
@@ -597,7 +635,7 @@ export function stageSummarize(opt = {}) {
             }
             // 產出鏈之提示詞指紋(stores/noteProduced;抓取套件之 createPromptFpCache,一個實例＝本輪本段;評比機制之同一算法:摘要角色之內建題組以現行詞彙與批量組出之
             //   提示詞,每輪只算一次,首次寫筆記時才算);算不出(題組檔讀不到等)或無題組者省略該欄,不拖垮寫入
-            const fpCache = createPromptFpCache({ onFail: (id, e) => log.info(`摘要：提示詞指紋算不出（${id}：${oneline(e?.message, 80)}），產出鏈省略 promptFp`) })
+            const fpCache = createPromptFpCache({ onFail: (id, e) => log.info(`摘要：提示詞指紋算不出（${id}：${oneline(getErrorMessage(e), 80)}），產出鏈省略 promptFp`) })
             let fpMemo = null
             const promptFpOnce = () => {
                 if (!fpMemo) {
@@ -606,7 +644,7 @@ export function stageSummarize(opt = {}) {
                         v = fpCache.promptFpOf(summarizeBenchRole, { vocab: domain.vocab, roleOpt: { docsPerCall: batchSize, charsPerDoc } })
                     }
                     catch (e) {
-                        log.info(`摘要：提示詞指紋算不出（${oneline(e?.message, 80)}），產出鏈省略 promptFp`)
+                        log.info(`摘要：提示詞指紋算不出（${oneline(getErrorMessage(e), 80)}），產出鏈省略 promptFp`)
                     }
                     fpMemo = { v }
                 }
@@ -636,7 +674,7 @@ export function stageSummarize(opt = {}) {
             const sourceOf = (doc) => `${doc.title || ''}\n${String(doc.text || doc.feedText || '').slice(0, budgetById.has(doc.id) ? budgetById.get(doc.id) : charsPerDoc)}`
             let stdInvalid = 0 // 驗證即不合格(未進逐項鏈)而落帳之篇數
             // 擠標籤之拆分條件(SS6;檔頭):本輪有待摘要者才讀既有概念(全表讀筆記與核心一次)
-            const knownConcept = typeof opt.knownConcept === 'function' ? opt.knownConcept : (readyCount > 0 && !startDeferred ? await knownConceptOf(stores) : () => false)
+            const knownConcept = isfun(opt.knownConcept) ? opt.knownConcept : (readyCount > 0 && !startDeferred ? await knownConceptOf(stores) : () => false)
             // 產物契約(stores/noteBuild 檔頭):納入閘之欄位判定、組裝與落地前之標準皆依之;形狀不合即於開工前拋
             const contract = contractOf(domain)
             // 語言設定(每輪依賴 deps.locale;抓取套件之 core/locale):納入閘之轉正體與修補之正規化依之
@@ -645,13 +683,8 @@ export function stageSummarize(opt = {}) {
 
             // 忠實性覆核(檢定標準 SS14;檔頭)與欄位定向修補呼叫(SS2／SS4;檔頭):開啟之功能所需之席位與 domain 成員以功能表單一判定
             //   (子階段之選項覆寫設定之開關;覆核兩席必填、修補須 domain.buildRepairPrompt);使用者對待判之重試／豁免於選池前落實
-            const faithCfg = settings.summarize?.standards?.faithCheck || {}
-            const faithSeats = isobj(faithCfg.ai) ? faithCfg.ai : {}
-            const faithOn = (opt.faithCheck ?? faithCfg.enabled) === true
-            const repairOn = (opt.repair ?? settings.summarize?.standards?.repair?.enabled) === true
             const featureProblems = summarizeFeatureProblems(settings, domain, { enabled: [...(repairOn ? ['repair'] : []), ...(faithOn ? ['faithCheck'] : [])] })
             if (featureProblems.length) throw new Error(featureProblems.join('；'))
-            const faithMax = Number.isInteger(faithCfg.maxTries) && faithCfg.maxTries > 0 ? faithCfg.maxTries : SUMMARIZE_DEFAULT.standards.faithCheck.maxTries
             const fc = { faithChecked: 0, faithRejected: 0, faithHeld: 0, faithRetry: 0, faithCalls: 0, faithResolved: 0, faithWaived: 0 }
             if (faithOn && holds) {
                 for (const h of await listHolds(holds, { object: SS14_OBJECT, std: 'SS14' })) {
@@ -710,7 +743,7 @@ export function stageSummarize(opt = {}) {
                         if (gate.keep > 0 && !gate.expired()) reviewRefused('摘要修補呼叫', mainMs)
                         return { stopped: true }
                     }
-                    const res = await callRepair(domain.buildRepairPrompt({ material, item: n0.item, problems }))
+                    const res = await callRepair(await domain.buildRepairPrompt({ material, item: n0.item, problems }))
                     if (res?.skipped) {
                         if (gate.keep > 0 && gate.shouldStop(mainMs) && !gate.expired()) reviewRefused('摘要修補呼叫', mainMs)
                         return { stopped: true }
@@ -745,20 +778,22 @@ export function stageSummarize(opt = {}) {
                 ? async (entries) => {
                     const todo = entries.filter((e) => !e.target.faithWaived)
                     if (!todo.length) return {}
-                    // 第一、二席並行送出:保留生效時先以兩席估計之較大者判一次——兩席同進退(否則一席送出、另一席被拒,送出者白耗而整頁丟棄)
-                    if (gate.keep > 0) {
-                        const need = Math.max(callMsOf(faithSeats.first), callMsOf(faithSeats.second))
-                        if (gate.shouldStop(need)) {
-                            if (!gate.expired()) reviewRefused('摘要忠實性覆核', need)
-                            return { stopped: true }
-                        }
+                    // 第一、二席並行送出:保留生效時以兩席估計之較大者判——兩席同進退(否則一席送出、另一席被拒,送出者白耗而整頁丟棄)。
+                    //   開始時判一次;兩份提示詞組好後、送出第一席前再判一次(提示詞函數可回傳 Promise,其間時間會流逝),第二席沿用該次結果
+                    const pairMs = Math.max(callMsOf(faithSeats.first), callMsOf(faithSeats.second))
+                    const refusedFor = (ms) => {
+                        if (!(gate.keep > 0 && gate.shouldStop(ms))) return false
+                        if (!gate.expired()) reviewRefused('摘要忠實性覆核', ms)
+                        return true
                     }
+                    if (refusedFor(pairMs)) return { stopped: true }
+                    let pairRefused = false
                     // 不包成 async:同步拋出者原樣拋出(執行器據以不呼叫第二席;保留為 0 時回傳值即原呼叫之回傳值)
                     const call = (seatKey, seat, prompt) => {
                         // 各席用自己之估計;送出前判(兩次送出之間時間已過):不成立 → 同調度層之略過(skipped),覆核中止、本批不套用、不記 tries
                         const ms = callMsOf(seat)
-                        if (gate.keep > 0 && gate.shouldStop(ms)) {
-                            if (!gate.expired()) reviewRefused('摘要忠實性覆核', ms)
+                        if (seatKey === 'first') pairRefused = refusedFor(pairMs)
+                        if (pairRefused || refusedFor(ms)) {
                             return { ok: false, data: null, error: '扣保留時間後剩餘不足一次呼叫', providerId: '', attempts: 0, skipped: true, errors: [] }
                         }
                         // 經扣保留之包裝(非 async:同步拋出原樣拋出):進門以本席之估計、遞補鏈內以續派門檻判停(上之事前判定與下之延後歸因為本段所有);
@@ -876,7 +911,9 @@ export function stageSummarize(opt = {}) {
                 return true
             }
 
-            const r = startDeferred ? { applied: {}, failedBatches: 0, missed: 0, chainFailed: 0, aiCalls: 0, aiAttempts: 0, aborted: false, stopped: true, rounds: 0 } : await runAiBatchStage({
+            // 不開工者之批次結果(與 runAiBatchStage 之回傳同形)
+            const notRun = startDeferred ? { applied: {}, failedBatches: 0, missed: 0, chainFailed: 0, aiCalls: 0, aiAttempts: 0, aborted: false, stopped: true, rounds: 0 } : null
+            const r = notRun || await runAiBatchStage({
                 log,
                 batchSize,
                 parallel,
@@ -887,11 +924,11 @@ export function stageSummarize(opt = {}) {
                 //   (使用者要求重試或豁免後清除)
                 pickPool: async (limit) => (await stores.docs.select({ status: st.pending })).filter(ready).filter((d) => !d.faithHold).sort(byRetryTierFifo(triesField)).slice(0, limit),
                 // opt.packByChars:false 回到每批固定 batchSize 篇、每篇截 summarizeCharsPerDoc(此時 budgets 未給)
-                packBatches: opt.packByChars === false ? null : packByChars,
-                buildPrompt: async (batch) => domain.buildPrompt(batch, await conceptVocabulary(stores.notes), opt.packByChars === false ? {} : { budgets: batch.map((d) => budgetById.get(d.id)) }),
+                packBatches: own.packByChars ? packByChars : null,
+                buildPrompt: async (batch) => domain.buildPrompt(batch, await conceptVocabulary(stores.notes), own.packByChars ? { budgets: batch.map((d) => budgetById.get(d.id)) } : {}),
                 // 整批無任何合格項 → 判此家輸出不合格(調度層據以遞補下一家);合格與否含納入閘(正規化後之硬性欄位與數字紮根)。
                 //   修補開啟時,形狀合格而未過閘者亦算合格(交套用前之修補呼叫,不以遞補整批重摘;itemOk)
-                checkResult: (data, batch) => Array.isArray(data) && data.length > 0 && data.some((it) => itemOk(it, batch)),
+                checkResult: (data, batch) => isarr(data) && data.length > 0 && data.some((it) => itemOk(it, batch)),
                 isValidItem: (it, batch) => itemOk(it, batch),
                 indexOf: (it) => it.index,
                 callAI,
@@ -910,7 +947,7 @@ export function stageSummarize(opt = {}) {
                         await bumpChainTries(doc, `逐項鏈異常：${oneline(r.errors.join('；'), 150)}`)
                         return { ...r.stats, _chainFailed: true } // harness:不算進度、計 chainFailed
                     }
-                    if (Array.isArray(msg.data._stdReject)) {
+                    if (isarr(msg.data._stdReject)) {
                         const why = msg.data._stdReject.join('；')
                         await bumpTries(doc, `未達檢定標準：${oneline(why, 150)}`, { providerId: meta.providerId, feedback: msg.data._stdFeedback || why, std: msg.data._stdRejectStd || String(msg.data._stdReject[0] || '').split(' ')[0] })
                     }
@@ -964,6 +1001,8 @@ export function stageSummarize(opt = {}) {
                     processed: r.applied.processed || 0,
                     notes: r.applied.notes || 0,
                     notesExisting: r.applied.notesExisting || 0,
+                    // 落地時同名之檔已存在而沒有記錄指向、改名保留者(有才附)
+                    ...(r.applied.mdOrphaned ? { mdOrphaned: r.applied.mdOrphaned } : {}),
                     skipped: r.applied.skipped || 0,
                     materialRefetch: r.applied.materialRefetch || 0,
                     truncated: r.applied.truncated || 0,

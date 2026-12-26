@@ -30,8 +30,10 @@
 //   延後歸因(confirmCut)由本段保留。
 
 import isobj from 'wsemi/src/isobj.mjs'
+import isarr from 'wsemi/src/isarr.mjs'
 import { decidePanel, needThird, PANEL_WHY, PANEL_WHY_LABELS } from '../core/standards/panel.mjs'
-import { defineMw, applyTaps, makeMsg, count, runChainOverMsgs, stdReport, stageFields, byRetryTierFifo, oneline, stageReserveGateOf, captureCallMsOf, reservedAiCallOf } from '../core/capturePackage.mjs'
+import { defineMw, applyTaps, makeMsg, count, runChainOverMsgs, stdReport, stageFields, byRetryTierFifo, oneline, stageReserveGateOf, captureCallMsOf, reservedAiCallOf, cmp } from '../core/capturePackage.mjs'
+import { strictReader, settingsSection, settingsReader, enabledOf, countOf, boolOf, funOf, statusesOf } from '../core/strictOpts.mjs'
 import { SUMMARIZE_DEFAULT, triageEnabledOf, summarizeFeatureProblems, summarizeSeatOf } from '../core/summarizeSettings.mjs'
 import { pickSummarizeVocab } from '../core/vocab/summarizeVocab.mjs'
 import { runAiBatchStage } from '../core/stages/aiBatchStage.mjs'
@@ -95,10 +97,13 @@ export const mwSettleTriage = () => defineMw({
 /**
  * 預篩子階段:raw 文件之標題＋開頭片段 → 放行／攔下,摘要只讀放行者。hook 錨點:summarize.triage.settleTriage
  *
- * @param {Object} [opt={}] 輸入設定物件，非物件則視為{}
- * @param {Array} [opt.chain] 輸入自組動作鏈(defineMw 產物陣列)，未給則以 tap 組裝預設鏈
+ * 決定範圍、停止條件與批量之鍵(docsPerBatch、parallel、rounds、maxTries、statuses、enabled、confirm、rank)給了而無效即於建構時拋,不改用設定或預設;
+ *   整數收十進位數字字串。設定(settings.summarize.triage、.refetch.max、settings.ai.parallel)同一判準,於開工前(讀集合、呼叫 AI 之前)驗,opt 給了者不讀設定
+ *
+ * @param {Object} [opt={}] 輸入設定物件
+ * @param {Array} [opt.chain] 輸入自組動作鏈(defineMw 產物陣列)，未給則以 tap 組裝預設鏈；給了則 tap 不起作用(仍於建構時驗)
  * @param {Object} [opt.tap] 輸入認名掛載規格(applyTaps 之 taps)
- * @param {Object} [opt.domain] 輸入整組置換之預篩領域物件(buildPrompt/isValidItem/reasonOf)，未給則用 ctx.deps.domains.triage
+ * @param {Object} [opt.domain] 輸入整組置換之預篩領域物件(buildPrompt〔可回傳 Promise〕/isValidItem/reasonOf)，未給則用 ctx.deps.domains.triage
  * @param {Function} [opt.callAI] 輸入覆寫之 AI 呼叫函數 (prompt, check, callOpt) => Promise，未給則用 ai.callJson;callOpt 同正式呼叫:
  *   預篩為 { shouldStop, budgetMs, acceptTruncated:true }(席位 spec 由正式呼叫補),第二席確認為 { spec, segment:'triageConfirm', shouldStop, budgetMs, acceptTruncated:true }
  * @param {Integer} [opt.docsPerBatch] 輸入每批文件數，未給則用 settings.summarize.triage.docsPerCall
@@ -115,7 +120,7 @@ export const mwSettleTriage = () => defineMw({
  *   扣保留後剩餘 ≥ 該席位一次呼叫之估計(鏈首家之單次逾時),否則不開工(文件留池待下輪、detail.deferred:true),每次 AI 呼叫以「剩餘−保留」封頂;
  *   由組裝者注入(如後段工作之最低時間),本段不讀他工作之設定。未給(或 null)則取每輪依賴之 ctx.deps.reserveMs,皆未給為 0(行為不變);明給 0 優先於依賴
  * @returns {Object} 回傳 stage 物件 { name, run }(階段契約欄位 enabled／when 等見抓取套件之 stageFields)
- * @throws {Error} opt.reserveMs 非非負毫秒數亦非函數時拋出(deps.reserveMs 不合、函數回傳不合者於該輪執行期拋出)
+ * @throws {Error} opt 給了而非一般物件、上列之鍵給了而無效(invalid opt.<鍵>: …;設定者於執行期拋 invalid settings.…)、opt.reserveMs 非非負毫秒數亦非函數時拋出(deps.reserveMs 不合、函數回傳不合者於該輪執行期拋出)
  * @example
  * let rows = new Map([['a', { id: 'a', status: 'raw', title: '星系旋轉曲線', text: '外圍恆星的轉速趨於定值', collectedAt: 'c1' }]])
  * let docs = {
@@ -137,11 +142,22 @@ export const mwSettleTriage = () => defineMw({
 export function stageTriage(opt = {}) {
 
     //check
-    if (!isobj(opt)) {
-        opt = {}
+    const rd = strictReader('stageTriage', opt)
+    opt = opt ?? {}
+    const own = {
+        docsPerBatch: countOf(rd, 'docsPerBatch', null),
+        parallel: countOf(rd, 'parallel', null),
+        rounds: countOf(rd, 'rounds', null, 0),
+        maxTries: countOf(rd, 'maxTries', null),
+        enabled: boolOf(rd, 'enabled', null),
+        confirm: boolOf(rd, 'confirm', null),
+        rank: funOf(rd, 'rank'),
+        statuses: statusesOf(rd),
     }
 
-    const chain = opt.chain || applyTaps([mwSettleTriage(opt)], opt.tap, { chainName: 'summarize.triage' })
+    // 自組鏈給了者,內建鏈與 tap 不起作用而仍照建:其餘選項給錯者一樣於建構時拋
+    const builtin = applyTaps([mwSettleTriage(opt)], opt.tap, { chainName: 'summarize.triage' })
+    const chain = rd.strict('chain', null, isarr, 'an array') ?? builtin
     // 保留時間:opt 明給者優先(建構即檢核);未給者每輪取 ctx.deps.reserveMs(組裝者之依賴);取值規則同重標(core/stages/stageReserve)
     const reserveFn = reserveFnOf(opt, 'stageTriage')
 
@@ -151,7 +167,7 @@ export function stageTriage(opt = {}) {
             const { stores, settings, ai, clock } = ctx.deps
             const log = ctx.log
             // 啟用判準與摘要段、容量推導同一份(core/summarizeSettings 之 triageEnabledOf;未經解析之裸設定視為未啟用)
-            const enabled = opt.enabled ?? triageEnabledOf(settings.summarize)
+            const enabled = own.enabled ?? triageEnabledOf(settingsSection('stageTriage', settings, 'summarize'))
             if (!enabled) return stdReport({ detail: { disabled: true, processed: 0, relevant: 0, irrelevant: 0 } })
             const domain = opt.domain || ctx.deps.domains?.triage || createTriageDomain({ vocab: ctx.deps.vocab || pickSummarizeVocab(ctx.deps.data?.vocab), triageCharsPerDoc: settings.summarize.triage.charsPerDoc, longDocChars: settings.summarize.charsPerDoc })
             // 時間預算(抓取套件之守門閘 stageReserveGateOf,經 core/capturePackage):扣掉保留給後段之時間(檔頭【時間】;保留為 0 時等同整輪預算)；
@@ -183,9 +199,16 @@ export function stageTriage(opt = {}) {
             }, gate, { firstMs })
             const triageCall = reservedCallOf(triageMs)
             const callAI = (p, c) => triageCall(p, c, { spec: triageSeat, acceptTruncated: true })
-            const st = { pending: SUMMARIZE_DOC_STATUS.pending, ...(opt.statuses || {}) }
+            const st = { pending: SUMMARIZE_DOC_STATUS.pending, ...own.statuses }
             const triesField = 'triageTries'
-            const maxTries = opt.maxTries ?? settings.summarize.triage.maxTries ?? SUMMARIZE_DEFAULT.triage.maxTries
+            // 容量與停止條件:opt 優先(建構時已驗),未給取設定;設定給了而無效即於讀集合與呼叫 AI 之前拋(core/strictOpts)
+            const rs = settingsReader('stageTriage', settings, 'summarize.triage')
+            const batchSize = own.docsPerBatch ?? countOf(rs, 'docsPerCall')
+            const parallel = own.parallel ?? countOf(settingsReader('stageTriage', settings, 'ai'), 'parallel')
+            const rounds = own.rounds ?? countOf(rs, 'rounds', undefined, 0)
+            const maxTries = own.maxTries ?? countOf(rs, 'maxTries', SUMMARIZE_DEFAULT.triage.maxTries)
+            settingsSection('stageTriage', settings, 'capture') // 素材退回時讀之(settleTriage):先於讀集合驗
+            const material = opt.material || createMaterialPolicy({ patterns: settingsSection('stageTriage', settings, 'summarize.refetch')?.patterns, max: countOf(settingsReader('stageTriage', settings, 'summarize.refetch'), 'max', undefined, 0) })
 
             /**
              * fail-open:預篩失敗達上限即放行交摘要(記 lastError 可稽核),不得擋住整條線
@@ -203,12 +226,9 @@ export function stageTriage(opt = {}) {
                 }
             }
 
-            const batchSize = opt.docsPerBatch ?? settings.summarize.triage.docsPerCall
-            const parallel = opt.parallel ?? settings.ai.parallel
-            const rounds = opt.rounds ?? settings.summarize.triage.rounds
             // SS5 第二席確認(檔頭):開啟而缺確認席 → 拋錯(功能表之單一判定;子階段之選項覆寫設定之開關)
-            const confirmSeats = settings.summarize?.standards?.triageConfirm?.ai || {}
-            const confirmOn = (opt.confirm ?? settings.summarize?.standards?.triageConfirm?.enabled) === true
+            const confirmSeats = settingsSection('stageTriage', settings, 'summarize.standards.triageConfirm.ai') ?? {}
+            const confirmOn = own.confirm ?? enabledOf('stageTriage', settings, 'summarize.standards.triageConfirm')
             const featureProblems = summarizeFeatureProblems(settings, domain, { enabled: confirmOn ? ['triageConfirm'] : [] })
             if (featureProblems.length) throw new Error(featureProblems.join('；'))
             /** 未預篩之待處理池:status 為 pending 且尚無 triage 欄者 */
@@ -216,7 +236,6 @@ export function stageTriage(opt = {}) {
             const raw0 = await stores.docs.select({ status: st.pending })
             const pool = raw0.filter((d) => !d.triage)
             log.info(`預篩池 ${pool.length} 篇，本輪容量 ${rounds * parallel * batchSize}`)
-            const material = opt.material || createMaterialPolicy({ patterns: settings.summarize?.refetch?.patterns, max: settings.summarize?.refetch?.max })
             // 確認席關閉時之待確認者(檔頭):依預篩席之判定攔下
             let confirmClosed = 0
             if (!confirmOn) {
@@ -239,7 +258,9 @@ export function stageTriage(opt = {}) {
                 deferred = true
                 log.info(`預篩：扣保留時間後剩餘 ${secs(gate.remainingMs())}s 不足一次呼叫（${secs(triageMs)}s），本輪不預篩（待預篩 ${pool.length} 篇留下輪）`)
             }
-            const r = pool.length === 0 || poolDeferred ? { applied: {}, failedBatches: 0, missed: 0, chainFailed: 0, aiCalls: 0, aiAttempts: 0, aborted: false, stopped: poolDeferred, rounds: 0 } : await runAiBatchStage({
+            // 不開工者之批次結果(與 runAiBatchStage 之回傳同形)
+            const notRun = pool.length === 0 || poolDeferred ? { applied: {}, failedBatches: 0, missed: 0, chainFailed: 0, aiCalls: 0, aiAttempts: 0, aborted: false, stopped: poolDeferred, rounds: 0 } : null
+            const r = notRun || await runAiBatchStage({
                 log,
                 batchSize,
                 parallel,
@@ -248,7 +269,7 @@ export function stageTriage(opt = {}) {
                 // 選取順序與摘要同一份比較器(抓取套件之 byRetryTierFifo:tries 升冪→tier→FIFO):高層級來源先預篩、先摘要
                 pickPool: async (limit) => (await pickUntriaged()).sort(byRetryTierFifo(triesField)).slice(0, limit),
                 buildPrompt: async (batch) => domain.buildPrompt(batch),
-                checkResult: (data, batch) => Array.isArray(data) && data.length > 0 && data.some((it) => domain.isValidItem(it, batch.length)),
+                checkResult: (data, batch) => isarr(data) && data.length > 0 && data.some((it) => domain.isValidItem(it, batch.length)),
                 isValidItem: (it, batch) => domain.isValidItem(it, batch.length),
                 indexOf: (it) => it.index,
                 callAI,
@@ -285,7 +306,7 @@ export function stageTriage(opt = {}) {
             const confirmFirstMs = callMsOf(confirmSeats.first)
             let confirmCut = false // 確認段曾因扣保留後時間不足而拒絕送出／開批
             if (confirmOn && !gate.shouldStop(confirmFirstMs)) {
-                const queue = (await pendingConfirm()).sort((a, b) => String(a.triagedAt || '').localeCompare(String(b.triagedAt || ''))).slice(0, rounds * parallel * batchSize)
+                const queue = (await pendingConfirm()).sort((a, b) => cmp(String(a.triagedAt || ''), String(b.triagedAt || ''))).slice(0, rounds * parallel * batchSize)
                 // 回覆驗證與預篩同一判定(至少一項過 domain.isValidItem):調度層取回覆中最後一段過驗證之 JSON,只驗「是陣列」會被尾隨說明之小片段騙過
                 const callSeat = (spec, p, n) => {
                     const ms = callMsOf(spec)
@@ -294,7 +315,7 @@ export function stageTriage(opt = {}) {
                         if (!gate.expired()) confirmCut = true
                         return { ok: false, data: null, error: '扣保留時間後剩餘不足一次呼叫', providerId: '', attempts: 0, skipped: true, errors: [] }
                     }
-                    const check = (d) => Array.isArray(d) && d.some((it) => domain.isValidItem(it, n))
+                    const check = (d) => isarr(d) && d.some((it) => domain.isValidItem(it, n))
                     // 經扣保留之包裝:進門以本席之估計、遞補鏈內以續派門檻判停(上之事前判定與下之延後歸因為本段所有);確實送出才計次
                     const res = reservedCallOf(ms, 'triageConfirm', () => {
                         cf.confirmCalls++
@@ -308,7 +329,7 @@ export function stageTriage(opt = {}) {
                 }
                 const votesOf = (res, n) => {
                     const m = new Map()
-                    for (const it of Array.isArray(res?.data) ? res.data : []) {
+                    for (const it of isarr(res?.data) ? res.data : []) {
                         if (!domain.isValidItem(it, n)) continue
                         const v = it.relevant ? 'relevant' : 'irrelevant'
                         if (m.has(it.index) && m.get(it.index) !== v) m.set(it.index, null)
@@ -322,7 +343,7 @@ export function stageTriage(opt = {}) {
                         break
                     }
                     const batch = queue.slice(i, i + batchSize)
-                    const rb = await callSeat(confirmSeats.first, domain.buildPrompt(batch), batch.length)
+                    const rb = await callSeat(confirmSeats.first, await domain.buildPrompt(batch), batch.length)
                     if (rb?.skipped) break
                     const vb = rb?.ok ? votesOf(rb, batch.length) : new Map()
                     const votes = batch.map((d, k) => [{ seat: 'triage', provider: String(d.triageRejectBy || ''), verdict: 'irrelevant' }, { seat: 'confirm', provider: String(rb?.providerId || ''), verdict: vb.has(k + 1) ? vb.get(k + 1) : null }])
@@ -332,7 +353,7 @@ export function stageTriage(opt = {}) {
                     let thirdSkipped = false
                     if (thirdIdx.length) {
                         const sub = thirdIdx.map((k) => batch[k])
-                        const rc = await callSeat(confirmSeats.third, domain.buildPrompt(sub), sub.length)
+                        const rc = await callSeat(confirmSeats.third, await domain.buildPrompt(sub), sub.length)
                         thirdSkipped = rc?.skipped === true
                         const vc = rc?.ok && !rc?.skipped ? votesOf(rc, sub.length) : new Map()
                         thirdIdx.forEach((k, j) => votes[k].push({ seat: 'third', provider: String(rc?.providerId || ''), verdict: vc.has(j + 1) ? vc.get(j + 1) : null }))
@@ -346,7 +367,7 @@ export function stageTriage(opt = {}) {
                         //   做成決定者(攔下／推翻／不一致放行)才記,供事後依成交條目追溯預篩攔下之判定
                         const triageVotes = votes[k].map((v) => ({ seat: v.seat, provider: v.provider, verdict: v.verdict }))
                         // 集合 patch 為深合併(陣列依索引):文件已有舊票(被外部重置 triage 後再度做成決定)而新票較少時,舊索引會殘留 → 先清為 null 再寫
-                        if ((dec.status === 'decided' || dec.why === PANEL_WHY.DISAGREE || dec.why === PANEL_WHY.UNSURE) && Array.isArray(d.triageVotes) && d.triageVotes.length) {
+                        if ((dec.status === 'decided' || dec.why === PANEL_WHY.DISAGREE || dec.why === PANEL_WHY.UNSURE) && isarr(d.triageVotes) && d.triageVotes.length) {
                             await stores.docs.patch(d.id, { triageVotes: null })
                         }
                         if (dec.status === 'decided' && dec.verdict === 'irrelevant') {
@@ -388,11 +409,11 @@ export function stageTriage(opt = {}) {
 
             // ── 宿主排序取前 N(opt.rank;零件庫用法):已放行待摘要者交宿主,回要留者;未入選者攔下(skip,「預篩：未入選」)、不進摘要 ──
             const rk = { ranked: 0, rankSkipped: 0 }
-            if (typeof opt.rank === 'function') {
+            if (own.rank) {
                 const ready = (await stores.docs.select({ status: st.pending })).filter((d) => d.triage === TRIAGE_STATE.relevant)
                 if (ready.length) {
-                    const kept = await opt.rank(ready, { ctx })
-                    if (!Array.isArray(kept)) throw new Error('triage 之 opt.rank 須回傳文件陣列（已放行者之子集）')
+                    const kept = await own.rank(ready, { ctx })
+                    if (!isarr(kept)) throw new Error('triage 之 opt.rank 須回傳文件陣列（已放行者之子集）')
                     const keep = new Set(kept.map((d) => d?.id))
                     rk.ranked = ready.filter((d) => keep.has(d.id)).length
                     for (const d of ready.filter((d) => !keep.has(d.id))) {
@@ -412,7 +433,7 @@ export function stageTriage(opt = {}) {
                     irrelevant: r.applied.irrelevant || 0,
                     ...(confirmOn ? { rejectPending: r.applied.rejectPending || 0, ...cf } : {}),
                     // 宿主排序(opt.rank 給了才附)
-                    ...(typeof opt.rank === 'function' ? rk : {}),
+                    ...(own.rank ? rk : {}),
                     // 確認席關閉時依預篩席之判定攔下之待確認者(有才附)
                     ...closedDetail,
                     materialRefetch: r.applied.materialRefetch || 0,

@@ -67,11 +67,12 @@ describe('unit-summarize-object', function() {
             assert.equal(o.name, '摘要')
         })
 
-        it('opt 非物件(null/字串/數字/陣列)→ 視為{},回傳零參數之預設階段物件(不拋錯);name 覆寫生效', () => {
-            for (const bogus of [null, 'bogus', 42, [1, 2]]) {
-                const o = createSummarizeObject(bogus)
+        it('opt 未給(undefined、null)→ 零參數之預設階段物件;給了而非物件(字串/數字/陣列)→ 拋;name 覆寫生效', () => {
+            for (const none of [undefined, null]) {
+                const o = createSummarizeObject(none)
                 assert.deepEqual([o.name, o.onError], ['摘要', 'continue'])
             }
+            for (const bogus of ['bogus', 42, [1, 2]]) assert.throws(() => createSummarizeObject(bogus), /^Error: invalid opt: must be a readable object$/)
             assert.equal(createSummarizeObject({ name: 's2' }).name, 's2')
         })
 
@@ -139,17 +140,26 @@ describe('unit-summarize-object', function() {
             const log = recLog()
             const obj = createSummarizeObject({
                 stages: [
-                    { name: 'o1', run: async () => {
-                        trace.push('o1')
-                        return stdReport({ stats: { in: 1, out: 1 } })
-                    } },
-                    { name: 'boom', run: async () => {
-                        throw new Error('炸')
-                    } },
-                    { name: 'o2', run: async () => {
-                        trace.push('o2')
-                        return stdReport({ stats: { in: 2, out: 2 } })
-                    } },
+                    {
+                        name: 'o1',
+                        run: async () => {
+                            trace.push('o1')
+                            return stdReport({ stats: { in: 1, out: 1 } })
+                        }
+                    },
+                    {
+                        name: 'boom',
+                        run: async () => {
+                            throw new Error('炸')
+                        }
+                    },
+                    {
+                        name: 'o2',
+                        run: async () => {
+                            trace.push('o2')
+                            return stdReport({ stats: { in: 2, out: 2 } })
+                        }
+                    },
                 ],
             })
             const r = await obj.run({ deps: {}, log })
@@ -259,10 +269,13 @@ describe('unit-summarize-object', function() {
 
         it('平鋪 tap 與子階段 tap 合併而非覆蓋:兩者同錨點之 before／after 皆生效;同錨點皆 replace 即衝突拋錯;opt.triage.enabled:false → 摘要自動不要求已放行', async () => {
             const seen = []
-            const mw = (name) => defineMw({ name, handle: async (m, c, n) => {
-                seen.push(name)
-                return n(m)
-            } })
+            const mw = (name) => defineMw({
+                name,
+                handle: async (m, c, n) => {
+                    seen.push(name)
+                    return n(m)
+                }
+            })
             const item = { index: 1, relevant: false, reason: 'x' }
             const obj = createSummarizeObject({
                 tap: { skipGate: { before: [mw('flat-before')] } }, // 平鋪(執行端直接給)

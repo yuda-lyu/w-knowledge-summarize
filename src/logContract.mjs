@@ -32,6 +32,8 @@ export const SUMMARIZE_LOG_KNOWN = Object.freeze([
     '放行交摘要',
     // 批次 AI 機制所發者(全鏈失敗、批次例外、時間預算守門;本段給套用前覆核——其中止亦常態)
     ...AI_BATCH_LOG_KNOWN, ...AI_BATCH_REVIEW_LOG_KNOWN,
+    // 筆記同步之確定性修正因使用者同時改過該檔而未寫入(下輪依現況處置)
+    '篇筆記之 md 於讀取後被改動',
     // 核心件所發者(管線秩序、AI 調度層之事件)
     ...CORE_LOG_KNOWN,
 ])
@@ -48,6 +50,10 @@ export const SUMMARIZE_LOG_MUST_SEE = Object.freeze([
     '分類法守門',
     // 筆記之 md 讀不到(記錄在而 md 不在:不自動視為刪除,須還原或明示刪除)
     '篇筆記之 md 讀不到',
+    // 筆記之 md 讀得到而屬性區塊讀不到或不完整(該篇略過、不同步;須由使用者修正檔首之屬性區塊)
+    '篇筆記之 md 屬性區塊讀不到或不完整',
+    // 摘要落地時同名之檔已存在而沒有記錄指向:原檔改名保留(內容須由使用者檢視後併回或刪除)
+    '沒有筆記記錄指向它，已改名保留為',
     // 設定矛盾:摘要只取已預篩放行者而池中皆無預篩結果(預篩段停用或未執行;本段永遠取不到件)
     '皆無預篩結果',
     // 批次 AI 機制所發者(批次例外之落帳失敗)
@@ -95,25 +101,27 @@ export const SUMMARIZE_REPORT_KEYS = Object.freeze({
             'rejectPending', 'confirmed', 'overturned', 'confirmUndetermined', 'confirmRetry', 'confirmCalls',
             'materialRefetch', 'aborted', 'stopped', 'deferred', 'failedBatches', 'missed', 'chainFailed', 'aiAttempts',
         ]),
-        // 摘要:faith*(忠實性覆核開啟時)、stdRepaired／stdRepairFailed(欄位定向修補開啟時)、stdHeld／stdHoldsResolved／stdHoldsEscalated
+        // 摘要:mdOrphaned(落地時同名之檔已存在而沒有記錄指向、改名保留之篇數;有才附)、faith*(忠實性覆核開啟時)、stdRepaired／stdRepairFailed(欄位定向修補開啟時)、stdHeld／stdHoldsResolved／stdHoldsEscalated
         //   (待判有異動時);deferred(因扣保留給後段之時間後不足一次呼叫而未開工、提前結束或修補／覆核之本批不套用,文件留 raw 池待下輪;
         //   保留生效且確有延後才附)
         summarize: Object.freeze([
-            'processed', 'notes', 'notesExisting', 'skipped', 'materialRefetch', 'truncated', 'categoryOffList', 'stdFixed', 'stdRejected',
+            'processed', 'notes', 'notesExisting', 'mdOrphaned', 'skipped', 'materialRefetch', 'truncated', 'categoryOffList', 'stdFixed', 'stdRejected',
             'explore', 'tagSuspect', 'aborted', 'stopped', 'deferred', 'failedBatches', 'missed', 'chainFailed', 'aiAttempts', 'pool', 'poolOldestDays', 'ready',
             'faithChecked', 'faithRejected', 'faithHeld', 'faithRetry', 'faithCalls', 'faithResolved', 'faithWaived',
             'stdRepaired', 'stdRepairFailed',
             'stdHeld', 'stdHoldsResolved', 'stdHoldsEscalated',
         ]),
-        // 重標:disabled(停用時唯一之鍵);loadFailed(分類法狀態檔無法解析時);changed(跑完時;時間不足而延後者無)
+        // 重標:disabled(停用時唯一之鍵);loadFailed(分類法狀態檔無法解析時);changed(跑完時;時間不足而延後者無);
+        //   resumed(前次中斷之執行所改而於本輪計入之篇數;有才附)
         retag: Object.freeze([
             'disabled', 'version', 'initialized', 'jobsAdded', 'jobsVoided', 'jobsPending', 'jobsDone', 'guards',
             'mechChanged', 'aiJudged', 'aiChanged', 'aiKept', 'aiLateral', 'mdFailed', 'mdRepaired', 'deferred',
-            'failedBatches', 'missed', 'aiAttempts', 'holdsAdded', 'holdsResolved', 'jobsRetried', 'loadFailed', 'changed',
+            'failedBatches', 'missed', 'aiAttempts', 'holdsAdded', 'holdsResolved', 'jobsRetried', 'loadFailed', 'changed', 'resumed',
         ]),
-        // 同步:disabled(停用時唯一之鍵)
+        // 同步:disabled(停用時唯一之鍵);frontMissing(md 讀得到而屬性區塊讀不到或不完整、因而略過之篇數;有才附);
+        //   mdChanged(確定性修正寫回前發現 md 已被改動、因而未寫入而留待下輪之篇數;有才附)
         sync: Object.freeze([
-            'disabled', 'scanned', 'read', 'backfilled', 'changed', 'mdMissing', 'touchExtracted', 'stdFixed', 'stdHeld', 'stdResolved',
+            'disabled', 'scanned', 'read', 'backfilled', 'changed', 'mdMissing', 'touchExtracted', 'stdFixed', 'stdHeld', 'stdResolved', 'frontMissing', 'mdChanged',
         ]),
     }),
 })

@@ -8,9 +8,9 @@
 import isarr from 'wsemi/src/isarr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
-import ispint from 'wsemi/src/ispint.mjs'
-import cint from 'wsemi/src/cint.mjs'
-import { normalizeConcept } from '../capturePackage.mjs'
+import iseint from 'wsemi/src/iseint.mjs'
+import { normalizeConcept, cmp } from '../capturePackage.mjs'
+import { strictReader } from '../strictOpts.mjs'
 
 /**
  * 既有概念詞彙表（依使用篇數降冪），餵回摘要 prompt 令標籤收斂成共用詞彙
@@ -19,11 +19,11 @@ import { normalizeConcept } from '../capturePackage.mjs'
  *   產生「資料結構(743)」這類分身概念；篇數之訊號改由排序表達。
  *
  * @param {Object} notes 輸入筆記集合，需具 select 方法
- * @param {Integer} [limit=60] 輸入回傳最多幾條，非正整數則用預設 60
+ * @param {Integer} [limit=60] 輸入回傳最多幾條(正整數或其十進位數字字串);未給(undefined、null)用預設 60，其他即拋
  * @param {Object} [opt={}] 輸入設定物件，非物件視為{}
  * @param {Boolean} [opt.counts=false] 輸入是否附使用篇數(維運顯示用；勿餵回 prompt)
  * @returns {Promise} 回傳 Promise，resolve 回傳字串陣列(依使用篇數降冪)，格式為 '<顯示寫法>'；opt.counts 為 true 時為 '<顯示寫法>(<使用篇數>)'
- * @throws {Error} notes 缺 select 方法時拋出
+ * @throws {Error} notes 缺 select 方法、或 limit 給了而非正整數(invalid limit: …;先於讀集合)時拋出
  * @example
  * const notes = { select: async () => [{ concepts: ['太陽黑子', '日冕'] }, { concepts: ['太陽黑子'] }, { concepts: ['彗星'] }] }
  * console.log(await conceptVocabulary(notes, 2))
@@ -38,10 +38,11 @@ export async function conceptVocabulary(notes, limit = 60, opt = {}) {
     if (!isfun(notes?.select)) {
         throw new Error('conceptVocabulary 需要 notes 集合（具 select 方法）')
     }
-    if (!ispint(limit)) {
-        limit = 60
+    limit = limit ?? 60
+    if (!iseint(limit, { use: 'count', min: 1 })) {
+        throw new Error('invalid limit: must be a positive integer')
     }
-    limit = cint(limit)
+    limit = Number(limit)
     if (!isobj(opt)) {
         opt = {}
     }
@@ -81,9 +82,11 @@ export async function conceptVocabulary(notes, limit = 60, opt = {}) {
  *
  * @param {Array} notes 輸入筆記陣列，非陣列視為空
  * @param {Object} [opt={}] 輸入設定物件
- * @param {Integer} [opt.minSuffix=10] 輸入「名稱(N)」之 N 至少多少才列入(篇數照抄多為兩位數以上)
+ * @param {Integer} [opt.minSuffix=10] 輸入「名稱(N)」之 N 至少多少才列入(篇數照抄多為兩位數以上);非整數即拋
  * @returns {Object} 回傳 { renames:{ 原寫法: 基名 }, renameDetail:Array({ form, base, notes, yearLike }), foldGroups:Array({ key, forms:Array({ form, notes }) }),
- *   annotated:Array({ form, base, inner, notes, baseUsed }), multi:Array({ form, parts, notes }) }；yearLike＝N 看似年份(1000～2100,如「奧運(2008)」,多為誤報)
+ *   annotated:Array({ form, base, inner, notes, baseUsed }), multi:Array({ form, parts, notes }) }；yearLike＝N 看似年份(1000～2100,如「奧運(2008)」,多為誤報);
+ *   annotated 依基名已被使用者在前、篇數降冪、標籤之碼元序,multi 依篇數降冪、標籤之碼元序
+ * @throws {Error} opt 給了而非一般物件、或 opt.minSuffix 給了而非整數時拋出
  * @example
  * const notes = [{ concepts: ['資料結構'] }, { concepts: ['資料結構(743)'] }, { concepts: ['k-means(3)'] }]
  * console.log(suggestConceptRenames(notes).renames)
@@ -91,8 +94,7 @@ export async function conceptVocabulary(notes, limit = 60, opt = {}) {
  */
 export function suggestConceptRenames(notes, opt = {}) {
     if (!isarr(notes)) notes = []
-    if (!isobj(opt)) opt = {}
-    const minSuffix = Number.isInteger(opt.minSuffix) ? opt.minSuffix : 10
+    const minSuffix = strictReader('suggestConceptRenames', opt).strictInt('minSuffix', 10, {}, 'an integer')
     const byKey = new Map() // key → Map(原字形 → 篇數)
     for (const n of notes) {
         const seen = new Set()
@@ -133,8 +135,8 @@ export function suggestConceptRenames(notes, opt = {}) {
             if (parts.length >= 2) multi.push({ form, parts, notes: cnt })
         }
     }
-    annotated.sort((a, b) => Number(b.baseUsed) - Number(a.baseUsed) || b.notes - a.notes || a.form.localeCompare(b.form))
-    multi.sort((a, b) => b.notes - a.notes || a.form.localeCompare(b.form))
+    annotated.sort((a, b) => Number(b.baseUsed) - Number(a.baseUsed) || b.notes - a.notes || cmp(a.form, b.form))
+    multi.sort((a, b) => b.notes - a.notes || cmp(a.form, b.form))
     return { renames, renameDetail, foldGroups, annotated, multi }
 }
 
