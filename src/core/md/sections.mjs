@@ -32,8 +32,11 @@ export const SOURCE_LOST_DETAIL = '修不了：程式碼區塊未成對，讀不
 const SOURCE_FIRST_RE = new RegExp(`^- ${SOURCE_TITLE_LABEL}：`)
 const PROJECTION_FIRST_RE = /^- .*\[\[/
 
-/** 段是否為某章:二級標題,章名相同或其後接半形空格與註記 */
-const isTitled = (s, title) => s.level === 2 && (s.title === title || s.title.startsWith(`${title} `))
+/** 段是否為某章:二級標題,章名(去頭尾空白,含全形空白)相同或其後接半形空格與註記 */
+const isTitled = (s, title) => {
+    const t = s.title.trim()
+    return s.level === 2 && (t === title || t.startsWith(`${title} `))
+}
 
 /**
  * 是否為非內容章(二級標題,章名為 NON_CONTENT_SECTIONS 之一,或其後接半形空格與註記)
@@ -50,7 +53,7 @@ const isTitled = (s, title) => s.level === 2 && (s.title === title || s.title.st
 export const isNonContent = (s) => NON_CONTENT_SECTIONS.some((t) => isTitled(s, t))
 
 /**
- * 筆記本文切成依序相接之段:內容章延伸到下一個二級標題(併入其間之一級標題段);來源章與投影章止於一級標題,其後自成一段(level 1);
+ * 筆記本文切成依序相接之段(章名去頭尾空白,含全形空白:模型與使用者之標題行常帶之,而 mdGetSections 只去半形空白與 Tab):內容章延伸到下一個二級標題(併入其間之一級標題段);來源章與投影章止於一級標題,其後自成一段(level 1);
  *   第一個二級標題之前併為一段(level 0、title '')
  *
  * @param {*} body 輸入 md 本文，null／undefined 視為空字串，其餘轉字串(換行不轉換：位移對原字串)
@@ -73,10 +76,11 @@ export const isNonContent = (s) => NON_CONTENT_SECTIONS.some((t) => isTitled(s, 
 export function sectionsOf(body) {
     const src = String(body ?? '')
     const out = []
-    for (const s of mdGetSections(src)) {
+    for (const x of mdGetSections(src)) {
+        const s = { ...x, title: x.title.trim() }
         const prev = out[out.length - 1]
         if (!prev && s.level !== 2) out.push({ ...s, level: 0, title: '' })
-        else if (s.level === 2) out.push({ ...s })
+        else if (s.level === 2) out.push(s)
         else if (isNonContent(prev)) out.push({ ...s, afterSource: isTitled(prev, SOURCE_SECTION) })
         else prev.end = s.end
     }

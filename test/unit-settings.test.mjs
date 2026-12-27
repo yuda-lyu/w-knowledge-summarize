@@ -83,6 +83,7 @@ const show = showSettingValue
 // 各型別之邊界樣本(合格樣本須通過型別判準、不合格樣本須不通過——判準取抓取套件,樣本先經其篩過再用;各型別須至少各留一個)
 const SAMPLES = {
     pint: { valid: [7, 8], invalid: [0, -1, 1.5, '5', NaN, null, Infinity] },
+    ptimer: { valid: [7, 8, 2147483647], invalid: [0, -1, 1.5, '5', NaN, null, Infinity, 2147483648] },
     p0int: { valid: [7, 8], invalid: [-1, 1.5, '5', NaN, null] },
     p0num: { valid: [0.5, 2.5], invalid: [-0.1, '1', NaN, Infinity, null] },
     ratio: { valid: [0.3, 0.7], invalid: [1.5, -0.1, '0.5', NaN, null] },

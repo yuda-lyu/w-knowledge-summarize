@@ -600,19 +600,24 @@ describe('unit-summarize-stockfix', function() {
         it('回退:md 與記錄已還原而回退列寫入失敗者,重跑時沒有單位須寫回,仍於完成之那一次列出通知並附回退列', async () => {
             const e = env()
             const a = await applyNoteStockFix(e.deps, await planNoteStockFix(e.deps, { ids: ['n1'], stds: ['SS3'] }), { at: AT })
-            const real = fs.appendFileSync
+            const real = fs.openSync // 帳以附寫模式開檔寫入(wsemi 之 fsAppendLine)
             let r1
+            let hits = 0
             try {
-                fs.appendFileSync = (f, ...x) => {
-                    if (path.basename(String(f)) === STOCK_LEDGER_FILE) throw new Error('帳寫不進')
-                    return real(f, ...x)
+                fs.openSync = (f, flag, ...x) => {
+                    if (String(flag).startsWith('a') && path.basename(String(f)) === STOCK_LEDGER_FILE) {
+                        hits += 1
+                        throw Object.assign(new Error('帳寫不進'), { code: 'EACCES' })
+                    }
+                    return real(f, flag, ...x)
                 }
                 r1 = await rollbackNoteStockFix(e.deps, a.ledger, { at: '2026-10-05T05:00:00+08:00' })
             }
             finally {
-                fs.appendFileSync = real
+                fs.openSync = real
             }
-            assert.deepEqual([r1.restored, r1.errors.map((x) => x.error), (await e.notes.get('n1')).title, readNoteStockLedger(e.ledger).length], [0, ['帳寫不進'], '动量因子之风险', 1], '前提:md 與記錄已還原而帳未記')
+            assert.ok(hits > 0, '前提:注入有命中')
+            assert.deepEqual([r1.restored, r1.errors.map((x) => /帳寫入失敗/.test(x.error)), (await e.notes.get('n1')).title, readNoteStockLedger(e.ledger).length], [0, [true], '动量因子之风险', 1], '前提:md 與記錄已還原而帳未記')
             const r2 = await rollbackNoteStockFix(e.deps, a.ledger, { at: '2026-10-05T06:00:00+08:00' })
             assert.deepEqual([r2.notes, r2.restored, r2.errors, readNoteStockLedger(e.ledger)], [[{ id: 'n1', titleChanged: true, consumed: true }], 1, [], []])
         })

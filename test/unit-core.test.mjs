@@ -344,6 +344,14 @@ describe('unit-core', function() {
             assert.equal(noteMaterialText(null), '\n')
         })
 
+        it('來源章、投影章之標題行尾帶全形空格者照認:不入內容,亦不判為讀不到', () => {
+            const body = '## 核心知識\n\n- 甲\n\n## 來源　\n\n- 原文標題：原文甲\n\n## 關聯　\n\n- 關聯行 [[n2]] 99\n'
+            assert.equal(noteContentText(body), '## 核心知識\n\n- 甲\n')
+            assert.equal(originalTitleOf(body), '原文甲')
+            assert.deepEqual(SECTIONS.sectionsOf(body).map((s) => s.title), ['核心知識', '來源', '關聯'])
+            assert.equal(SECTIONS.sourceLostOf(body), false)
+        })
+
         // ── 清單項(core/md/sections 之 listItemsOf)──
         const FENCE = '```'
         const itemsIn = (lines) => sectionItemsOf(`## 核心知識\n\n${lines.join('\n')}\n\n## 來源\n\n- x`, '核心知識')
