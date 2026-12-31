@@ -29,16 +29,17 @@ A general-purpose pipeline for summarizing knowledge: triage, note-taking, relab
 | summarizeSummaryOf | reports | 摘要之固定格式摘要(預設子階段全數成功時):格式為對外契約——外部巡檢之正則退路依此解析逐輪統計(logContract 之 SUMMARIZE_LOG_PARSE), |
 | createSummarizeObject | [opt], [opt.stages], [opt.triage], [opt.summarize], [opt.retag], [opt.sync], [opt.name], [opt.onError] | 摘要物件:triage(預篩:標題＋片段攔下明確無關者)→ summarize(放行文件 → md 知識筆記)→ retag(分類法變更 → 既有筆記重標) |
 | resolveSummarizeData | d | 摘要所讀之資料(cfg.data 之 vocab)之檢核與正規化(抓取套件之 resolveDataCfg;各工作同一份);cfg.data 之鍵集由呼叫端檢核(各總組裝之 cfg.data 可另有其鍵) |
-| createSummarizeRuntime | cfg, settings, [opt], [opt.vocab], [opt.prompts], [opt.domains] | 組裝摘要執行期件(檔頭):建構期即驗資料、編譯素材樣式、設定概念鍵之折疊、建 domain 並檢核啟用之功能——設定錯誤要在啟動期爆 |
+| createSummarizeRuntime | cfg, settings, [opt], [opt.vocab], [opt.prompts], [opt.domains], [opt.stageOpts] | 組裝摘要執行期件(檔頭):建構期即驗資料、編譯素材樣式、設定概念鍵之折疊、建 domain 並檢核啟用之功能——設定錯誤要在啟動期爆 |
 | summarizeSeatOf | summarize, [stage] | 摘要各步之生效席位(唯一一份;子階段之呼叫、判定小組之預篩席同讀,不各寫「\|\| summarize.ai」):預篩、重標未設(null)即沿用摘要席位 |
 | triageEnabledOf | summarize | 預篩是否啟用之單一判準(summarize.triage.enabled 為 true;未給者〔含未經解析之裸設定〕視為未啟用):預篩子階段之開關、摘要之「只取已放行者」 |
-| summarizeCapacityOf | settings | 摘要之每輪容量與進料上界(由已解析設定推導之唯一來源;容量自洽檢核、組裝者之下游檢核與巡檢取用,不另推導) |
+| summarizeCapacityOf | settings, [o], [o.stageOpts] | 摘要之每輪容量與進料上界(由已解析設定推導之唯一來源;容量自洽檢核、組裝者之下游檢核與巡檢取用,不另推導)。 |
 | notesInflowOf | settings | 筆記進料之上界(摘要之下游關卡之進料;唯一一份,組裝者交下游之容量警告之 opt.inflow,不另寫推導與說明): |
 | notesInflowProblem | inflow | 筆記進料上界之形狀問題(下游關卡之容量警告之 opt.inflow 同一判準與字樣;合格回 '') |
+| summarizeFeaturesOnOf | settings, [stageOpts] | 生效之功能(設定加子階段選項之覆寫;啟動期檢核所用):子階段之選項給了該功能之開關者以其為準,未給者依設定;該子階段停用者其功能不生效 |
 | summarizeFeatureProblems | settings, domain, [o] | 摘要之功能之問題(功能表之單一判定;抓取套件之 featureProblemsOf):已開啟之功能所需之判定小組必填席與摘要 domain 之函數成員 |
 | summarizePanelsOf | settings | 摘要之判定小組(席位檢核工具與啟動期同家警告同讀;呼叫端不另寫小組之組成;core/standards/panelConfig 之 panelGroupOf):各組之標準、設定路徑、 |
 | resolveSummarizeSettings | [cfg], [cfg.ai], [cfg.summarize], [cfg.capture] | 各段逐組覆寫(ai／summarize／capture;capture 委由抓取套件之 resolveCaptureSettings),每組依 schema 驗鍵集、型別與值域(檔頭); |
-| summarizeWarningsOf | settings | 摘要之啟動期警告(容量自洽、已開啟之判定小組兩席同家;resolveSummarizeSettings 之 warnings 即此):他總組裝以自己解析之同形設定 |
+| summarizeWarningsOf | settings, [o] | 摘要之啟動期警告(容量自洽、已開啟之判定小組兩席同家;resolveSummarizeSettings 之 warnings 即此):他總組裝以自己解析之同形設定 |
 | summarizeSeatsOf | settings | 摘要之 AI 席位(設定路徑 → 席位;只列已設者——null＝沿用摘要席位或未啟用之空席,不列):啟動期席位檢核、主力供應商計算與席位檢核工具取用, |
 | guideDefaultOf | [domain] | 依主題範圍產生提示詞領域句之預設值(套件中立句;有 domain 時數句帶入主題) |
 | resolveSummarizeVocab | [override] | 合併內建預設詞彙表與執行端覆寫(整鍵替換;guide 逐欄回退預設,預設 guide 依 domain 產生) |
@@ -54,11 +55,11 @@ A general-purpose pipeline for summarizing knowledge: triage, note-taking, relab
 | evidenceRuleOf | [rule], [name] | 驗證並編譯證據規則(vocab.evidenceRule) |
 | noTopEvidenceOf | [o], [rule] | 是否自承無最高證據等級之要件(且無另一種合格證據):caveats 有一則命中嚴式或寬式(states／admits),而證據說明與 caveats 皆無一句肯定陳述 |
 | stripIdentifiers | text, [patterns] | 去除兩側皆不屬內容之識別碼(網址、連結、代號、slug 尾碼、DOI、arXiv)並 NFKC |
-| outputNumbers | text, [opt] | 受檢側之數字事實(阿拉伯數字;一位整數須帶事實單位) |
-| materialValues | material, [opt] | 材料側之數值集合(阿拉伯數字含量級換算、中文數字、英文數字詞;一位數亦收) |
+| outputNumbers | text, [opt] | 受檢側之數字事實(阿拉伯數字與科學記號;一位整數須帶事實單位) |
+| materialValues | material, [opt] | 材料側之數值集合(阿拉伯數字含量級換算、中文數字、英文數字詞、小數逗號、空白千分位、科學記號;一位數亦收) |
 | materialExactValues | material, [opt] | 材料側之黏連數字切段(只供逐字相等之比對):爬回之原文常有數字黏連(Annual Review in 20261. Overview、value = 100100), |
 | ungroundedNumbers | text, material, [opt] | 未紮根之數字:受檢文字中之數字事實在材料中找不到者 |
-| numberSet | text, [opt] | 數字集合(判兩句是否同一主張時比對用):受檢側規則之數值,依量級換算後之值 |
+| numberSet | text, [opt] | 數字集合(判兩句是否同一主張時比對用):受檢側規則之數值,依量級換算後之值(超過安全整數之整數為其數字串) |
 | decidePanel | votes, [o] | 判定小組之裁定 |
 | needThird | votes, [o] | 前兩票未成立時,是否值得叫第三席:未成立、無缺票、且至少一票明確 |
 | panelSeats | votes | 票之供應者串(紀錄之 seats 欄;「供應者\|供應者\|…」,缺者記 '-') |
@@ -74,6 +75,7 @@ A general-purpose pipeline for summarizing knowledge: triage, note-taking, relab
 | mdFrontProblemOf | md | 筆記 md 之屬性區塊(frontmatter)是否可信:寫回 md 或以 md 之標題、概念覆寫記錄之前先查,有問題者該篇略過並列明—— |
 | writeMd | file, front, body | 寫入 md 檔(frontmatter ＋ 空行 ＋ 本文),自動建立父目錄 |
 | mdText | front, body | 組 md 全文(frontmatter＋本文),與 writeMd 寫出者逐字相同(供寫前計算雜湊,如核心 md 之手改偵測) |
+| rewriteMdText | raw, front, body | 改寫既有 md 之全文:屬性區塊只重寫值有變之鍵,其餘各列逐字保留(parseFrontmatter 不讀之列亦然——中文或含連字號之鍵、分行之清單、註解、空行) |
 | readMd | file | 讀 md 檔並解析 frontmatter;file 非有效字串、讀取失敗或解析拋錯皆回 null(維持「失敗回 null」語意) |
 | section | title, content | 以 md 章節組裝：section('標題', 內容) → '## 標題\n\n內容' 或空字串(內容為陣列時逐項轉為 - 開頭清單,過濾空白項) |
 | sectionOf | body, title | 找出 H2 章節「## title」的範圍：自標題起、到下一個 H2 之前(或檔尾)；來源章與下游投影章止於一級標題。找不到回 null。 |
@@ -110,6 +112,8 @@ A general-purpose pipeline for summarizing knowledge: triage, note-taking, relab
 | syncFieldsOf | md | 由 md 讀回同步欄位 |
 | syncHashOf | f | 同步雜湊 |
 | recordPatchOf | f | 變更時寫回記錄之欄位(summary 同建立時之 300 字上限;不切開字元,切點落在字元中間者少 1) |
+| syncPendingOf | rec, md | 筆記是否有尚未同步之編修:記錄之同步雜湊與 md 現值不同(沒有雜湊者首見不視為變更,回 false) |
+| syncPatchOf | rec, md | 同步以外之改寫於寫 md 後須一併寫回記錄之同步欄位(標題、概念、一句話重點;記錄原有同步雜湊者重算之——下次同步不報內容變更) |
 | diffLabelOf | rec, f | 兩組欄位之差異描述(日誌用) |
 | knownConceptOf | stores | 讀既有概念集合,回傳判定函數 |
 | packDocsByChars | items, opt, opt.batchSize, opt.charsPerDoc | 依字數打包文件為批次 |
@@ -136,6 +140,7 @@ A general-purpose pipeline for summarizing knowledge: triage, note-taking, relab
 | taxonomyFixOf | record, cur | 管線外寫入入口(如還原筆記)之分類欄位確定性對應(純函數;檢定標準 SS9):依現行分類法—— |
 | retagTargetOf | job, note, category, cur | 重標回覆之可採類別(見檔頭【可採類別】):新增類別之工作,非落點之筆記(原類別在清單且非落點類別)回覆平移至另一既有類別者 → 維持原類別 |
 | createMaterialPolicy | [opt], [opt.patterns], [opt.max] | 建立素材問題判定器 |
+| poolOrderOf | triesField | 取件之序(檔頭【取件之序】):抓取套件之 byRetryTierFifo(試過次數升冪 → 來源層級 → 收錄時刻)加 id 末位鍵 |
 | triageReadyOf | doc | 預篩放行(摘要只取此類;預篩停用時摘要不看此欄) |
 | triagePendingOf | doc | 待預篩(含攔下待第二席確認):未放行亦未攔下 |
 | rawPoolSplitOf | rawDocs | raw 池依預篩之分法(兩關容量不同,合計會誤判塞在哪一關):已放行待摘要 ready、待預篩 untriaged(含待確認)——與摘要選池同一判準 |
@@ -535,7 +540,9 @@ createKnowledgeSummarize({
 
 **字數類之取值**(`summarize.charsPerDoc`、`summarize.triage.charsPerDoc`,及直接使用內建 domain 工廠時之 `createSummarizeDomain`／`createDigestDomain` 的 `summarizeCharsPerDoc`、`createTriageDomain` 的 `triageCharsPerDoc`／`longDocChars`、`buildPrompt` 的 `budgets[i]`):有效值為 1～4294967295 之整數(domain 工廠之 opt 與 `budgets[i]` 亦收其十進位數字字串,如 `'400'`)。`cfg.summarize` 之設定給了非正整數(含 `Infinity`、字串)啟動期拋錯;domain 工廠之 opt 與 `budgets[i]` 給了非預期值(`Infinity`、`'0x10'`、`new Number(n)` 等包裝物件、逾 4294967295 者、`0`、負數、非整數、非數字)視為未給、改用預設(`budgets[i]` 無效則用該 domain 之 `summarizeCharsPerDoc`)。**`Infinity` 不再等於「不截斷」**(舊版經 `Number.MAX_VALUE` 實際不截斷);需「幾乎不截斷」者請給足夠大之有限值,如 `4294967295`。
 
-**容量自洽(啟動期警告)**:抓取(raw 進料上界,取抓取套件之 `captureCapacityOf`)→ 預篩 → 摘要,每關每輪容量須 ≥ 該關之進料上界;只警告「進料 > 容量」。已開啟之判定小組其兩席首選同家且無不同家之第三席者,亦於啟動期警告(兩票恆為同一供應者,永遠判不成)。推導值在 `settings.capacity`(`summarizeCapacityOf`)。
+**容量自洽(啟動期警告)**:抓取(raw 進料上界,取抓取套件之 `captureCapacityOf`)→ 預篩 → 摘要,每關每輪容量須 ≥ 該關之進料上界;只警告「進料 > 容量」。已開啟之判定小組其兩席首選同家且無不同家之第三席者,亦於啟動期警告(兩票恆為同一供應者,永遠判不成)。推導值在 `settings.capacity`(`summarizeCapacityOf`)。名額由 `cfg.stageOpts` 覆寫者以覆寫後之值計;抓取之進料不設上限者寫「不限」。
+
+**功能之建構期檢核**:預篩確認、修補、忠實性覆核所需之席位與 domain 成員,以設定加 `cfg.stageOpts` 之有效值判:由選項開啟而有缺者於建構時拋,由選項關閉、或所屬子階段停用者不檢。給了 `cfg.stages`(自組)者只依設定判。
 
 **席位之形狀**:`{ use, fallback?, timeoutMs?, minAttemptMs?, budgetMs? }`——`use` 為條目 id、`fallback` 為條目 id 之陣列、數值鍵為正數(毫秒),其他鍵拋錯(規則取自抓取套件之 `seatProblem`)。可為 null 者只有 `triage.ai`、`retag.ai`(null＝沿用 `summarize.ai`)與判定小組各席;`summarize.ai` 不得為 null。
 
@@ -544,6 +551,8 @@ createKnowledgeSummarize({
 ## 6. 資料(`cfg.data.vocab`)
 
 `cfg.data` 只收 `vocab`。詞彙表**整鍵替換**(給 `categories` 就整組換),唯 `guide` 逐欄回退預設;不認得之鍵拋錯。與他段共用一份詞彙表者,以 `pickSummarizeVocab(vocab)` 取本套件所讀之鍵。
+
+**生效之詞彙表只有一份**:注入 `cfg.domains` 者取其 `vocab`,預篩、摘要、重標、同步、存量處置、符合度掃描與 `info().vocab` 皆用之;沒有注入者用 `cfg.data.vocab`。兩處皆給而內容不同者建構時拋錯,並列出不同之鍵。直接給子階段之 domain(`stageOpts.<子階段>.domain`)屬自組,不比對。
 
 | 鍵 | 預設 | 說明 |
 |---|---|---|
@@ -625,9 +634,10 @@ createKnowledgeSummarize({
 |---|---|
 | `<log>/<日>/<時間戳>-run.start.json` | 開工標記(本輪上限之宣告);取鎖之前寫入 |
 | `<log>/<日>/<時間戳>-run.log` | 本輪日誌 |
+| `<log>/<日>/<時間戳>-<n>-run.{start.json,log,json}` | 同一秒內另一輪(含因鎖被占用而未執行者)之同組檔案,`n` 自 2 起;依檔名找最近一輪者須收此形 |
 | `<log>/<日>/<時間戳>-run.json` | 結構化摘要(管線名預設「知識摘要」〔`cfg.name` 可覆寫〕、段「摘要」與四個子階段之 report、AI 實績) |
 | `<notes>/<slug>.md` | 知識筆記 |
-| `<notes>/<slug>.md.orphan-<時刻>` | 摘要落地時同名之檔已存在而沒有筆記記錄指向它者,改名保留於此(不讀取、不自動刪除);見 §11〈改寫與新建筆記 md〉 |
+| `<notes>/<slug>.md.orphan-<時刻>` | 摘要落地或人工匯入時同名之檔已存在而沒有筆記記錄指向它者,改名保留於此(不讀取、不自動刪除);見 §11〈改寫與新建筆記 md〉 |
 | `<state>/taxonomy.json` | 分類法狀態(已套用之版本、重標工作、守門、md 待修補) |
 | `<state>/note-sync.json` | 筆記同步之掃描水位;上次讀不到或寫回前被改動之筆記 id 列於 `retryIds`,下次不看修改時刻必讀 |
 | `<state>/note-sync-open.jsonl` | 筆記同步進行中之待續列;正常結束即刪,留著者為上次中斷,下次據以續作 |
@@ -657,7 +667,7 @@ createKnowledgeSummarize({
 | `listHolds(holds, { status, object, std, owner })`、`overdueHolds(rows, nowIso)`(抓取套件) | 否 | 待判登錄(鍵 `<物件>:<id>:<標準>`)之列表與逾期者——待判登錄為四工作同一機制,其件屬抓取套件(經其主入口取用);本套件之筆記待判之期限為 `noteHoldDeadlineOf`(`NOTE_HOLD_DEADLINE_DAYS` 天) |
 | `requestRetry(holds, id, { at })`、`waiveHold(holds, id, { by, ruling, at })`(抓取套件) | 是 | 使用者處置待判:要求重試(由負責之子階段下輪執行)／豁免(須記裁示者與內容) |
 | `reviveFailedDocs(stores, { match, nowIso, apply })` | apply 時 | `summarize-failed` 之文件重開回待摘要(原文自另存回填、tries 歸零;預設預演) |
-| `ingestNotes({ stores, dirs, clock, domain, identity }, items)` | 是 | 人工／代理撰寫之筆記入庫(與管線同一組裝與納入閘;`domain`、`identity` 取 `info()`);記產出鏈(`seat`／`provider` 為 `null`) |
+| `ingestNotes({ stores, dirs, clock, domain, identity }, items)` | 是 | 人工／代理撰寫之筆記入庫(與管線同一組裝與納入閘;`domain`、`identity` 取 `info()`);記產出鏈(`seat`／`provider` 為 `null`);回 `{ added, dup, bad, messages }`,已有筆記者略過並計 `dup` |
 | `syncNotes({ stores, dirs, clock, log, vocab }, { all, ids, nowMs, stamp })` | 是 | 筆記內容變更之掃描(同步子階段之同一實作);確定性修正有寫回者記產出鏈(`stamp` 輪次外不給＝`null`);屬性區塊讀不到或不完整之 md 略過並列明(見下) |
 | `notesByProvenance({ stores }, { stamp, stage, provider, seat, since, until, history })` | 否 | 依產出鏈選件:回 `[{ slug, produced }]`(依 slug 升冪)。條件皆選填、為「且」;`stamp`／`seat`／`provider` 給 `null` 選該欄為 `null` 者;`since`／`until`(帶時差,見下)以時刻比對 `produced.at`(含邊界;已存之 `at` 不帶時差者有時刻條件時不符);預設只比對最後一筆,`history: true` 比對 `producedHistory` 任一筆(回傳符合之最近一筆);無產出鏈之舊記錄不出現;條件不合(含第二參數非一般物件、`since` 晚於 `until`)即拋。選出後之重處理走既有路徑(重摘要、稽核撤出) |
 | `taxonomyStatus({ stores, dirs, vocab, settings }, { nowIso })` | 否 | 分類法狀態預覽(若現在跑會排哪些工作) |
@@ -712,9 +722,11 @@ createKnowledgeSummarize({
 | 分類法重標 | 記錄之分類照改,md 記改寫失敗,下輪再試 |
 | 還原閘 | `check` 回一項 SS2 違反,記錄 patch 為空 |
 
-**改寫與新建筆記 md**:寫回既有之 md(筆記同步、存量處置之套用與回退、分類法重標)前重讀全文,與本次讀到者不同即不寫,留待下次以現況處置,使用者於執行期間所存之內容不被覆寫。列明之處:筆記同步回傳附 `mdChanged`(篇數)與 `mdChangedSample`(至多三個 id)並記 WARN;存量處置列入 `errors`;重標計入 `mdFailed`。摘要新建筆記時,同名之檔已存在而沒有筆記記錄指向它者,先改名為 `<原檔名>.orphan-<時刻>` 再寫新檔,記 WARN 並於報告計 `mdOrphaned`,內容由使用者檢視後併回或刪除;有他篇筆記之記錄指向它、或改名失敗者不寫,該篇記為失敗、文件留待下輪。
+**改寫與新建筆記 md**:寫回既有之 md(筆記同步、存量處置之套用與回退、分類法重標)前重讀全文,與本次讀到者不同即不寫,留待下次以現況處置,使用者於執行期間所存之內容不被覆寫。屬性區塊只改本次要改之鍵,其餘各列(使用者或他工具所加之屬性、清單、註解)逐字保留。列明之處:筆記同步回傳附 `mdChanged`(篇數)與 `mdChangedSample`(至多三個 id)並記 WARN;存量處置列入 `errors`;重標計入 `mdFailed`。摘要新建筆記時,同名之檔已存在而沒有筆記記錄指向它者,先改名為 `<原檔名>.orphan-<時刻>` 再寫新檔,記 WARN 並於報告計 `mdOrphaned`,內容由使用者檢視後併回或刪除;有他篇筆記之記錄指向它、或改名失敗者不寫,該篇記為失敗、文件留待下輪。人工匯入同此:有筆記記錄者略過(計 `dup`),沒有記錄指向者改名保留後寫新檔,於 `messages` 列明。
 
-**中斷後重跑**:筆記同步、存量處置之套用與回退、分類法重標於任一步失敗或行程中止後,再執行一次(套用用同一計畫,回退用同一批帳列)即完成;未交付之結果(`applied`、`notes`、`changedIds` 等)於完成之那一次列出,可能與前次重複,不會遺漏。續作失敗之筆記列入 `errors`,帳列留待下次。
+**使用者已改而尚未同步之筆記**:存量處置之套用與回退、還原閘照改 md 與記錄之其他欄位,但不寫記錄之標題、概念、重點與同步雜湊,下一次同步仍會報該次編修為內容變更。
+
+**中斷後重跑**:人工匯入、筆記同步、存量處置之套用與回退、分類法重標於任一步失敗或行程中止後,再執行一次(套用用同一計畫,回退用同一批帳列)即完成;未交付之結果(`applied`、`notes`、`changedIds` 等)於完成之那一次列出,可能與前次重複,不會遺漏。續作失敗之筆記列入 `errors`,帳列留待下次。
 
 **時刻字串須帶時差**(與抓取套件同一判準):只收 `YYYY-MM-DDTHH:mm:ss[.sss]` 加 `Z` 或 `±hh:mm`,給了而不合即拋、先於任何寫入,同一輸入之結果與主機時區無關。適用:`applyNoteStockFix` 之 `opt.at`、`planNoteStockFix`／`applyNoteStockFix`／`rollbackNoteStockFix` 未給 `opt.at` 時所取之 `deps.clock.iso8()`(回 `undefined`、`null`、空字串者取現在,其餘同判準)、`readNoteStockLedger` 之 `since`、`notesByProvenance` 之 `since`／`until`、`syncNotes`(含 `stageSync`)之 `deps.clock.iso8()`(未開 `holds` 亦驗)、待判登錄(`putDocHold`、`escalateDocHolds`、`syncNoteHolds`、`putRetagHold`、`noteHoldDeadlineOf`,及還原閘之 `hold`)需登錄時之時刻、抓取套件之 `overdueHolds` 之 `nowIso`(必給)、自訂 `cfg.clock` 之 `iso8()`(建構期驗)。直接組子階段(不經總組裝)者,自備之 `deps.clock` 同判準。只寫入而不解讀之時刻不驗:`reviveFailedDocs`、`taxonomyStatus`、`requeueCategory` 之 `nowIso`,`planNoteStockFix`、`rollbackNoteStockFix` 之 `opt.at`。
 
@@ -742,7 +754,7 @@ createKnowledgeSummarize({
 
 - **新進即受標準**:摘要之納入閘、修補後重閘、人工匯入、筆記同步、還原筆記、存量處置與掃描呼叫**同一判定**(`checkNote`;輸入為落地形態之 md 與記錄)——掃描之結果即現行標準下存量之真實違反數。未達標準之新進者不納入、附回饋重摘,逾次登錄待判(`<物件>:<id>:<標準>`)。
 - **存量掃描(唯讀)**:`auditSummarizeStandards({ stores, vocab }, { only, material, maxIds })` → 逐標準之總量、合格／不合格／未能判定／不適用／已豁免與 id;AI 標準(SS5、SS9、SS14)只計待判(`ai.<標準>.open／waived`;來源集合未給者為 `null`,不報為零)。`vocab` 給了須為 `resolveSummarizeVocab` 之產物(否則拋)。**管線每輪掃描**:`summarize.standards.scanEachRun: true`(預設關;大庫耗時)——管線之後、執行摘要之前掃 SS2／SS3／SS4／SS6／SS11,計數入 `run.json` 之 `standards`(本輪已逾時間預算者略過,失敗只留 WARN)。
-- **存量處置**:`planNoteStockFix(deps, { stds, ids, limit, material })`(預演,不寫;`stds` 為處置之標準,SS4 須原文——範圍含 SS4 才讀)→ `applyNoteStockFix`(逐篇以現值重算再寫:先記存量處置帳 `stock-fix.jsonl`〔抓取套件之帳協定,四工作與宿主同一本帳〕,再原子寫 md,最後以一次寫入更新記錄並回驗;修不了者〔未修之標準,與有修正而仍有殘留者——擠標籤未拆之段、SS3 轉正體會改分群鍵而不改之概念、讀不到來源章而不動之本文;後者之 `detail` 為不改之理由〕以抓取套件之存量待判件登錄待判,故套用後重掃之不合格＝修不了者;套用當下已合格或筆記已不在者不登錄,列入 `stale`;失敗之件逐件隔離、記 `{ id, object, error }`)→ `verifyNoteStockChain`(套用後之連鎖斷言:記錄之同步雜湊＝現行 md、未寫 `knowledgeChangedAt`、待判已登錄)→ `rollbackNoteStockFix`(依帳逆序回退;讀帳 `readNoteStockLedger` 遇無法解析之列即拒,`allowBad` 才略過;回退之 `titleChanged` 取帳列所記;回退＝撤銷該次處置之效果:帳列記該次所改之單位〔front 之鍵、章前文字、各章、來源章與投影章之後由一級標題起之段落〕,逐單位三態——其後被改動者報 `conflicts` 不覆寫、他單位照回,下游之投影章與使用者新增之章不動,`acceptCurrent` 記取代列)。修法即新進閘之同一確定性修正(`noteFixOf`:SS2 壞行、SS3 正體、SS4 移除原文沒有之數字〔須原文〕、SS6 拆擠標籤〔各段皆既有概念才拆〕、SS11 嚴式命中降一級)。**寫入者由呼叫端負責取執行鎖、備份與同意**;不碰下游(回傳 `applied` 之 `titleChanged`／`contentChanged`／`consumed`／`conceptKeys` 供呼叫端連鎖)。
+- **存量處置**:`planNoteStockFix(deps, { stds, ids, limit, material })`(預演,不寫;`stds` 為處置之標準,SS4 須原文——範圍含 SS4 才讀;md 讀不到者列於 `unread`)→ `applyNoteStockFix`(逐篇以現值重算再寫:先記存量處置帳 `stock-fix.jsonl`〔抓取套件之帳協定,四工作與宿主同一本帳〕,再原子寫 md,最後以一次寫入更新記錄並回驗;修不了者〔未修之標準,與有修正而仍有殘留者——擠標籤未拆之段、SS3 轉正體會改分群鍵而不改之概念、讀不到來源章而不動之本文;後者之 `detail` 為不改之理由〕以抓取套件之存量待判件登錄待判,故套用後重掃之不合格＝修不了者;套用當下已合格或筆記已不在者不登錄,列入 `stale`;失敗之件逐件隔離、記 `{ id, object, error }`)→ `verifyNoteStockChain`(套用後之連鎖斷言:記錄之同步雜湊＝現行 md、未寫 `knowledgeChangedAt`、待判已登錄)→ `rollbackNoteStockFix`(依帳逆序回退;讀帳 `readNoteStockLedger` 遇無法解析之列即拒,`allowBad` 才略過;帳上已回退、已作廢、已接受現值之列與重複給者不再處置,列於 `skipped`;回退之 `titleChanged` 取帳列所記;回退＝撤銷該次處置之效果:帳列記該次所改之單位〔front 之鍵、章前文字、各章、來源章與投影章之後由一級標題起之段落〕,逐單位三態——其後被改動者報 `conflicts` 不覆寫、他單位照回,下游之投影章與使用者新增之章不動,`acceptCurrent` 記取代列)。修法即新進閘之同一確定性修正(`noteFixOf`:SS2 壞行、SS3 正體、SS4 移除原文沒有之數字〔須原文〕、SS6 拆擠標籤〔各段皆既有概念才拆〕、SS11 嚴式命中降一級)。**寫入者由呼叫端負責取執行鎖、備份與同意**;不碰下游(回傳 `applied` 之 `titleChanged`／`contentChanged`／`consumed`／`conceptKeys` 供呼叫端連鎖)。
 - **使用者豁免**:待判之 `waiveHold(holds, id, { by, ruling })`(抓取套件);掃描把「不合格／未能判定而有豁免」計為已豁免並逐一列出——豁免是裁示,不是合格。
 - **下游共用 SS11 之判準**:`noTopEvidenceOf({ caveats, evidence }, rule)`——caveats 有一則命中嚴式或寬式、且證據說明與 caveats 皆無另一種合格證據之肯定陳述 → true(與最高級之筆記判不合格或未能判定同一條件);規則未給或停用、caveats 空或非陣列 → false;規則為不合規格之設定即拋(不靜默當成停用)。
 
@@ -784,10 +796,10 @@ node <mocha 路徑>/bin/mocha.js --timeout 180000 test/<檔名>      # 單檔
 
 | 層 | 檔案 | 內容 |
 |---|---|---|
-| 核心與設定 | `unit-core`、`unit-settings`、`unit-vocab`、`unit-evidence`、`unit-ai-batch` | 本套件之核心件、設定與詞彙之逐鍵檢核、證據規則、批次 AI 機制 |
+| 核心與設定 | `unit-core`、`unit-settings`、`unit-vocab`、`unit-evidence`、`unit-ai-batch`、`unit-summarize-numbers` | 本套件之核心件、設定與詞彙之逐鍵檢核、證據規則、批次 AI 機制、數字紮根之量級與數字寫法 |
 | 模組 | `unit-summarize-{standards,domain,stores,holds,faith,repair,stages,retag,sync,ops}` | 筆記標準與納入閘、提示詞與 domain、筆記組裝與分類法、待判、忠實性覆核、修補、各子階段、維運 |
 | 時間(保留) | `unit-summarize-{reserve,reserve-gate,reserved-call}` | 預篩、第二席確認、摘要、修補、忠實性覆核扣保留給後段之時間(開工前與每輪開工前守門、呼叫以「剩餘−保留」封頂、不足時文件留池、保留未給行為不變;以注入之虛擬時鐘同步)；取值器,與所依之抓取套件一次呼叫之估計、守門閘;六站經抓取套件 `reservedAiCallOf` 之接線(逐次進門、遞補鏈內之續派門檻、覆寫之 `callAI` 之鍵、覆核第一席同步拋出不呼叫第二席;接縫一案以真調度層與本機假端點驗遞補是否派出;重標之接線案在 `unit-summarize-retag`) |
-| 中斷與改檔 | `unit-summarize-{interrupt,interrupt-retag}`、`unit-summarize-note-file` | 存量套用、回退、筆記同步、重標:逐一使每個磁碟或集合動作拋錯、或行程於該處中止,再執行一次之結果與一次做完者相同,其間使用者之改動不被覆寫(注入工具 `test/tools/faultKit.mjs`、情境 `test/tools/faultScenes.mjs`);寫回前之全文核對、同名檔之改名保留 |
+| 中斷與改檔 | `unit-summarize-{interrupt,interrupt-retag}`、`unit-summarize-note-file` | 存量套用、回退、筆記同步、重標:逐一使每個磁碟或集合動作拋錯、或行程於該處中止,再執行一次之結果與一次做完者相同,其間使用者之改動不被覆寫(注入工具取自抓取套件之 `test/tools/faultKit.mjs`、情境 `test/tools/faultScenes.mjs`);寫回前之全文核對、同名檔之改名保留 |
 | 檢定標準 | `unit-summarize-{registry,audit,stockfix}` | 標準之登記(執行處之檔與函數存在、版本單一來源)、存量掃描(與新進閘同一判定、豁免、AI 標準只計待判、真 LMDB)、存量處置(預演／套用／回驗／回退、處置帳) |
 | 物件與組裝 | `unit-summarize-object`、`unit-summarize-assembly`、`unit-summarize-entry`、`unit-summarize-package` | 物件之子階段序列與固定格式摘要;總組裝之逐鍵檢核、domain 與提示詞、核心集合、網路判斷、去重身分、席位與調度層事件、保留時間;入口匯出;**套件邊界、依賴、發布面(不設 `exports` 與 `files`、`.npmignore`、`LICENSE`)、範例 `g.mjs` 離線可執行且 README 含其全文、發布內容不帶宿主之痕跡、預設領域中立、舊名、沿革與面向使用者之字樣**(判準取抓取套件之 `test/tools/historyMarks`,四套件同一份;不以名指下游之工作) |
 | 時刻 | `unit-summarize-time-zone` | 同一組輸入於 UTC、台北、紐約之子行程(`env.TZ`,斷言偏移已生效)結果相同:時刻判定不依主機時區(探針 `test/tools/timeZoneProbe.mjs`);各入口不帶時差即拋、不改寫資料之案在所屬模組之測試 |
@@ -854,6 +866,25 @@ await flow.run()   //文件 noted 並回鏈 record.id;未達契約(欄位逾上�
 
 ## Breaking changes
 
+- **生效之詞彙表只有一份**(1.0.101 之後之版本;§6):注入 `cfg.domains` 者,同步、存量處置、符合度掃描與 `info().vocab` 改用該 domain 之 `vocab`(修前用 `cfg.data.vocab`,未給即內建預設,納入閘收下之筆記會被同步與掃描判為不合格)。
+  - `cfg.data.vocab` 與注入之 domain 之 `vocab` 內容不同,或注入之各 domain 之間不同者,建構時拋錯並列出不同之鍵(修前不報錯)。
+  - 使用端:兩處交同一份詞彙表,或只由 domain 給、不給 `cfg.data.vocab`。內容相同者不受影響(鍵序不計)。
+- **功能所需之席位與 domain 成員,以設定加 `cfg.stageOpts` 之有效值於建構時檢核**(1.0.101 之後之版本;§5):以 `stageOpts.triage.confirm`、`stageOpts.summarize.repair`、`stageOpts.summarize.faithCheck` 開啟而缺席位或成員者改為建構時拋(修前於該段第一次執行才失敗);反之,設定開啟而由選項關閉、或該子階段停用者不再被擋。
+- **容量警告計入 `cfg.stageOpts` 覆寫之名額**(1.0.101 之後之版本):`triage`、`summarize` 之 `rounds`、`parallel`、`docsPerBatch` 由選項覆寫者,啟動期警告之有無與數字可能改變;抓取之進料不設上限(`sources.itemsPerSource: 0`)者警告寫「不限」。自行組裝者以 `summarizeCapacityOf(settings, { stageOpts })`、`summarizeWarningsOf(settings, { stageOpts })` 取同一值(`stageOpts` 另收抓取套件各子階段之名額);不給第二參數者照舊。
+- **標準 SS4(數字紮根)升為第 2 版**(1.0.101 之後之版本):既有筆記之掃描結果可能改變,新進者依新判定修正或退回。
+  - 改判為無依據:受檢為「5 億」「30%」而材料只有不帶該量級或百分比之「5」「30」者(材料之表頭、單位列有該字樣者仍有依據);緊接網址、DOI、arXiv 編號之後之中文內之數字(修前併入識別碼而不檢);材料只有「十分重要」「千萬別」「萬一」「萬分」、助動詞 May 者(修前當成 10、一千萬、一萬、5 月);受檢之科學記號(`3.2e-5`、`6.02 × 10²³`)材料沒有者(修前不檢)。
+  - 改判為有依據:材料以小數逗號(`3,5 %`)、空白千分位(`1 234 567`)或科學記號書寫者。逾安全整數之整數逐字比對,`numberSet` 對其回傳數字串(修前為失去精度之數值)。
+- **標準 SS3(正體)升為第 3 版**(1.0.101 之後之版本):沒有 md 之產物(自訂契約之 `text`)不再以原文標題判定;標題、概念、本文照檢。
+- **使用者已改而尚未同步之筆記,存量處置與還原閘不改其同步欄位**(1.0.101 之後之版本;§11):修前以處置後之 md 更新同步雜湊,該次編修不再被報為內容變更。現在 md 與其他欄位照處置,記錄之標題、概念、重點與同步雜湊留給下一次同步。處置帳之該列多 `syncPending: true`。
+- **改寫筆記 md 時,屬性區塊未改之各列逐字保留**(1.0.101 之後之版本;§11):修前不認得之鍵一律改寫成字串,如 `related: [a, b]` 成為 `related: "[a, b]"`,巢狀清單與註解遺失。已被舊版改寫者不自動還原。
+- **存量處置之回退先讀處置帳**(1.0.101 之後之版本):已回退、已作廢、已接受現值之列與重複給者不再處置,列於回傳新增之 `skipped:[{ id, object, at, seq?, kind }]`(修前再還原一次,覆寫其後之處置)。處置帳讀不到(不存在者除外)時,套用與回退於寫入前即拋(修前逐篇列入 `errors`)。
+- **`planNoteStockFix`、`rollbackNoteStockFix` 之 `opt.at`** 給了而非非空字串改為拋(1.0.101 之後之版本;修前略過而改取時鐘)。`planNoteStockFix` 之回傳多 `unread:[{ id, detail }]`,列明 md 讀不到而未能判定之筆記(修前不列)。
+- **人工匯入中斷後可重跑**(1.0.101 之後之版本;§11):`ingestNotes` 遇同名之 md 而沒有筆記記錄指向它者,改名保留為 `.orphan-<時刻>` 後寫新檔並入庫(修前略過並計入 `dup`,須手動刪檔);有記錄者照舊略過。查不到檔案狀態(被占用、權限)者改為拋,該篇未寫任何東西(修前當成不存在而覆寫)。
+- **取件順序之末位鍵為 id**(1.0.101 之後之版本):預篩、預篩確認與摘要之選取,其他排序依據(重試次數、來源層級、收錄時刻;確認為預篩時刻)皆同者依 id 之字元碼排序(修前依集合之讀出順序)。
+- **`createSummarizeObject` 之 `run(ctx, { signal })`** 轉交中止訊號(1.0.101 之後之版本;修前不轉交,中止後照跑其後之子階段)。
+- **`producedAtOf` 收帶毫秒與 `Z` 之時刻**(1.0.101 之後之版本):自備時鐘回此類寫法者,建構時已收而寫入產出鏈時拋錯,今兩處同一判準。
+- **移除 `NOTE_ARRAY_FIELDS`、`NOTE_PRODUCED_FIELDS`**(1.0.101 之後之版本):兩常數自 `patchNoteRecord` 改為一次寫入後即無作用。取用者刪去該匯入,陣列欄之清除由 `patchNoteRecord` 自行處理。
+- **須搭配 w-knowledge-capture 1.0.111 以上**(1.0.101 之後之版本)。
 - **決定範圍、上限與寫入目標之參數給了而無效,一律拋錯**(1.0.97 之後之版本;鍵與種類見 §11 之表):修前改用預設或照單使用,例如 `planNoteStockFix` 之 `limit: '1'`、`ids: 'n1'` 皆處置全部筆記,`syncNotes` 之 `ids: 'n1'` 掃描全部,`stageOpts.summarize.maxTries: 'abc'` 使文件永不標為失敗。升版時另須注意:
   - 數字字串改照其數值;`Infinity`、逾 4294967295 之整數、`'0x10'` 之類改為拋(不限者不給該鍵)。陣列之元素須為非空字串(`planNoteStockFix` 之數字 id 修前轉成字串)。
   - `opt` 給了而非一般物件(字串、陣列、`Object.create(…)` 等)改為拋,修前視為無選項。`resolveSummarizeSettings` 之設定、`noteFixOf` 與 `checkNote` 之 `ctx` 同此。
@@ -909,6 +940,7 @@ await flow.run()   //文件 noted 並回鏈 record.id;未達契約(欄位逾上�
 
 ## 16. 已知限制
 
+- **同一行程只能有一組概念折疊**:概念鍵之折疊(`conceptFold`、`vocab.conceptRenames`／`conceptAliases`)為行程共用,同一行程建立多個 `createKnowledgeSummarize` 實例時,以最後建立者為準,先建立者之概念分群、既有概念之比對與 SS6 之拆分隨之改變。各實例之折疊設定不同者須分行程執行;只建構未執行者亦同。
 - **不做 AI 狀態落檔**:游標、冷卻、用量皆在行程內(排程每輪新行程;冷卻短於排程週期)。
 - **長文逾上限只截斷、明示**:單篇逾每批字數上限者截至上限(筆記記 `sourceChars`／`processedChars`、md 來源章多一行處理範圍、report 計 `truncated`),不做分段摘要再合併。
 - **網頁原文回溯物不作數字紮根(SS4)之材料**:抓取套件事後回溯另存之原文不回頭改判既有筆記。

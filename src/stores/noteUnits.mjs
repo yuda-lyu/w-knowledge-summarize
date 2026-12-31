@@ -5,8 +5,9 @@
 // 【用途】逐單位比現值即可判定:＝後值者為該次所寫、＝前值者未寫(或已還原)、皆不是者其後被改動——不受使用者於其他章之編修影響。
 
 import isobj from 'wsemi/src/isobj.mjs'
+import isarr from 'wsemi/src/isarr.mjs'
 import { normalizeConcept, sameValue, rollbackPlanOf } from '../core/capturePackage.mjs'
-import { mdText } from '../core/md/md.mjs'
+import { rewriteMdText } from '../core/md/md.mjs'
 import { sectionsOf, joinSections } from '../core/md/sections.mjs'
 
 /** 本文切法之標記(新列一律記之;帳列無標記者為舊切法——standards/stockFix 檔頭【處置帳】) */
@@ -90,12 +91,13 @@ export function changedUnitsOf(md0, md1) {
  * @param {Object} before 輸入帳列之 before.units
  * @param {Array} units 輸入要寫回之單位
  * @param {String} [split] 輸入帳列之本文切法標記(bodyPartsOf)
- * @returns {String} 回傳組回之 md 全文(mdText)
+ * @param {String} [raw] 輸入現行 md 之原全文:寫回檔案者須給,屬性區塊中未改之列逐字保留(core/md/md 之 rewriteMdText);只供解析者可不給
+ * @returns {String} 回傳組回之 md 全文
  * @example
  * console.log(JSON.stringify(composeNoteMd({ front: {}, body: '## 甲\n\n- b\n\n## 乙' }, 'parts', { 'section:甲#0': '## 甲\n\n- a\n' }, ['section:甲#0'], BODY_SPLIT)))
  * // => "---\n---\n\n## 甲\n\n- a\n\n## 乙\n"
  */
-export function composeNoteMd(md, mode, before, units, split) {
+export function composeNoteMd(md, mode, before, units, split, raw) {
     const front = { ...(isobj(md.front) ? md.front : {}) }
     for (const u of units.filter((x) => x.startsWith('front:'))) {
         const k = u.slice('front:'.length)
@@ -109,7 +111,7 @@ export function composeNoteMd(md, mode, before, units, split) {
             ? String(before.body ?? '')
             : joinSections(bodyPartsOf(body, split).map((p) => (bodyUnits.includes(p.key) && Object.hasOwn(before, p.key) ? { ...p, text: before[p.key] } : p)))
     }
-    return mdText(front, body)
+    return rewriteMdText(raw, front, body)
 }
 
 /**
@@ -139,7 +141,7 @@ export function unitsWrittenOf(md, u) {
  * // => { removed: [ '星系246' ], added: [ '星系' ] }
  */
 export function conceptKeysOf(before, after) {
-    const [a, b] = [before, after].map((v) => new Set((Array.isArray(v) ? v : []).map(normalizeConcept)))
+    const [a, b] = [before, after].map((v) => new Set((isarr(v) ? v : []).map(normalizeConcept)))
     return { removed: [...a].filter((k) => !b.has(k)), added: [...b].filter((k) => !a.has(k)) }
 }
 

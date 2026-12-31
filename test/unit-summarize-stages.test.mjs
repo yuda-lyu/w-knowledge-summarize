@@ -27,6 +27,7 @@ import { checkNote } from '../src/standards/noteStandards.mjs'
 import { buildNote } from '../src/stores/noteBuild.mjs'
 import { mwSettleTriage, stageTriage } from '../src/stages/triageStage.mjs'
 import { mwSaveClues, mwRenderNote, stageSummarize } from '../src/stages/noteStage.mjs'
+import { poolOrderOf } from '../src/stores/docStatus.mjs'
 import { stageRetag } from '../src/stages/retagStage.mjs'
 import { ingestNotes } from '../src/ops/ingestNotes.mjs'
 import { resolveSummarizeVocab } from '../src/core/vocab/summarizeVocab.mjs'
@@ -298,11 +299,85 @@ describe('unit-summarize-stages', function() {
     })
 
     // ══════════════════════════ 素材問題之退回(預篩落帳、摘要 skipGate)══════════════════════════
+    describe('取件之序:時刻相同者以 id 為末位鍵,與集合列出之順序無關', function() {
+
+        /** 固定種子之洗牌(線性同餘) */
+        const shuffled = (rows, seed) => {
+            const out = [...rows]
+            let s = seed
+            for (let i = out.length - 1; i > 0; i--) {
+                s = (s * 1103515245 + 12345) % 2147483648
+                const j = s % (i + 1)
+                const t = out[i]
+                out[i] = out[j]
+                out[j] = t
+            }
+            return out
+        }
+        const ids = Array.from({ length: 12 }, (_, i) => `d${String(i).padStart(2, '0')}`)
+        const isValidItem = (it, n) => !!it && Number.isInteger(it.index) && it.index >= 1 && it.index <= n && typeof it.relevant === 'boolean'
+
+        it('poolOrderOf:試過次數 → 來源層級 → 收錄時刻 → id;任何輸入順序得同一結果', () => {
+            const rows = [
+                ...ids.map((id) => ({ id, sourceTier: 1, collectedAt: '2026-06-02' })),
+                { id: 'a-late', sourceTier: 1, collectedAt: '2026-06-03' }, { id: 'a-tier2', sourceTier: 2, collectedAt: '2026-06-01' }, { id: 'a-tried', triageTries: 1, sourceTier: 1, collectedAt: '2026-06-01' },
+            ]
+            const want = [...ids, 'a-late', 'a-tier2', 'a-tried']
+            for (let seed = 1; seed <= 30; seed++) assert.deepEqual(shuffled(rows, seed).sort(poolOrderOf('triageTries')).map((x) => x.id), want, `seed ${seed}`)
+        })
+
+        it('預篩、摘要、預篩確認:同時刻之文件多於一輪之名額時,取到者固定為 id 最小之數篇', async () => {
+            for (let seed = 1; seed <= 6; seed++) {
+                const picked = { triage: [], summarize: [], confirm: [] }
+                const settings = resolveSummarizeSettings({ summarize: { triage: { enabled: true }, standards: { triageConfirm: { enabled: false } } } })
+                const depsOf = (extra) => ({ stores: { docs: memStore(shuffled(ids.map((id) => ({ id, status: 'raw', title: id, text: 'x', collectedAt: '2026-06-01', ...extra })), seed)), notes: memStore(), frontier: memStore() }, clock, settings })
+                const buildPrompt = (k) => async (batch) => {
+                    picked[k].push(...batch.map((d) => d.id))
+                    return 'p'
+                }
+                await stageTriage({ domain: { buildPrompt: buildPrompt('triage'), isValidItem, reasonOf: () => '' }, docsPerBatch: 3, parallel: 1, rounds: 1, callAI: async () => ({ ok: true, data: [1, 2, 3].map((index) => ({ index, relevant: true })) }) }).run({ deps: depsOf({}), log })
+                await stageSummarize({ domain: { buildPrompt: buildPrompt('summarize'), isValidItem: () => true }, docsPerBatch: 3, parallel: 1, rounds: 1, callAI: async () => ({ ok: true, data: [1, 2, 3].map((index) => ({ index, relevant: false, reason: 'x' })) }) }).run({ deps: depsOf({ triage: 'relevant' }), log })
+                const confirmSettings = resolveSummarizeSettings({ summarize: { triage: { enabled: true }, standards: { triageConfirm: { enabled: true, ai: { first: { use: 'cf' } } } } } })
+                const deps = { ...depsOf({ triage: 'reject-pending', triagedAt: '2026-10-01', triageRejectBy: 'p0', triageRejectReason: '無關' }), settings: confirmSettings }
+                await stageTriage({ domain: { buildPrompt: async () => 'p', isValidItem, reasonOf: () => '無關' }, docsPerBatch: 3, parallel: 1, rounds: 1, callAI: async (p, c, o) => (o?.segment === 'triageConfirm' ? { ok: true, providerId: 'p-cf', data: [1, 2, 3].map((index) => ({ index, relevant: false })) } : assert.fail('不應預篩')) }).run({ deps, log })
+                picked.confirm = (await deps.stores.docs.select()).filter((d) => d.status === 'skip').map((d) => d.id).sort()
+                const want = ids.slice(0, 3)
+                assert.deepEqual(picked, { triage: want, summarize: want, confirm: want }, `seed ${seed}`)
+            }
+        })
+
+        it('試過次數少者先取,即使收錄較晚;預篩確認:沒有判定時刻者先取,其餘依判定時刻', async () => {
+            const confirmCfg = { enabled: true, ai: { first: { use: 'cf' } } }
+            for (const flip of [false, true]) {
+                const depsOf = (rows, triageConfirm = { enabled: false }) => ({
+                    stores: { docs: memStore((flip ? [...rows].reverse() : rows).map((d) => ({ status: 'raw', title: d.id, text: 'x', collectedAt: '2026-06-01', ...d }))), notes: memStore(), frontier: memStore() },
+                    clock,
+                    settings: resolveSummarizeSettings({ summarize: { triage: { enabled: true }, standards: { triageConfirm } } }),
+                })
+                const picked = []
+                const buildPrompt = async (batch) => {
+                    picked.push(...batch.map((d) => d.id))
+                    return 'p'
+                }
+                const one = { docsPerBatch: 1, parallel: 1, rounds: 1 }
+                await stageTriage({ domain: { buildPrompt, isValidItem, reasonOf: () => '' }, ...one, callAI: async () => ({ ok: true, data: [{ index: 1, relevant: true }] }) }).run({ deps: depsOf([{ id: 'a', triageTries: 1 }, { id: 'b', collectedAt: '2026-06-09' }]), log })
+                await stageSummarize({ domain: { buildPrompt, isValidItem: () => true }, ...one, callAI: async () => ({ ok: true, data: [{ index: 1, relevant: false, reason: 'x' }] }) }).run({ deps: depsOf([{ id: 'a', triage: 'relevant', summarizeTries: 1 }, { id: 'b', triage: 'relevant', collectedAt: '2026-06-09' }]), log })
+                assert.deepEqual(picked, ['b', 'b'], `flip ${flip}`)
+                for (const [first, second, want] of [[undefined, '2026-10-01', 'z'], ['2026-10-02', '2026-10-01', 'a']]) {
+                    const pend = { triage: 'reject-pending', triageRejectBy: 'p0', triageRejectReason: '無關' }
+                    const deps = depsOf([{ id: 'z', ...pend, ...(first ? { triagedAt: first } : {}) }, { id: 'a', ...pend, triagedAt: second }], confirmCfg)
+                    await stageTriage({ domain: { buildPrompt: async () => 'p', isValidItem, reasonOf: () => '無關' }, ...one, callAI: async (p, c, o) => (o?.segment === 'triageConfirm' ? { ok: true, providerId: 'p-cf', data: [{ index: 1, relevant: false }] } : assert.fail('不應預篩')) }).run({ deps, log })
+                    assert.deepEqual((await deps.stores.docs.select()).filter((d) => d.status === 'skip').map((d) => d.id), [want], `flip ${flip}`)
+                }
+            }
+        })
+    })
+
     describe('素材問題之退回(兩條判非知識之路皆回報;不適用者照常轉 skip)', function() {
-        // 理由樣本(取自實際運行之 skip 理由)
-        const MATERIAL_1 = '策略展望評論亂碼'
-        const MATERIAL_14 = '內文只抓到鉅亨網的導覽列、人氣排行與欄目連結，沒有正文。從標題看是介紹單一幣圈項目（Fair3 基金會）機制的新聞，沒有量化交易的方法論、參數或策略。'
-        const TOPIC_4 = '均線主觀解讀'
+        // 理由樣本(合成;字樣比照素材問題與題材判斷之常見理由)
+        const MATERIAL_1 = '年度展望評論亂碼'
+        const MATERIAL_14 = '內文只抓到新聞網的導覽列、人氣排行與欄目連結，沒有正文。從標題看是介紹單一社群項目（甲促進會）機制的新聞，沒有可重做的方法論、參數或步驟。'
+        const TOPIC_4 = '圖形主觀解讀'
         const triageDomain = {
             buildPrompt: async () => 'p',
             isValidItem: (it, n) => !!it && Number.isInteger(it.index) && it.index >= 1 && it.index <= n && typeof it.relevant === 'boolean',
@@ -321,7 +396,7 @@ describe('unit-summarize-stages', function() {
             const a = await docs.get('a')
             assert.deepEqual([a.status, a.fetcher, a.refetchSkip, a.fetchTries, a.formatRefetches, a.triage, a.lastReason], ['new', 'browser', ['curl'], 1, 1, null, 'material'])
             assert.ok(!a.skipReason)
-            assert.ok(logger.lines.some((l) => /^INFO 預篩：素材問題退回抓取\[文件 a\]（策略展望評論亂碼；排除 curl 重抓）/.test(l)), logger.lines.join('\n'))
+            assert.ok(logger.lines.some((l) => /^INFO 預篩：素材問題退回抓取\[文件 a\]（年度展望評論亂碼；排除 curl 重抓）/.test(l)), logger.lines.join('\n'))
             const bb = await docs.get('bb')
             assert.deepEqual([bb.status, bb.skipReason], ['skip', `預篩：${MATERIAL_1}`], 'grid 摘要不退回')
             assert.equal((await docs.get('ccc')).status, 'skip')
@@ -336,7 +411,7 @@ describe('unit-summarize-stages', function() {
             assert.deepEqual([r.detail.processed, r.detail.materialRefetch, r.detail.skipped, r.stats.skip], [2, 1, 1, 1], JSON.stringify(r.detail))
             const a = await docs.get('a')
             assert.deepEqual([a.status, a.fetcher, a.refetchSkip, a.triage, a.summarizeTries], ['new', 'browser', ['curl'], null, 0])
-            assert.match(a.lastError, /^摘要回報素材問題（只抓到鉅亨網的導覽）/)
+            assert.match(a.lastError, /^摘要回報素材問題（只抓到新聞網的導覽）/)
             assert.ok(logger.lines.some((l) => /^INFO 摘要：素材問題退回抓取\[文件 a\]/.test(l)), logger.lines.join('\n'))
             const bb = await docs.get('bb')
             assert.deepEqual([bb.status, bb.skipReason], ['skip', MATERIAL_14.slice(0, 150)], '同一篇至多退回 summarize.refetch.max 次')
@@ -649,7 +724,7 @@ describe('unit-summarize-stages', function() {
     describe('摘要子階段之納入閘接線(standards/noteGate、noteStandards)', function() {
         const VOCAB = { claimTypes: ['實證研究', '觀點評論'], evidenceLevels: ['高', '中', '低'] }
         const SRC = '動量研究\nTaiwan momentum 12-1 earns 8.2% annual excess return over 2010-2024; costs 0.15%.'
-        const ITEM = (o = {}) => ({ index: 1, relevant: true, title: '動量因子之台股實證', summary: '台股動量年化超額 8.2%', key_points: ['年化超額 8.2%'], concepts: ['動量因子', '回測'], claim_type: '實證研究', evidence_level: '中', ...o })
+        const ITEM = (o = {}) => ({ index: 1, relevant: true, title: '動量要素之甲地實證', summary: '甲地動量年化超額 8.2%', key_points: ['年化超額 8.2%'], concepts: ['動量要素', '實測'], claim_type: '實證研究', evidence_level: '中', ...o })
         // 詞彙給回中立題材之證據規則(SS11 之案據此;其餘案之證據等級非最高級,規則不影響)
         const domain = createSummarizeDomain({ vocab: { ...VOCAB, evidenceRule: NEUTRAL_RULE } })
         const doc = (id, o = {}) => ({ id, status: 'raw', title: '動量研究', text: SRC, url: `https://e.com/${id}`, sourceName: 's', sourceTier: 1, collectedAt: '2026-09-01', ...o })
@@ -660,15 +735,15 @@ describe('unit-summarize-stages', function() {
             const docs = memStore([doc('a')])
             const notes = memStore()
             const dir = `${TMP}/ok-gate`
-            const item = ITEM({ title: '动量因子之实证', key_points: ['年化超额 8.2%', '夏普 1.9'], methods: [{ step: '排序' }], claim_type: '实证研究' })
+            const item = ITEM({ title: '动量要素之实证', key_points: ['年化超额 8.2%', '訊噪 1.9'], methods: [{ step: '排序' }], claim_type: '实证研究' })
             const r = await stageSummarize({ docsPerBatch: 1, parallel: 1, rounds: 1, callAI: async () => ({ ok: true, data: [item], providerId: 'p1' }) }).run({ deps: deps(docs, notes, dir), log: silent })
             assert.deepEqual([r.detail.notes, r.detail.stdFixed, r.detail.stdRejected], [1, 1, 0], JSON.stringify(r.detail))
             const [n] = await notes.select()
-            assert.ok(n.stdFixes.some((x) => /夏普 1\.9/.test(x)) && n.stdFixes.some((x) => /內容類型/.test(x)), JSON.stringify(n.stdFixes))
+            assert.ok(n.stdFixes.some((x) => /訊噪 1\.9/.test(x)) && n.stdFixes.some((x) => /內容類型/.test(x)), JSON.stringify(n.stdFixes))
             const md = readMd(n.file)
             const bad = checkNote({ front: md.front, body: md.body, record: n }, { vocab: domain.vocab, material: SRC }).filter((x) => x.status !== 'pass' && x.status !== 'na')
             assert.deepEqual(bad, [])
-            assert.ok(!md.body.includes('夏普 1.9') && md.body.includes('排序'))
+            assert.ok(!md.body.includes('訊噪 1.9') && md.body.includes('排序'))
         })
 
         it('修不好者不納入:tries＋1、lastError 未達檢定標準、stdFeedback;下次提示詞附回饋;末次避開曾產出之供應者;納入後清回饋', async () => {
@@ -720,17 +795,17 @@ describe('unit-summarize-stages', function() {
         })
 
         it('S6 摘要段:擠標籤各段皆為既有概念(全庫筆記)→ 拆開納入;有段非既有 → 不拆、gateNote 判 SS6 不合格 → 不落地、回饋與待判 SS6', async () => {
-            const notes = memStore([{ id: 'old', title: '舊', concepts: ['市場微結構', '流動性'], file: `${TMP}/none.md` }])
+            const notes = memStore([{ id: 'old', title: '舊', concepts: ['場域微結構', '流動性'], file: `${TMP}/none.md` }])
             const docs = memStore([doc('k1'), doc('u1')])
             const holds = memStore()
-            const items = { k1: ITEM({ concepts: ['市場微結構、流動性', '動量因子'] }), u1: ITEM({ concepts: ['新奇概念、流動性', '動量因子'] }) }
+            const items = { k1: ITEM({ concepts: ['場域微結構、流動性', '動量要素'] }), u1: ITEM({ concepts: ['新奇概念、流動性', '動量要素'] }) }
             const callAI = async (p) => {
                 const id = /e\.com\/(\w+)/.exec(p)[1]
                 return { ok: true, data: [{ ...items[id], index: 1 }], providerId: 'p1' }
             }
             await stageSummarize({ docsPerBatch: 1, parallel: 2, rounds: 1, callAI }).run({ deps: deps(docs, notes, `${TMP}/s6stage`, holds), log: silent })
             const k1 = (await notes.select()).find((x) => x.docId === 'k1')
-            assert.deepEqual(k1?.concepts, ['市場微結構', '流動性', '動量因子'], '各段皆既有 → 拆開')
+            assert.deepEqual(k1?.concepts, ['場域微結構', '流動性', '動量要素'], '各段皆既有 → 拆開')
             const u1 = await docs.get('u1')
             assert.deepEqual([u1.status, u1.summarizeTries, /SS6 多概念擠一標籤「新奇概念、流動性」/.test(u1.stdFeedback)], ['raw', 1, true])
             assert.equal((await holds.get('doc:u1:SS6'))?.owner, 'pipeline')
@@ -750,8 +825,8 @@ describe('unit-summarize-stages', function() {
     describe('逐次截斷放行:陣列輸出(摘要、預篩、預篩確認、重標)每次給 acceptTruncated:true;物件輸出(修補、覆核)不給;avoid 只在摘要', function() {
         const NOW = '2026-10-05T10:00:00+08:00'
         const fixed = { iso8: () => NOW }
-        const SRC = 'Taiwan momentum 12-1 earns 8.2% annual excess return over 2010-2024; Sharpe 0.71; costs 0.15%.'
-        const ITEM = (o = {}) => ({ index: 1, relevant: true, title: '動量因子之台股實證', summary: '台股動量年化超額 8.2%', key_points: ['年化超額 8.2%', '夏普 1.9'], concepts: ['動量因子', '回測'], claim_type: '實證研究', evidence_level: '中', ...o })
+        const SRC = 'Taiwan momentum 12-1 earns 8.2% annual excess return over 2010-2024; Signal 0.71; costs 0.15%.'
+        const ITEM = (o = {}) => ({ index: 1, relevant: true, title: '動量要素之甲地實證', summary: '甲地動量年化超額 8.2%', key_points: ['年化超額 8.2%', '訊噪 1.9'], concepts: ['動量要素', '實測'], claim_type: '實證研究', evidence_level: '中', ...o })
         const domain = createSummarizeDomain({ vocab: { claimTypes: ['實證研究', '觀點評論'], evidenceLevels: ['高', '中', '低'] } })
         const SUM_SEAT = { use: 'sum' }
         /** 摘要之設定:修補與忠實性覆核開啟(六個呼叫點中之摘要、修補、覆核皆會發生) */
@@ -759,7 +834,7 @@ describe('unit-summarize-stages', function() {
         const sumDocs = () => memStore([{ id: 'd1', status: 'raw', title: '動量研究', text: SRC, url: 'https://e.com/d1', sourceName: 's', sourceTier: 1, collectedAt: NOW, summarizeTries: 2, summarizeProviders: 'p-old' }])
         /** 摘要段之回覆:依提示詞之種類 */
         const reply = (prompt, o) => {
-            if (prompt.includes('【需更正之處】')) return { ok: true, data: { repairs: [{ no: 1, value: '夏普值 0.71' }] }, providerId: 'p-sum' }
+            if (prompt.includes('【需更正之處】')) return { ok: true, data: { repairs: [{ no: 1, value: '訊噪值 0.71' }] }, providerId: 'p-sum' }
             if (prompt.includes('忠實性核對員')) {
                 const idx = [...prompt.matchAll(/^--- 第(\d+)項 ---$/gm)].map((m) => Number(m[1]))
                 return { ok: true, providerId: `p-${o.spec.use}`, data: { checks: idx.map((index) => ({ index, verdict: 'faithful', reason: '' })) } }

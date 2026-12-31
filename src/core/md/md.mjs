@@ -8,6 +8,7 @@ import fs from 'fs'
 import isobj from 'wsemi/src/isobj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import isstr from 'wsemi/src/isstr.mjs'
+import isarr from 'wsemi/src/isarr.mjs'
 import strOneline from 'wsemi/src/strOneline.mjs'
 import { writeFileAtomic } from '../capturePackage.mjs'
 import { sectionsOf, valueLineOf } from './sections.mjs'
@@ -66,18 +67,23 @@ export function renderFrontmatter(front) {
     const lines = ['---']
     for (const [k, v] of Object.entries(front)) {
         if (v === undefined || v === null) continue
-        if (Array.isArray(v)) {
-            lines.push(`${k}: [${v.map((x) => quote(x)).join(', ')}]`)
-        }
-        else if (typeof v === 'number' || typeof v === 'boolean') {
-            lines.push(`${k}: ${v}`)
-        }
-        else {
-            lines.push(`${k}: ${quote(v)}`)
-        }
+        lines.push(frontLineOf(k, v))
     }
     lines.push('---')
     return lines.join('\n')
+}
+
+/**
+ * frontmatter 一鍵之列:陣列為雙引號逗號分隔清單,數字／布林原樣,其餘字串加雙引號
+ *
+ * @param {String} k 輸入鍵
+ * @param {*} v 輸入值(非 undefined／null)
+ * @returns {String} 回傳該列文字
+ */
+function frontLineOf(k, v) {
+    if (isarr(v)) return `${k}: [${v.map((x) => quote(x)).join(', ')}]`
+    if (typeof v === 'number' || typeof v === 'boolean') return `${k}: ${v}`
+    return `${k}: ${quote(v)}`
 }
 
 /** 檔首之 BOM(U+FEFF;連續者一併;以碼位組 RegExp,理由同 LINE_BREAKS) */
@@ -85,6 +91,15 @@ const LEAD_BOM = new RegExp(`^${String.fromCharCode(0xFEFF)}+`)
 
 /** 屬性區塊:首列為 ---,終止列為整列之 ---(其後只許空白);「---文字」不是終止列 */
 const FRONT_BLOCK = /^---\r?\n([\s\S]*?)\r?\n---[^\S\r\n]*(?:\r?\n([\s\S]*))?$/
+
+/** 屬性區塊之一列「鍵: 值」(本檔所讀之鍵:英數與底線);值以 [\s\S] 取到行尾:`.` 不跨 \r／U+2028／U+2029,含這些字元之既有值會整鍵解析不回(見 quote) */
+const FRONT_LINE = /^([A-Za-z0-9_]+):\s*([\s\S]*)$/
+
+/** 屬性區塊中承上一鍵之列:縮排者,與寫在行首之清單項(YAML 允許清單與其鍵同一縮排) */
+const FRONT_CONT = /^(?:[^\S\r\n]|-(?:\s|$))/
+
+/** 不讀之鍵:賦值於一般物件即改其原型,不成為鍵 */
+const FRONT_SKIP = '__proto__'
 
 /** 一維字串陣列之元素(雙引號包住,允許跳脫) */
 const FRONT_ITEM = /"((?:[^"\\]|\\.)*)"/g
@@ -99,6 +114,8 @@ const FRONT_ARRAY_KEYS = Object.freeze(['concepts', 'caveats'])
  *
  * 終止列須為整列之 ---(其後只許空白):「---文字」不算,否則其後之鍵與真正之終止列會落入本文。陣列之元素須以雙引號包住;方括號內另有其他文字者
  *   (如 [甲, 乙])不是可讀之陣列,回原字串——當成空陣列即等於清空該鍵
+ *
+ * front 只含英數與底線之鍵之單行值;其餘列(中文或含連字號之鍵、分行之清單、註解)不列入 front,改寫既有檔時以 rewriteMdText 逐列保留
  *
  * @param {*} text 輸入 md 檔案全文，null／undefined 視為空字串
  * @returns {Object} 回傳 { front:Object, body:String }
@@ -120,9 +137,8 @@ export function parseFrontmatter(text) {
     if (!m) return { front: {}, body: s }
     const front = {}
     for (const line of m[1].split(/\r?\n/)) {
-        // 值以 [\s\S] 取到行尾:`.` 不跨 \r／U+2028／U+2029,含這些字元之既有值會整鍵解析不回(見 quote)
-        const kv = line.match(/^([A-Za-z0-9_]+):\s*([\s\S]*)$/)
-        if (!kv) continue
+        const kv = line.match(FRONT_LINE)
+        if (!kv || kv[1] === FRONT_SKIP) continue
         const [, k, rawV] = kv
         const v = rawV.trim()
         const inner = v.startsWith('[') && v.endsWith(']') && v.length > 1 ? v.slice(1, -1) : null
@@ -173,7 +189,7 @@ export function mdFrontProblemOf(md) {
     if (!Object.keys(front).length) return '讀不到屬性區塊'
     if (Object.hasOwn(parseFrontmatter(String(md.body ?? '').trimStart()).front, 'title')) return '本文起首另有一段屬性區塊'
     if (!Object.hasOwn(front, 'title')) return '屬性區塊沒有標題（title）'
-    const bad = FRONT_ARRAY_KEYS.filter((k) => Object.hasOwn(front, k) && !Array.isArray(front[k]))
+    const bad = FRONT_ARRAY_KEYS.filter((k) => Object.hasOwn(front, k) && !isarr(front[k]))
     if (bad.length) return `屬性區塊之 ${bad.join('、')} 讀不成陣列（須為 ["甲", "乙"] 之形式）`
     return ''
 }
@@ -229,6 +245,61 @@ export function mdText(front, body) {
 }
 
 /**
+ * 改寫既有 md 之全文:屬性區塊只重寫值有變之鍵,其餘各列逐字保留(parseFrontmatter 不讀之列亦然——中文或含連字號之鍵、分行之清單、註解、空行)
+ *
+ * 改寫既有之筆記 md 一律以本函數組出:mdText 只寫 front 所含之鍵,使用者或他工具所加而本套件不讀之屬性即遺失,未加引號之清單([a, b])亦成為字串
+ *
+ * - 值未變(解析後相同)之鍵:其列與承接之列(縮排者、清單項)原樣,不重新加引號;值內有單獨之 \r、U+2028、U+2029 者仍重寫(同 mdText 壓成空格)
+ * - 值有變之鍵:於原位重寫為一列,原承接之列屬舊值而去除;同鍵重複者只留一列。front 中沒有(或為 undefined／null)之鍵:去除;原文沒有之鍵:加於最後
+ * - 換行同 mdText 一律為 \n,檔首之 BOM 去除;本文之寫法同 mdText。原文讀不到屬性區塊者即 mdText
+ *
+ * @param {*} raw 輸入原全文(readNoteFile 之 raw)
+ * @param {Object} front 輸入新 frontmatter 物件(由原文之 parseFrontmatter 產物改出)，非物件視為{}
+ * @param {*} body 輸入新本文，非字串視為''
+ * @returns {String} 回傳新全文
+ * @example
+ * const raw = '---\ntitle: 舊\n標籤: 甲\nrelated: [a, b]\naliases:\n  - x\n# 註解\n---\n\n內文\n'
+ * const { front, body } = parseFrontmatter(raw)
+ * console.log(rewriteMdText(raw, { ...front, title: '新', stage: 'x' }, body))
+ * // => ---
+ * //    title: "新"
+ * //    標籤: 甲
+ * //    related: [a, b]
+ * //    aliases:
+ * //      - x
+ * //    # 註解
+ * //    stage: "x"
+ * //    ---
+ * //
+ * //    內文
+ */
+export function rewriteMdText(raw, front, body) {
+    const s = String(raw ?? '').replace(LEAD_BOM, '')
+    const m = s.match(FRONT_BLOCK)
+    if (!m || !isobj(front)) return mdText(front, body)
+    const cur = parseFrontmatter(s).front
+    const segs = []
+    for (const line of m[1].split(/\r?\n/)) {
+        if (segs.length && FRONT_CONT.test(line)) {
+            segs.at(-1).lines.push(line)
+            continue
+        }
+        const k = FRONT_LINE.exec(line)?.[1] ?? ''
+        segs.push({ key: k === FRONT_SKIP ? '' : k, lines: [line] })
+    }
+    const has = (k) => Object.hasOwn(front, k) && front[k] !== undefined && front[k] !== null
+    const lastOf = new Map(segs.map((x, i) => [x.key, i]))
+    const lines = segs.flatMap((x, i) => {
+        if (!x.key) return x.lines
+        if (!has(x.key)) return []
+        if (JSON.stringify(front[x.key]) === JSON.stringify(cur[x.key]) && x.lines.every((l) => l === l.replace(LINE_BREAKS, ' '))) return x.lines
+        return lastOf.get(x.key) === i ? [frontLineOf(x.key, front[x.key])] : []
+    })
+    for (const k of Object.keys(front)) if (has(k) && !lastOf.has(k)) lines.push(frontLineOf(k, front[k]))
+    return `${['---', ...lines, '---'].join('\n')}\n\n${isstr(body) ? body.trim() : ''}\n`
+}
+
+/**
  * 讀 md 檔並解析 frontmatter;file 非有效字串、讀取失敗或解析拋錯皆回 null(維持「失敗回 null」語意)
  *
  * 檔首之 BOM 去除(同 parseFrontmatter),故以回傳之 front、body 寫回者不帶 BOM;解析不出屬性區塊者 front 為空,寫回前以 mdFrontProblemOf 查
@@ -276,7 +347,7 @@ export function readMd(file) {
  * // =>
  */
 export function section(title, content) {
-    const c = Array.isArray(content)
+    const c = isarr(content)
         ? content.filter((x) => String(x || '').trim()).map((x) => valueLineOf(x)).filter(Boolean).map((x) => `- ${x}`).join('\n')
         : String(content || '').trim()
     if (!c) return ''
@@ -357,4 +428,4 @@ export function summaryTextOf(md) {
     return strOneline(sec.text.replace(/^[^\n]*\n?/, ''))
 }
 
-export default { renderFrontmatter, parseFrontmatter, mdFrontProblemOf, writeMd, mdText, readMd, section, sectionOf, dropSection, SUMMARY_SECTION, summaryTextOf }
+export default { renderFrontmatter, parseFrontmatter, mdFrontProblemOf, writeMd, mdText, rewriteMdText, readMd, section, sectionOf, dropSection, SUMMARY_SECTION, summaryTextOf }

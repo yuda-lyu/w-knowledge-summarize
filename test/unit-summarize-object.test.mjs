@@ -194,6 +194,33 @@ describe('unit-summarize-object', function() {
         })
     })
 
+    // ══════════════════════════ 中止訊號 ══════════════════════════
+    describe('run(ctx, { signal })', function() {
+
+        it('第二參數原樣交各子階段;執行中已中止者,其後之子階段不執行、記 aborted 並 WARN;未給者同未中止', async () => {
+            const make = (seen, onFirst) => createSummarizeObject({
+                stages: ['a', 'b'].map((name) => ({
+                    name,
+                    run: async (ctx, runOpt) => {
+                        seen.push([name, runOpt?.signal])
+                        if (name === 'a') onFirst?.()
+                        return stdReport({ stats: { in: 1, out: 1 } })
+                    },
+                })),
+            })
+            const ac = new AbortController()
+            const seen = []
+            const log = recLog()
+            const r = await make(seen, () => ac.abort()).run({ deps: {}, log }, { signal: ac.signal })
+            assert.deepEqual([seen.length, seen[0][0], seen[0][1] === ac.signal], [1, 'a', true])
+            assert.equal(r.detail.b.detail.aborted, true)
+            assert.ok(log.lines.some((l) => l.startsWith('WARN') && l.includes('b')), log.lines.join('\n'))
+            const all = []
+            const r2 = await make(all).run({ deps: {}, log: nullLogger() })
+            assert.deepEqual([all.map((x) => x[0]), r2.ok], [['a', 'b'], true])
+        })
+    })
+
     // ══════════════════════════ 平鋪 opts 與子階段 opts ══════════════════════════
     describe('平鋪 opts 之分派與 tap 合併', function() {
 

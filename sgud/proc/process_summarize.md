@@ -1,6 +1,6 @@
 # 處理要點 — 摘要(summarize)之開發與驗收、設定、維運與監看
 
-> 本檔屬本套件之處理要點分檔(摘要之開發與驗收流程、設定、維運與監看);路徑相對於 `src/`,測試在 `test/`。套件結構、發布面與編譯見 `process.md`;現況見 `../state/state.md`;規則見 `../rule/rulebook_summarize.md`(SUM-01～13)。
+> 本檔屬本套件之處理要點分檔(摘要之開發與驗收流程、設定、維運與監看);路徑相對於 `src/`,測試在 `test/`。套件結構、發布面與編譯見 `process.md`;現況見 `../state/state.md`;規則見 `../rule/rulebook_summarize.md`(SUM-01～10)、`../rule/rulebook_summarize_ops.md`(SUM-11～13)。
 
 ## 本套件之開發與驗收
 

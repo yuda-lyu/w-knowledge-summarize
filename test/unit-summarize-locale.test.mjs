@@ -33,13 +33,13 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..').re
 const TMP = `${ROOT}/test/_tmp/summarize-locale-${process.pid}`
 const SETTINGS = resolveSummarizeSettings({})
 const VOCAB = resolveSummarizeVocab({ claimTypes: ['實證研究', '觀點評論'], evidenceLevels: ['高', '中', '低'] })
-const ITEM = (o = {}) => ({ index: 1, relevant: true, title: '动量因子之实证', summary: '台股动量年化超额 8.2%', key_points: ['年化超额 8.2%'], concepts: ['动量因子', '回测'], claim_type: '实证研究', evidence_level: '中', ...o })
+const ITEM = (o = {}) => ({ index: 1, relevant: true, title: '动量要素之实证', summary: '甲地动量年化超额 8.2%', key_points: ['年化超额 8.2%'], concepts: ['动量要素', '实测'], claim_type: '实证研究', evidence_level: '中', ...o })
 const DOC = { title: 'T', sourceName: 'S', url: 'https://e.com/a', text: '內文' }
 const by = (rs, std) => rs.find((r) => r.std === std)
 /** 落地形態之簡體筆記(SS3 之違反) */
 const MD = () => ({
-    front: { title: '动量因子之实证', concepts: ['动量因子', '回測'], claim_type: '實證研究', evidence_level: '中', caveats: [] },
-    body: '# 动量因子之实证\n\n## 一句話重點\n\n台股动量年化超额 8.2%。\n\n## 核心知識\n\n- 动量之后仍有效\n\n## 來源\n\n- 原文標題：x\n',
+    front: { title: '动量要素之实证', concepts: ['动量要素', '實測'], claim_type: '實證研究', evidence_level: '中', caveats: [] },
+    body: '# 动量要素之实证\n\n## 一句話重點\n\n甲地动量年化超额 8.2%。\n\n## 核心知識\n\n- 动量之后仍有效\n\n## 來源\n\n- 原文標題：x\n',
 })
 
 describe('unit-summarize-locale', function() {
@@ -104,8 +104,8 @@ describe('unit-summarize-locale', function() {
         it('②③normalizeNoteItem／normConcepts:預設轉正體;locale en 不轉字形;跨文字系統註記依語言保留一半(中文留漢字、英文留拉丁)', () => {
             const k0 = normalizeNoteItem(ITEM(), { vocab: VOCAB }).item
             const k1 = normalizeNoteItem(ITEM(), { vocab: VOCAB, locale: 'en' }).item
-            assert.deepEqual([k0.title, k0.concepts, k0.claim_type], ['動量因子之實證', ['動量因子', '回測'], '實證研究'])
-            assert.deepEqual([k1.title, k1.concepts, k1.claim_type], ['动量因子之实证', ['动量因子', '回测'], '实证研究'])
+            assert.deepEqual([k0.title, k0.concepts, k0.claim_type], ['動量要素之實證', ['動量要素', '實測'], '實證研究'])
+            assert.deepEqual([k1.title, k1.concepts, k1.claim_type], ['动量要素之实证', ['动量要素', '实测'], '实证研究'])
             const f0 = []
             const f1 = []
             assert.deepEqual(normConcepts(['動量 (Momentum)', 'Momentum (動量)'], f0), ['動量'])
@@ -115,12 +115,12 @@ describe('unit-summarize-locale', function() {
         })
 
         it('②gateNoteItem 與 noteFixOf:locale en 時納入閘不轉字形、存量修正無 SS3 之改動;預設照修', () => {
-            assert.equal(gateNoteItem(ITEM(), { vocab: VOCAB, locale: 'en' }).item.title, '动量因子之实证')
-            assert.equal(gateNoteItem(ITEM(), { vocab: VOCAB }).item.title, '動量因子之實證')
+            assert.equal(gateNoteItem(ITEM(), { vocab: VOCAB, locale: 'en' }).item.title, '动量要素之实证')
+            assert.equal(gateNoteItem(ITEM(), { vocab: VOCAB }).item.title, '動量要素之實證')
             const f0 = noteFixOf(MD(), {}, { stds: ['SS3'], vocab: VOCAB })
             const f1 = noteFixOf(MD(), {}, { stds: ['SS3'], vocab: VOCAB, locale: 'en' })
             assert.ok(f0.changes.some((c) => c.std === 'SS3'), JSON.stringify(f0.changes))
-            assert.deepEqual([f1.changes, f1.front.title, f1.front.concepts], [[], '动量因子之实证', ['动量因子', '回測']])
+            assert.deepEqual([f1.changes, f1.front.title, f1.front.concepts], [[], '动量要素之实证', ['动量要素', '實測']])
         })
 
         it('④buildNote 之 slug 依 domain.locale:中文只收漢字與拉丁;英文收任何文字之字母與數字;注入 o.locale 優先', () => {

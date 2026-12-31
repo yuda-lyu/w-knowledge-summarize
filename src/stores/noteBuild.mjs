@@ -14,6 +14,7 @@ import path from 'path'
 import isobj from 'wsemi/src/isobj.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
+import isfun from 'wsemi/src/isfun.mjs'
 import strOneline from 'wsemi/src/strOneline.mjs'
 import { slugify, checkKeys, cutAtChar } from '../core/capturePackage.mjs'
 import { summaryLineOf } from '../core/md/sections.mjs'
@@ -84,7 +85,7 @@ export function contractProblem(c) {
     if (!isobj(c)) return 'contract 須為物件 { kind, fields, buildNote, standards }'
     if (!isestr(c.kind)) return 'contract.kind 須為非空字串'
     if (!isobj(c.fields)) return 'contract.fields 須為物件 { 欄位: { required?, type?, maxChars?, maxItems? } }'
-    if (typeof c.buildNote !== 'function') return 'contract.buildNote 須為函數 (item, doc, { notesDir, nowIso, chars }) => { record, md, text? }'
+    if (!isfun(c.buildNote)) return 'contract.buildNote 須為函數 (item, doc, { notesDir, nowIso, chars }) => { record, md, text? }'
     if (!isarr(c.standards) || !c.standards.every(isestr)) return 'contract.standards 須為標準 id 之字串陣列'
     const unknown = c.standards.filter((id) => !NOTE_CONTRACT_STANDARDS.includes(id))
     if (unknown.length) return `contract.standards 含不認得之標準：${unknown.join('、')}（可用：${NOTE_CONTRACT_STANDARDS.join('、')}）`

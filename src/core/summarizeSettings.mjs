@@ -170,11 +170,15 @@ export function triageEnabledOf(summarize) {
 }
 
 /**
- * 摘要之每輪容量與進料上界(由已解析設定推導之唯一來源;容量自洽檢核、組裝者之下游檢核與巡檢取用,不另推導)
+ * 摘要之每輪容量與進料上界(由已解析設定推導之唯一來源;容量自洽檢核、組裝者之下游檢核與巡檢取用,不另推導)。
+ *   以子階段選項覆寫名額者,該子階段實際採用之數與設定不同,須一併傳入 o.stageOpts
  *
  * @param {Object} settings 輸入已解析之設定(resolveSummarizeSettings 之產物,或同形之 { ai, summarize, capture })
+ * @param {Object} [o={}] 輸入選項
+ * @param {Object} [o.stageOpts] 輸入 cfg.stageOpts:本套件之 triage、summarize(取 rounds、parallel、docsPerBatch 與 triage.enabled)與抓取之子階段(原樣交抓取套件之
+ *   captureCapacityOf);給了者優先於設定
  * @returns {Object} 回傳 {
- *   rawInflowMax   raw 進料上界(抓取套件之 captureCapacityOf),
+ *   rawInflowMax   raw 進料上界(抓取套件之 captureCapacityOf;每來源取回之筆數不設上限者為 Infinity,＝不限),
  *   gridInflowMax  其中網格摘要直入之上界,
  *   rawInflowDesc  raw 進料上界之推導式說明(警告與巡檢訊息用),
  *   triage         預篩容量＝summarize.triage.rounds×ai.parallel×summarize.triage.docsPerCall(預篩未啟用為 0;啟用判準為 triageEnabledOf,與子階段同),
@@ -184,12 +188,21 @@ export function triageEnabledOf(summarize) {
  * let c = summarizeCapacityOf(resolveSummarizeSettings({}))
  * console.log(c.triage, c.summarize, c.notesOut)
  * // => 120 54 27
+ *
+ * console.log(summarizeCapacityOf(resolveSummarizeSettings({}), { stageOpts: { summarize: { rounds: 2 } } }).summarize)
+ * // => 18
  */
-export function summarizeCapacityOf(settings) {
+export function summarizeCapacityOf(settings, o = {}) {
     const { ai, summarize, capture } = settings
-    const cc = captureCapacityOf(capture)
-    const triage = triageEnabledOf(summarize) ? summarize.triage.rounds * ai.parallel * summarize.triage.docsPerCall : 0
-    const sum = summarize.rounds * ai.parallel * summarize.docsPerCall
+    const own = isobj(o) && isobj(o.stageOpts) ? o.stageOpts : {}
+    const cc = captureCapacityOf(capture, { stageOpts: own })
+    // 子階段之名額:選項給了者優先,否則取設定(同子階段工廠之取值)
+    const roomOf = (key, sec) => {
+        const q = isobj(own[key]) ? own[key] : {}
+        return Number(q.rounds ?? sec.rounds) * Number(q.parallel ?? ai.parallel) * Number(q.docsPerBatch ?? sec.docsPerCall)
+    }
+    const triage = (own.triage?.enabled ?? triageEnabledOf(summarize)) ? roomOf('triage', summarize.triage) : 0
+    const sum = roomOf('summarize', summarize)
     return {
         rawInflowMax: cc.rawInflowMax,
         gridInflowMax: cc.gridInflowMax,
@@ -239,6 +252,9 @@ export function notesInflowProblem(inflow) {
     return isobj(inflow) && Number.isFinite(inflow.max) && inflow.max >= 0 && isestr(inflow.desc) ? '' : '須為 { max: 非負數（筆記進料上界，篇/輪）, desc: 非空字串（其推導式說明） }'
 }
 
+/** 篇數之顯示(Infinity 為不限) */
+const showCount = (n) => (n === Infinity ? '不限' : String(n))
+
 /**
  * 抓取 → 預篩 → 摘要之容量自洽警告(只警告「進料 > 容量」)
  *
@@ -253,18 +269,18 @@ function capacityWarningsOf(s, cap) {
     const D = SUMMARIZE_CAPACITY_DESC
     if (cap.triage > 0) {
         if (cap.triage < inflow) {
-            warnings.push(`預篩容量 ${cap.triage}（${D.triage}）小於 raw 進料 ${inflow}（${inflowDesc}）：raw 會在預篩關堆積；調高預篩容量或降名額`)
+            warnings.push(`預篩容量 ${cap.triage}（${D.triage}）小於 raw 進料 ${showCount(inflow)}（${inflowDesc}）：raw 會在預篩關堆積；調高預篩容量或降名額`)
         }
         // 預篩啟用時摘要吃到的是「預篩放行量」:以 min(預篩容量, 進料)×放行率計(預篩容量是清積壓時的上限,積壓清完後每輪能預篩的只有當輪進料)
         const rate = s.summarize.triage.passRate
         const passed = Math.round(Math.min(cap.triage, inflow) * rate)
         if (passed > cap.summarize) {
-            warnings.push(`預篩放行上界約 ${passed} 篇（每輪進料 ${inflow}×放行率 ${rate}）大於摘要容量 ${cap.summarize}（${D.summarize}）：放行者萃不完會在摘要關堆積；調高 summarize.rounds 或降 capture.articles.perRun`)
+            warnings.push(`預篩放行上界約 ${passed} 篇（每輪進料 ${showCount(inflow)}×放行率 ${rate}）大於摘要容量 ${cap.summarize}（${D.summarize}）：放行者萃不完會在摘要關堆積；調高 summarize.rounds 或降 capture.articles.perRun`)
         }
     }
     // 無預篩時 raw 進料全數進摘要關(與預篩關同一個進料上界)
     else if (inflow > cap.summarize) {
-        warnings.push(`raw 進料 ${inflow}（${inflowDesc}）大於摘要容量 ${cap.summarize}（${D.summarize}）：抓進來萃不完，raw 會逐輪堆積；調高容量或降名額`)
+        warnings.push(`raw 進料 ${showCount(inflow)}（${inflowDesc}）大於摘要容量 ${cap.summarize}（${D.summarize}）：抓進來萃不完，raw 會逐輪堆積；調高容量或降名額`)
     }
     return warnings
 }
@@ -281,12 +297,14 @@ export const SUMMARIZE_FEATURES = Object.freeze([
         key: 'repair',
         what: '摘要欄位定向修補呼叫(summarize.standards.repair.enabled)',
         on: (s) => enabledOf('SUMMARIZE_FEATURES', s, 'summarize.standards.repair'),
+        stage: { key: 'summarize', opt: 'repair' },
         members: ['buildRepairPrompt'],
     },
     {
         key: 'faithCheck',
         what: '筆記忠實性覆核(summarize.standards.faithCheck.enabled)',
         on: (s) => enabledOf('SUMMARIZE_FEATURES', s, 'summarize.standards.faithCheck'),
+        stage: { key: 'summarize', opt: 'faithCheck' },
         panel: { path: 'summarize.standards.faithCheck.ai', seats: ['first', 'second'] },
         members: ['buildFaithCheckPrompt'],
     },
@@ -294,9 +312,38 @@ export const SUMMARIZE_FEATURES = Object.freeze([
         key: 'triageConfirm',
         what: '預篩攔下之第二席確認(summarize.standards.triageConfirm.enabled)',
         on: (s) => enabledOf('SUMMARIZE_FEATURES', s, 'summarize.standards.triageConfirm'),
+        stage: { key: 'triage', opt: 'confirm' },
         panel: { path: 'summarize.standards.triageConfirm.ai', seats: ['first'] },
     },
 ].map((x) => Object.freeze(x)))
+
+/**
+ * 生效之功能(設定加子階段選項之覆寫;啟動期檢核所用):子階段之選項給了該功能之開關者以其為準,未給者依設定;該子階段停用者其功能不生效
+ *   (停用:選項之 enabled 為 false;預篩另依設定 summarize.triage.enabled)
+ *
+ * 選項給了而非布林者不在此判(仍依設定):由子階段工廠於建構時拋其訊息
+ *
+ * @param {Object} settings 輸入已解析之設定(取 summarize)
+ * @param {Object} [stageOpts] 輸入各內建子階段之 opt { triage?, summarize? }(同 cfg.stageOpts;無覆寫者給 {})。未給＝不使用內建子階段(自組),只看各功能之設定開關
+ * @returns {Array} 回傳開啟之功能之鍵(依功能表之序)
+ * @throws {Error} 設定之開關給了而非布林、或開關所在之節給了而非一般物件時拋出
+ * @example
+ * const s = resolveSummarizeSettings({ summarize: { standards: { repair: { enabled: true } } } })
+ * console.log(summarizeFeaturesOnOf(s), summarizeFeaturesOnOf(s, { summarize: { repair: false }, triage: { confirm: true } }))
+ * // => [ 'repair' ] [ 'triageConfirm' ]
+ *
+ * console.log(summarizeFeaturesOnOf(s, { summarize: { enabled: false } }))
+ * // => []
+ */
+export function summarizeFeaturesOnOf(settings, stageOpts) {
+    const pick = (v, def) => (typeof v === 'boolean' ? v : def)
+    const optOf = (k) => (isobj(stageOpts) && isobj(stageOpts[k]) ? stageOpts[k] : {})
+    const stageOn = {
+        triage: pick(optOf('triage').enabled, enabledOf('summarizeFeaturesOnOf', settings, 'summarize.triage')),
+        summarize: pick(optOf('summarize').enabled, true),
+    }
+    return SUMMARIZE_FEATURES.filter((f) => pick(optOf(f.stage.key)[f.stage.opt], f.on(settings)) && (!isobj(stageOpts) || stageOn[f.stage.key])).map((f) => f.key)
+}
 
 /**
  * 摘要之功能之問題(功能表之單一判定;抓取套件之 featureProblemsOf):已開啟之功能所需之判定小組必填席與摘要 domain 之函數成員
@@ -397,13 +444,14 @@ export function resolveSummarizeSettings(cfg = {}) {
  *   (含 summarize、capture、ai.parallel;其 ai 段可另有本套件不收之鍵)取同一組警告,不另寫判準與字樣
  *
  * @param {Object} settings 輸入已解析之設定 { ai, summarize, capture }
+ * @param {Object} [o={}] 輸入選項 { stageOpts? }(同 summarizeCapacityOf:以子階段選項覆寫名額者須傳入)
  * @returns {Array} 回傳警告字串陣列
  * @example
  * console.log(summarizeWarningsOf(resolveSummarizeSettings({})))
  * // => []
  */
-export function summarizeWarningsOf(settings) {
-    return [...capacityWarningsOf(settings, summarizeCapacityOf(settings)), ...panelSameProviderWarnings(summarizePanelsOf(settings))]
+export function summarizeWarningsOf(settings, o = {}) {
+    return [...capacityWarningsOf(settings, summarizeCapacityOf(settings, o)), ...panelSameProviderWarnings(summarizePanelsOf(settings))]
 }
 
 
@@ -446,6 +494,7 @@ export function summarizeSeatsOf(settings) {
 
 
 export default {
+    summarizeFeaturesOnOf,
     SUMMARIZE_AI_DEFAULT,
     SUMMARIZE_AI_SCHEMA,
     SUMMARIZE_DEFAULT,

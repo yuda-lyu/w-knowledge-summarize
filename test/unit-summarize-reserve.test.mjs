@@ -177,8 +177,8 @@ describe('unit-summarize-reserve', function() {
         })
 
         it('R5 修補:主呼叫後剩餘−保留 < 一次呼叫 → 不發修補呼叫、本批不套用、不記 tries、文件留 raw、deferred(未核對之結果不落地)', async () => {
-            const SRC = 'Taiwan momentum 12-1 earns 8.2% annual excess return over 2010-2024; Sharpe 0.71; costs 0.15%.'
-            const ITEM = { index: 1, relevant: true, title: '動量因子之台股實證', summary: '台股動量年化超額 8.2%', key_points: ['年化超額 8.2%', '夏普 1.9'], concepts: ['動量因子', '回測'], claim_type: '實證研究', evidence_level: '中' }
+            const SRC = 'Taiwan momentum 12-1 earns 8.2% annual excess return over 2010-2024; Signal 0.71; costs 0.15%.'
+            const ITEM = { index: 1, relevant: true, title: '動量要素之甲地實證', summary: '甲地動量年化超額 8.2%', key_points: ['年化超額 8.2%', '訊噪 1.9'], concepts: ['動量要素', '實測'], claim_type: '實證研究', evidence_level: '中' }
             const run = async (mainSpendMs) => {
                 const vc = vclock(30 * MIN)
                 const docs = memStore([{ id: 'd1', status: 'raw', title: '動量研究', text: SRC, url: 'https://e.com/d1', sourceName: 's', sourceTier: 1, collectedAt: NOW }])
@@ -186,7 +186,7 @@ describe('unit-summarize-reserve', function() {
                 const calls = []
                 const callAI = async (p, c, co) => {
                     calls.push(co.segment || 'summarize')
-                    if (co.segment === 'summarizeRepair') return { ok: true, data: { repairs: [{ no: 1, value: '夏普值 0.71' }] }, providerId: 'p-sum' }
+                    if (co.segment === 'summarizeRepair') return { ok: true, data: { repairs: [{ no: 1, value: '訊噪值 0.71' }] }, providerId: 'p-sum' }
                     vc.spend(mainSpendMs)
                     return { ok: true, data: [ITEM], providerId: 'p-sum' }
                 }
@@ -211,8 +211,8 @@ describe('unit-summarize-reserve', function() {
         })
 
         it('R5 忠實性覆核:各席用自己之估計——覆核席逾時 10 分 > 剩餘−保留 8 分 → 不呼叫覆核、本批不套用、不記 tries、文件留 raw;覆核席逾時 6 分 → 照常覆核', async () => {
-            const SRC = 'Taiwan momentum 12-1 earns 8.2% annual excess return over 2010-2024; Sharpe 0.71.'
-            const ITEM = { index: 1, relevant: true, title: '動量因子之台股實證', summary: '台股動量年化超額 8.2%', key_points: ['年化超額 8.2%'], concepts: ['動量因子', '回測'], claim_type: '實證研究', evidence_level: '中' }
+            const SRC = 'Taiwan momentum 12-1 earns 8.2% annual excess return over 2010-2024; Signal 0.71.'
+            const ITEM = { index: 1, relevant: true, title: '動量要素之甲地實證', summary: '甲地動量年化超額 8.2%', key_points: ['年化超額 8.2%'], concepts: ['動量要素', '實測'], claim_type: '實證研究', evidence_level: '中' }
             const run = async (faithMs) => {
                 const vc = vclock(30 * MIN)
                 const docs = memStore([{ id: 'd1', status: 'raw', title: '動量研究', text: SRC, url: 'https://e.com/d1', sourceName: 's', sourceTier: 1, collectedAt: NOW }])
@@ -246,9 +246,9 @@ describe('unit-summarize-reserve', function() {
     })
 
     describe('摘要主段:延後之歸因與不延後之情形(不把他因之略過、無待摘要者算成因時間延後)', () => {
-        const SRC = 'Taiwan momentum 12-1 earns 8.2% annual excess return over 2010-2024; Sharpe 0.71; costs 0.15%.'
+        const SRC = 'Taiwan momentum 12-1 earns 8.2% annual excess return over 2010-2024; Signal 0.71; costs 0.15%.'
         const VOCAB = { claimTypes: ['實證研究', '觀點評論'], evidenceLevels: ['高', '中', '低'] }
-        const ITEM = { index: 1, relevant: true, title: '動量因子之台股實證', summary: '台股動量年化超額 8.2%', key_points: ['年化超額 8.2%', '夏普 1.9'], concepts: ['動量因子', '回測'], claim_type: '實證研究', evidence_level: '中' }
+        const ITEM = { index: 1, relevant: true, title: '動量要素之甲地實證', summary: '甲地動量年化超額 8.2%', key_points: ['年化超額 8.2%', '訊噪 1.9'], concepts: ['動量要素', '實測'], claim_type: '實證研究', evidence_level: '中' }
         /** 修補或覆核呼叫回「略過」:spendMs＝該呼叫耗掉之虛擬時間(耗盡剩餘−保留＝時間所致;不耗＝額度等他因) */
         async function runSkip({ step, spendMs }) {
             const vc = vclock(30 * MIN)

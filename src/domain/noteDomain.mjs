@@ -43,7 +43,7 @@ const COUNT_MIN1 = Object.freeze({ use: 'count', min: 1 })
  */
 function strArr(v) {
     // 只收字串與數字(物件元素以 String(x) 會落成 "[object Object]";攤平由納入閘之正規化先做,此處防線不造假字串)
-    return (Array.isArray(v) ? v : []).map((x) => (typeof x === 'string' || typeof x === 'number' ? String(x).trim() : '')).filter(Boolean)
+    return (isarr(v) ? v : []).map((x) => (typeof x === 'string' || typeof x === 'number' ? String(x).trim() : '')).filter(Boolean)
 }
 
 
@@ -249,7 +249,7 @@ ${blocks}`
         const src = Number(meta?.sourceChars) || 0
         const done = Number(meta?.processedChars) || 0
         const truncLine = src > 0 && done > 0 && done < src ? [`${NOTE_SOURCE_LABELS.processed}：原文 ${src} 字，摘要只讀前 ${done} 字`] : []
-        const paramTable = Array.isArray(k.parameters) && k.parameters.length
+        const paramTable = isarr(k.parameters) && k.parameters.length
             ? mdTable(['參數', '值／區間', '說明'], k.parameters.map((p) => [p?.name, p?.value, p?.note]))
             : ''
 
@@ -304,7 +304,7 @@ ${blocks}`
      * @returns {String} 回傳提示詞字串
      */
     function builtinFaithPrompt(input) {
-        const items = (Array.isArray(input?.items) ? input.items : []).map((it) => `--- 第${it.index}項 ---\n【原文】\n${String(it.material ?? '').trim()}\n\n【筆記】\n${String(it.noteText ?? '').trim()}`).join('\n\n')
+        const items = (isarr(input?.items) ? input.items : []).map((it) => `--- 第${it.index}項 ---\n【原文】\n${String(it.material ?? '').trim()}\n\n【筆記】\n${String(it.noteText ?? '').trim()}`).join('\n\n')
         return `你是${kb}的忠實性核對員。下列每一項是一篇原文，以及依它萃取之筆記。請逐項判斷：筆記是否忠實於原文。
 
 判準：
@@ -335,7 +335,7 @@ ${items}`
             if (textValueOf(k[f])) lines.push(`${L[f]}：${textValueOf(k[f])}`)
         }
         const list = (f, xs, unit = '') => {
-            const ys = (Array.isArray(xs) ? xs : []).map((x, i) => `${i + 1}. ${x}`)
+            const ys = (isarr(xs) ? xs : []).map((x, i) => `${i + 1}. ${x}`)
             if (ys.length) lines.push(`${L[f]}${unit}：`, ...ys)
         }
         one('title')
@@ -345,7 +345,7 @@ ${items}`
         one('evidence_note')
         one('sample_period')
         for (const f of ['key_points', 'methods', 'conditions', 'verifiable', 'pros', 'cons', 'regime_dependency', 'counter_views', 'caveats']) list(f, k[f])
-        list('parameters', (Array.isArray(k.parameters) ? k.parameters : []).map((p) => `名稱「${textValueOf(p?.name)}」、值「${textValueOf(p?.value)}」、說明「${textValueOf(p?.note)}」`), '（逐列）')
+        list('parameters', (isarr(k.parameters) ? k.parameters : []).map((p) => `名稱「${textValueOf(p?.name)}」、值「${textValueOf(p?.value)}」、說明「${textValueOf(p?.note)}」`), '（逐列）')
         list('concepts', k.concepts)
         return lines.join('\n')
     }

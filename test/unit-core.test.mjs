@@ -253,9 +253,9 @@ describe('unit-core', function() {
 
         /** 筆記本文夾具(來源章帶原文標題與發布時間,可附任意尾章) */
         const BODY = (o = {}) => [
-            `# ${o.title || '動量因子之台股實證'}`, '',
-            '## 一句話重點', '', o.summary ?? '台股十二減一月動量年化超額 8.2%。', '',
-            '## 品質與證據標注', '', '- 內容類型：實證研究', `- 證據等級：${o.level || '中'}`, '- 數據樣本期間：2010-2020', ...(o.caveats || ['⚠ 無交易成本']).map((c) => `- ${c}`), '',
+            `# ${o.title || '動量要素之甲地實證'}`, '',
+            '## 一句話重點', '', o.summary ?? '甲地十二減一月動量年化超額 8.2%。', '',
+            '## 品質與證據標注', '', '- 內容類型：實證研究', `- 證據等級：${o.level || '中'}`, '- 數據樣本期間：2010-2020', ...(o.caveats || ['⚠ 無運送成本']).map((c) => `- ${c}`), '',
             '## 核心知識', '', ...(o.kps ?? ['- 動量年化超額 8.2%']), '',
             '## 來源', '', `- 原文標題：${o.origTitle || '動量研究'}`, '- 來源：測試', '- 網址：https://x.test/a', `- 發布時間：${o.published || '2026-09-01 08:00:00'}`, '- 內文取得方式：原網頁全文', '',
             ...(o.tail ? [o.tail] : []),
@@ -942,7 +942,7 @@ describe('unit-core', function() {
             assert.deepEqual(ung('單日漲 10.1%', 'jumped 10.09%'), [])
             assert.deepEqual(ung('年化 23.7%', 'annualized 23.66%'), [])
             assert.deepEqual(ung('年化 24%', 'annualized 23.4%'), ['24%'])
-            assert.deepEqual(ung('夏普 1.2', 'Sharpe of 1.3'), ['1.2'])
+            assert.deepEqual(ung('訊噪 1.2', 'Signal of 1.3'), ['1.2'])
         })
 
         it('整數須相等;帶量級或約數詞者末尾 0 視為四捨五入(約 400 億 對 397.7 億;2000 年 對 2024 不紮根)', () => {
@@ -964,8 +964,8 @@ describe('unit-core', function() {
         it('一位數:受檢側無事實單位者不檢(序號、計數);帶單位者檢;2.0 與 2 對稱', () => {
             assert.deepEqual(ung('第 3 種方法', '無'), [])
             assert.deepEqual(ung('3 年', '無'), ['3 年'])
-            assert.deepEqual(ung('報酬 2.0 倍', 'returns doubled to 2x'), [])
-            assert.deepEqual(ung('報酬 2 倍', 'returns 2.0x'), [])
+            assert.deepEqual(ung('產量 2.0 倍', 'returns doubled to 2x'), [])
+            assert.deepEqual(ung('產量 2 倍', 'returns 2.0x'), [])
         })
 
         it('全形數字受檢(NFKC);千分位', () => {
@@ -975,7 +975,7 @@ describe('unit-core', function() {
         })
 
         it('材料側之中文數字與英文數字詞、月份名(正確翻譯不誤殺)', () => {
-            assert.deepEqual(ung('佔 30%', '三成的投資人'), [])
+            assert.deepEqual(ung('佔 30%', '三成的受訪者'), [])
             assert.deepEqual(ung('佔 30%', '百分之三十'), [])
             assert.deepEqual(ung('回看 12 個月', 'a twelve-month lookback'), [])
             assert.deepEqual(ung('約 50%', 'around half of all trades'), [])
@@ -989,7 +989,7 @@ describe('unit-core', function() {
         })
 
         it('識別碼不當數字:[[slug-雜湊]]、〔C12〕、N 代號、網址、DOI(slug 雜湊尾碼之 927 不當成數字)', () => {
-            assert.deepEqual(ung('若採[[vix與趨勢跟蹤再檢視近十年樣本外實證-e2e927cd]]之設計', '無'), [])
+            assert.deepEqual(ung('若採[[vix與趨勢跟蹤再檢視近十年保留組實證-e2e927cd]]之設計', '無'), [])
             assert.deepEqual(ung('〔C12〕之說法', '無'), [])
             assert.deepEqual(ung('N12 指出', '無'), [], '受檢側:緊接字母之數字為名稱,不抽')
             // 他工作之識別碼(如提煉之批內代號 N12)不由本檔預設剝除:材料側之 N12 預設可支持「12」;呼叫端以 opt.stripPatterns 傳入樣式(須帶 g)即不可
@@ -1016,15 +1016,15 @@ describe('unit-core', function() {
 
         it('符合度掃描抽核所見之誤判類別皆不再誤殺(每案一類)', () => {
             assert.deepEqual(ung('2003–2018，530萬則新聞', '2003 to 2018, 5.3 million news items'), [], '全形逗號不是千分位')
-            assert.deepEqual(ung('樣本外R²0.9794', 'out-of-sample R² of 0.9794'), [], '上標是記號,不黏後面之數')
+            assert.deepEqual(ung('保留組R²0.9794', 'held-out R² of 0.9794'), [], '上標是記號,不黏後面之數')
             assert.deepEqual(ung('bdd7415f 用融資維持率監測', '無'), [], '單獨之筆記雜湊')
             assert.deepEqual(ung('7172982B 強調特徵工程', '無'), [], '大寫雜湊')
             assert.deepEqual(ung('篇55以GARCH殘差接EVT', '無'), [], '候選編號')
-            assert.deepEqual(ung('2008–2009 金融危機期間', '2008-09 crisis period'), [], '年份區間簡寫')
+            assert.deepEqual(ung('2008–2009 能源危機期間', '2008-09 crisis period'), [], '年份區間簡寫')
             assert.deepEqual(ung('年收入逾 120 萬盧比', 'earning over Rs 12 lakh a year'), [], '印度計數 lakh')
             assert.deepEqual(ung('於15:00前平倉', 'Square off the position by 3 PM'), [], '12 小時制')
-            assert.deepEqual(ung('標的 100 之買權', 'Underlying stock = 100100 CE = 3'), [], '爬回原文之數字黏連')
-            assert.deepEqual(ung('2026年加密交易AI工具', 'Best AI Tools for Crypto Trading in 20261. Glassnode'), [], '年份與序號黏連')
+            assert.deepEqual(ung('編號 100 之器材', 'Underlying value = 100100 CE = 3'), [], '爬回原文之數字黏連')
+            assert.deepEqual(ung('2026年語音辨識AI工具', 'Best AI Tools for Speech Reading in 20261. Toolnote'), [], '年份與序號黏連')
             assert.deepEqual(ung('折價為面額的 0.041%', 'underpricing amounts to .041% of face value'), [], '小數點開頭')
             assert.deepEqual(ung('p 值皆小於 0.001', 'p < .001'), [], '小數點開頭')
             assert.deepEqual(ung('他篇研究(SET50)', '無'), [], '受檢側緊接字母者為名稱不抽')
@@ -1100,18 +1100,18 @@ describe('unit-core', function() {
 
         it('suggestConceptRenames(只建議不改資料):「名稱(N)」分身 → renames(yearLike 標示看似年份者);括號說明／英文對照 → annotated(不入 renames);一個標籤擠多個概念 → multi(括號與引號內不切)', () => {
             const notes = [
-                { concepts: ['市場微結構', '價格發現'] },
-                { concepts: ['市場微結構(743)'] },
-                { concepts: ['金融危機', '金融危機(2008)'] },
+                { concepts: ['場域微結構', '價格發現'] },
+                { concepts: ['場域微結構(743)'] },
+                { concepts: ['能源危機', '能源危機(2008)'] },
                 { concepts: ['AR(1)', 'GARCH(1,1)'] },
                 { concepts: ['價格發現(未在清單中)', '動量(time-series momentum)'] },
                 { concepts: ['價格發現（未載入）'] },
-                { concepts: ['訂單流, 流動性', '波動率、風險溢酬', '「甲,乙」', 'GARCH(1,1)'] },
+                { concepts: ['訂單流, 流動性', '離散度、風險溢酬', '「甲,乙」', 'GARCH(1,1)'] },
             ]
             const check = () => {
                 const r = suggestConceptRenames(notes)
-                assert.deepEqual(r.renames, { '市場微結構(743)': '市場微結構', '金融危機(2008)': '金融危機' })
-                assert.deepEqual(r.renameDetail.map((x) => [x.form, x.yearLike]), [['市場微結構(743)', false], ['金融危機(2008)', true]], '(2008) 看似年份,多為誤報,供人判讀')
+                assert.deepEqual(r.renames, { '場域微結構(743)': '場域微結構', '能源危機(2008)': '能源危機' })
+                assert.deepEqual(r.renameDetail.map((x) => [x.form, x.yearLike]), [['場域微結構(743)', false], ['能源危機(2008)', true]], '(2008) 看似年份,多為誤報,供人判讀')
                 const ann = Object.fromEntries(r.annotated.map((x) => [x.form, [x.base, x.inner, x.baseUsed]]))
                 assert.deepEqual(ann, {
                     '價格發現(未在清單中)': ['價格發現', '未在清單中', true],
@@ -1119,7 +1119,7 @@ describe('unit-core', function() {
                     '動量(time-series momentum)': ['動量', 'time-series momentum', false],
                 }, '括號內只有數字／分隔符者(743、2008、AR(1)、GARCH(1,1))不列')
                 assert.equal(r.annotated.at(-1).form, '動量(time-series momentum)', '基名已被使用者排前(較可能是同一概念)')
-                assert.deepEqual(r.multi.map((x) => [x.form, x.parts]).sort(), [['波動率、風險溢酬', ['波動率', '風險溢酬']], ['訂單流, 流動性', ['訂單流', '流動性']]].sort())
+                assert.deepEqual(r.multi.map((x) => [x.form, x.parts]).sort(), [['離散度、風險溢酬', ['離散度', '風險溢酬']], ['訂單流, 流動性', ['訂單流', '流動性']]].sort())
                 assert.deepEqual(Object.keys(suggestConceptRenames(null)), ['renames', 'renameDetail', 'foldGroups', 'annotated', 'multi'])
             }
             check()
@@ -1136,7 +1136,7 @@ describe('unit-core', function() {
 
         it('suggestConceptRenames：annotated、multi 之同篇數者依標籤之碼元序(不隨執行環境之地區設定而異);基名已被使用者、篇數多者仍在前', () => {
             const notes = [
-                { concepts: ['動量(time series)', 'alpha(beta test)', '價格發現(未載入)', 'Zeta(gamma x)'] },
+                { concepts: ['動量(time series)', 'delta(beta test)', '價格發現(未載入)', 'Zeta(gamma x)'] },
                 { concepts: ['統計(基礎)', '統計(基礎)'] }, { concepts: ['統計(基礎)'] },
                 { concepts: ['黑洞', '黑洞(天文)'] },
                 { concepts: ['甲、乙', 'b、c', 'B、A', '丙、丁'] }, { concepts: ['丙、丁'] },
@@ -1144,7 +1144,7 @@ describe('unit-core', function() {
             const r = suggestConceptRenames(notes)
             assert.deepEqual(r.annotated.map((x) => [x.form, x.notes, x.baseUsed]), [
                 ['黑洞(天文)', 1, true], ['統計(基礎)', 2, false],
-                ['Zeta(gamma x)', 1, false], ['alpha(beta test)', 1, false], ['價格發現(未載入)', 1, false], ['動量(time series)', 1, false],
+                ['Zeta(gamma x)', 1, false], ['delta(beta test)', 1, false], ['價格發現(未載入)', 1, false], ['動量(time series)', 1, false],
             ])
             assert.deepEqual(r.multi.map((x) => [x.form, x.notes]), [['丙、丁', 2], ['B、A', 1], ['b、c', 1], ['甲、乙', 1]])
         })

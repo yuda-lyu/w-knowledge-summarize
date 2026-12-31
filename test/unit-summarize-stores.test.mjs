@@ -34,7 +34,7 @@ import { categoryOf, buildNote } from '../src/stores/noteBuild.mjs'
 import { syncFieldsOf, syncHashOf, recordPatchOf, diffLabelOf } from '../src/stores/noteSync.mjs'
 import { knownConceptOf } from '../src/stores/knownConcepts.mjs'
 import { packDocsByChars } from '../src/stores/packByChars.mjs'
-import { NOTE_ARRAY_FIELDS, patchNoteRecord } from '../src/stores/notePatch.mjs'
+import { patchNoteRecord } from '../src/stores/notePatch.mjs'
 import {
     NOTE_HOLD_DEADLINE_DAYS, noteHoldDeadlineOf, DOC_HOLD_NEXT, NOTE_HOLD_NEXT, RETAG_HOLD_STD, RETAG_HOLD_NEXT,
     putDocHold, escalateDocHolds, resolveDocHolds, syncNoteHolds, resolveNoteHolds, putRetagHold, settleRetagHolds
@@ -177,7 +177,6 @@ describe('unit-summarize-stores', function() {
             st.writes.length = 0
             await patchNoteRecord(st, back, { concepts: ['丙', '丁'], title: 'T3' })
             assert.deepEqual(st.writes, [['patch', { concepts: ['丙', '丁'], title: 'T3' }]], '追加不殘留:一次 patch')
-            assert.deepEqual(NOTE_ARRAY_FIELDS, ['concepts', 'caveats', 'stdFixes'])
         })
 
         it('刪鍵(unset)與寫欄同一次寫入;讀後他人寫入之欄不被較早所讀之現值覆寫', async () => {
@@ -645,10 +644,10 @@ describe('unit-summarize-stores', function() {
             assert.equal((await syncNotes(sync.deps)).stdFixed, 1)
             check((await sync.notes.get('n')).stdFixes[0], fixCut('同步'))
 
-            const stock = seedNote('stock')
-            const r = await applyNoteStockFix(stock.deps, await planNoteStockFix(stock.deps, { stds: ['SS3'] }), { at: NOW })
+            const stored = seedNote('stored')
+            const r = await applyNoteStockFix(stored.deps, await planNoteStockFix(stored.deps, { stds: ['SS3'] }), { at: NOW })
             assert.deepEqual([r.errors, r.applied.length], [[], 1])
-            check((await stock.notes.get('n')).stdFixes[0], fixCut('存量'))
+            check((await stored.notes.get('n')).stdFixes[0], fixCut('存量'))
 
             const back = await createNoteRestoreGate({ stores: { notes: memStore([]) }, clock: { iso8: () => NOW } }).check({ record: { id: 'n', title: TITLE }, md: { front: { title: TITLE, concepts: ['甲概念', '乙概念'] }, body: body(TITLE) } })
             check(back.recordPatch.stdFixes[0], fixCut('還原'))
@@ -687,10 +686,10 @@ describe('unit-summarize-stores', function() {
             assert.equal((await syncNotes(sync.deps)).stdFixed, 1)
             assert.deepEqual((await sync.notes.get('n')).stdFixes, want('同步'))
 
-            const stock = seedNote('full-stock', title, { stdFixes: old })
-            const r = await applyNoteStockFix(stock.deps, await planNoteStockFix(stock.deps, { stds: ['SS3'] }), { at: NOW })
+            const stored = seedNote('full-stock', title, { stdFixes: old })
+            const r = await applyNoteStockFix(stored.deps, await planNoteStockFix(stored.deps, { stds: ['SS3'] }), { at: NOW })
             assert.deepEqual([r.errors, r.applied.length], [[], 1])
-            assert.deepEqual((await stock.notes.get('n')).stdFixes, want('存量'))
+            assert.deepEqual((await stored.notes.get('n')).stdFixes, want('存量'))
 
             const back = await createNoteRestoreGate({ stores: { notes: memStore([]) }, clock: { iso8: () => NOW } }).check({ record: { id: 'n', title, stdFixes: old }, md: { front: { title, concepts: ['甲概念', '乙概念'] }, body: body(title) } })
             assert.deepEqual(back.recordPatch.stdFixes, want('還原'))

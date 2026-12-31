@@ -107,11 +107,12 @@ describe('unit-summarize-reserved-call', function() {
                 const ck = ctl(30 * MIN)
                 const seen = []
                 const callAI = async (p, c, co) => {
-                    seen.push({ keys: keysOf(co), budgetMs: co.budgetMs, probe: probe(co, ck, step) })
+                    seen.push({ keys: keysOf(co), budgetMs: co.budgetMs, probe: probe(co, ck, step), check: [c([{ index: 1, relevant: true }]) === true, c([]) === true] })
                     return { ok: true, data: [{ index: 1, relevant: true }] }
                 }
                 const r = await runTri({ ck, callAI, seat })
                 assert.equal(seen.length, 1)
+                assert.deepEqual(seen[0].check, [true, false], '覆寫之 callAI 收到回覆之檢核函數')
                 assert.deepEqual(seen[0].keys, ['acceptTruncated', 'budgetMs', 'shouldStop'], 'W4:覆寫之 callAI 不收 spec、startMs、minAttemptMs')
                 assert.equal(seen[0].budgetMs, 15 * MIN, 'W3:30 分−保留 15 分')
                 assert.deepEqual(seen[0].probe, [false, true], `W2:續派門檻 ${step}(席位 ${JSON.stringify(seat)})`)
@@ -185,7 +186,7 @@ describe('unit-summarize-reserved-call', function() {
             const seen = []
             const ai = {
                 callJson: (p, c, o) => {
-                    seen.push({ spec: o.spec, keys: keysOf(o), budgetMs: o.budgetMs, probe: probe(o, ck, steps[o.spec?.use]) })
+                    seen.push({ spec: o.spec, keys: keysOf(o), budgetMs: o.budgetMs, probe: probe(o, ck, steps[o.spec?.use]), check: [c([{ index: 1, relevant: true, reason: '有關' }]) === true, c([]) === true] })
                     const relevant = o.spec?.use !== 'x:tri' // 預篩席判無關 → 第一席判相關 → 第三席
                     return Promise.resolve({ ok: true, providerId: `p-${o.spec?.use}`, data: [{ index: 1, relevant, reason: '無關' }] })
                 },
@@ -198,6 +199,7 @@ describe('unit-summarize-reserved-call', function() {
                 assert.deepEqual(x.keys, ['acceptTruncated', 'budgetMs', 'shouldStop', 'spec'], `鍵 ${x.spec.use}(不帶 segment)`)
                 assert.equal(x.budgetMs, 15 * MIN, `budgetMs ${x.spec.use}`)
                 assert.deepEqual(x.probe, [false, true], `續派門檻 ${x.spec.use}:${steps[x.spec.use]}`)
+                assert.deepEqual(x.check, [true, false], `回覆之檢核 ${x.spec.use}`)
             }
         })
     })
@@ -205,9 +207,9 @@ describe('unit-summarize-reserved-call', function() {
     // ══════════════════════════ 摘要(stageSummarize):主呼叫、修補、忠實性覆核 ══════════════════════════
     describe('摘要主呼叫、修補、SS14 三席', () => {
         const SUM_SEAT = { use: 'x:main', timeoutMs: 6 * MIN }
-        const SRC = 'Taiwan momentum 12-1 earns 8.2% annual excess return over 2010-2024; Sharpe 0.71; costs 0.15%.'
-        const ITEM = { index: 1, relevant: true, title: '動量因子之台股實證', summary: '台股動量年化超額 8.2%', key_points: ['年化超額 8.2%'], concepts: ['動量因子', '回測'], claim_type: '實證研究', evidence_level: '中' }
-        const ITEM_REPAIR = { ...ITEM, key_points: ['年化超額 8.2%', '夏普 1.9'] } // 原文沒有之數字 → 須修補
+        const SRC = 'Taiwan momentum 12-1 earns 8.2% annual excess return over 2010-2024; Signal 0.71; costs 0.15%.'
+        const ITEM = { index: 1, relevant: true, title: '動量要素之甲地實證', summary: '甲地動量年化超額 8.2%', key_points: ['年化超額 8.2%'], concepts: ['動量要素', '實測'], claim_type: '實證研究', evidence_level: '中' }
+        const ITEM_REPAIR = { ...ITEM, key_points: ['年化超額 8.2%', '訊噪 1.9'] } // 原文沒有之數字 → 須修補
 
         /** 跑一輪摘要(只一篇有原文之文件;standards 為 summarize.standards;覆寫之 callAI 或 deps.ai 擇一) */
         async function runNote({ ck, callAI, ai, seat = SUM_SEAT, standards = {}, reserve = RES }) {
@@ -279,7 +281,7 @@ describe('unit-summarize-reserved-call', function() {
                 const callAI = async (p, c, co) => {
                     if (co.segment === 'summarizeRepair') {
                         seen.push({ keys: keysOf(co), use: co.spec?.use, budgetMs: co.budgetMs, probe: probe(co, ck, step) })
-                        return { ok: true, data: { repairs: [{ no: 1, value: '夏普值 0.71' }] }, providerId: 'p-sum' }
+                        return { ok: true, data: { repairs: [{ no: 1, value: '訊噪值 0.71' }] }, providerId: 'p-sum' }
                     }
                     return { ok: true, data: [ITEM_REPAIR], providerId: 'p-sum' }
                 }
@@ -369,7 +371,7 @@ describe('unit-summarize-reserved-call', function() {
                     const step = { 'x:main': 90_000, 'f1': 45_000, 'f2': 40_000 }[o.spec?.use]
                     const kind = c === checkRepairReply ? 'repair' : c === checkFaithChecks ? `faith:${o.spec?.use}` : 'main'
                     seen.push({ kind, spec: o.spec, keys: keysOf(o), budgetMs: o.budgetMs, probe: probe(o, ck, step) })
-                    if (kind === 'repair') return Promise.resolve({ ok: true, data: { repairs: [{ no: 1, value: '夏普值 0.71' }] }, providerId: 'p-sum' })
+                    if (kind === 'repair') return Promise.resolve({ ok: true, data: { repairs: [{ no: 1, value: '訊噪值 0.71' }] }, providerId: 'p-sum' })
                     if (kind.startsWith('faith')) return Promise.resolve({ ok: true, providerId: `p-${o.spec.use}`, data: { checks: faithIdx(prompt).map((index) => ({ index, verdict: 'faithful', reason: '與原文相符' })) } })
                     return Promise.resolve({ ok: true, data: [ITEM_REPAIR], providerId: 'p-sum' })
                 },

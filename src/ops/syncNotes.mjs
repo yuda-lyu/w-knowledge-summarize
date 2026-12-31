@@ -29,7 +29,8 @@ import fs from 'fs'
 import path from 'path'
 import isarr from 'wsemi/src/isarr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
-import { mdText, parseFrontmatter, mdFrontProblemOf } from '../core/md/md.mjs'
+import isfun from 'wsemi/src/isfun.mjs'
+import { rewriteMdText, parseFrontmatter, mdFrontProblemOf } from '../core/md/md.mjs'
 import { writeFileAtomic, readJsonlRows, appendJsonlRow, docTextOf, listHolds, noteConsumedOf, msOfTimeTZParam, cutAtChar, oneline } from '../core/capturePackage.mjs'
 import { strictReader, boolOf, strListOf } from '../core/strictOpts.mjs'
 import { syncFieldsOf, syncHashOf, recordPatchOf, diffLabelOf } from '../stores/noteSync.mjs'
@@ -75,7 +76,7 @@ function readWatermark(file, onCorrupt) {
         return Number.isFinite(v) && v > 0 ? { since: v, retryIds: isarr(o.retryIds) ? o.retryIds : [] } : none
     }
     catch (e) {
-        if (typeof onCorrupt === 'function') onCorrupt(e.message)
+        if (isfun(onCorrupt)) onCorrupt(e.message)
         return none
     }
 }
@@ -302,16 +303,14 @@ export async function syncNotes(deps, opt = {}) {
             ...(prod ? prod.patch : {}),
         }
         if (fix.changes.length) {
-            const text = mdText(prod ? withProducedFront(fix.front, prod.produced) : fix.front, fix.body)
+            const text = rewriteMdText(cur.raw, prod ? withProducedFront(fix.front, prod.produced) : fix.front, fix.body)
             const units = { split: BODY_SPLIT, ...changedUnitsOf(md, parseFrontmatter(text)) }
             if (!replaceNoteFile(n.file, cur.raw, text, () => mark({ id: n.id, units, patch: trace }))) {
                 later('mdChanged', n)
                 continue
             }
             const back = readNoteFile(n.file)
-            // 期望值取寫出後應讀回者:寫 md 時值壓成單行,標題含單獨之 CR 等空白者,讀回之值本即與原值不同
-            const want = parseFrontmatter(mdText({ title: fix.front.title }, '')).front.title
-            if (!back.md || back.md.front.title !== want) throw new Error(`筆記 ${n.id} 之同步修正寫入 md 後回驗不符`)
+            if (back.raw !== text) throw new Error(`筆記 ${n.id} 之同步修正寫入 md 後回驗不符`)
             md = back.md
             log?.info?.(`筆記同步：[${n.id}] 確定性修正 ${fix.changes.length} 處（${oneline(fix.changes.map((c) => `${c.std} ${c.what}`).join('；'), 160)}）——已寫回 md`)
         }

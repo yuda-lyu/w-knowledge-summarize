@@ -4,14 +4,14 @@
 //      (時刻、序號、輪次除外)
 //   I2 使用者於兩次執行之間、或作業等待期間所改之檔不被覆寫
 //   I3 一次做完者不留下標記檔、待續檔
-// 重標另見 unit-summarize-interrupt-retag(分檔:逐格執行較久)。情境與判準見 test/tools/faultScenes;注入之作法見 test/tools/faultKit
+// 重標另見 unit-summarize-interrupt-retag(分檔:逐格執行較久)。情境與判準見 test/tools/faultScenes;注入之作法見抓取套件之 test/tools/faultKit
 // 執行:自套件根 node <mocha> test/unit-summarize-interrupt.test.mjs(暫存 test/_tmp/summarize-interrupt-<pid>,測完即刪;不呼叫 AI)
 
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { deepStore, withFault, KilledError } from './tools/faultKit.mjs'
+import { deepStore, withFault, KilledError } from './tools/captureForTest.mjs'
 import { SCENES, scanScene } from './tools/faultScenes.mjs'
 
 const TMP = path.resolve(path.dirname(fileURLToPath(import.meta.url)), `_tmp/summarize-interrupt-${process.pid}`).replace(/\\/g, '/')

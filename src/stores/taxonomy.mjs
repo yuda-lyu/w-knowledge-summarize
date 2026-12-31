@@ -387,7 +387,7 @@ export function syncTaxonomy(state, vocab, nowIso) {
 export function inAddScope(note, category, cur) {
     if (!note || note.category === category) return false
     if (note.category === cur.fallbackCategory) return true
-    const kws = cur.categoryHints[category] || []
+    const kws = Object.hasOwn(cur.categoryHints, category) ? cur.categoryHints[category] : []
     if (!kws.length) return false
     const hay = [note.title, ...(isarr(note.concepts) ? note.concepts : []), note.summary].map((x) => String(x || '')).join('\n').toLowerCase()
     return kws.some((k) => hay.includes(String(k).toLowerCase()))

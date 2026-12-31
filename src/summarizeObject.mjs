@@ -160,8 +160,8 @@ export function createSummarizeObject(opt = {}) {
     const stages = opt.stages ?? builtin
     return {
         ...stageFields(opt, { name: SUMMARIZE_REPORT_KEYS.stage }),
-        run: async (ctx) => {
-            const reports = await runSubStages(stages, ctx)
+        run: async (ctx, runOpt) => {
+            const reports = await runSubStages(stages, ctx, runOpt)
             return objectReport(reports, summaryOf(reports, () => summarizeSummaryOf(reports)))
         },
     }

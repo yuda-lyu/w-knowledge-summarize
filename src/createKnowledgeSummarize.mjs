@@ -45,7 +45,7 @@ import {
     resolveLogFactory, resolveAfterRun, checkAiAdapter, createRoundLog, buildAiAdapter, startupWarningsOf,
     createStoreOpener, pipelineNameOf, createRoundRunner, assemblyInfoOf, standardsCountsOf,
 } from './core/capturePackage.mjs'
-import { resolveSummarizeSettings, summarizeSeatsOf } from './core/summarizeSettings.mjs'
+import { resolveSummarizeSettings, summarizeSeatsOf, summarizeWarningsOf } from './core/summarizeSettings.mjs'
 import { createSummarizeObject, SUMMARIZE_STAGE_KEYS } from './summarizeObject.mjs'
 import { createSummarizeRuntime, SUMMARIZE_STORE_KEYS, SUMMARIZE_DATA_KEYS, SUMMARIZE_DIRS, SUMMARIZE_PROMPT_SIGS } from './summarizeRuntime.mjs'
 import { auditSummarizeStandards, summarizeScanOf } from './standards/audit.mjs'
@@ -163,7 +163,8 @@ export function createKnowledgeSummarize(cfg = {}) {
     const prompts = resolvePromptsCfg(cfg.prompts, SUMMARIZE_PROMPT_SIGS)
     // 摘要執行期件(summarizeRuntime;與他總組裝同一份):資料、素材樣式編譯、詞彙、概念鍵之折疊、domain(cfg.prompts 覆寫提示詞、cfg.domains
     //   整組置換——明交 opt.domains,執行期件不讀 cfg.domains)與啟用功能之檢核、去重身分、網路判斷——設定錯誤一律於此拋
-    const rt = createSummarizeRuntime(cfg, settings, { prompts, domains: cfg.domains })
+    //   cfg.stageOpts 一併交入:啟用之功能以設定加其覆寫後之有效值檢核(自訂子階段 cfg.stages 者只依設定)
+    const rt = createSummarizeRuntime(cfg, settings, { prompts, domains: cfg.domains, stageOpts: cfg.stages ? undefined : (cfg.stageOpts ?? {}) })
 
     // ── 其餘 cfg 鍵之形狀(先於 AI 組裝:設定形狀錯誤的訊息不該被席位檢核搶先)──
     checkStageConfig(cfg.stages, cfg.stageOpts, SUMMARIZE_STAGE_KEYS)
@@ -186,8 +187,8 @@ export function createKnowledgeSummarize(cfg = {}) {
     const roundLog = createRoundLog()
     const ai = buildAiAdapter({ aiAdapter: cfg.aiAdapter, options: cfg.aiOptions, ai: settings.ai, envFile: runtime.envFile, workspace: runtime.aiWorkspace, clock, lang: rt.locale.code, isNetDown: rt.isNetDown, roundLog, adapterOpt: AI_ADAPTER_OPT })
     // 啟動期席位檢核(檔頭):不可解析即拋;席位清單取 summarizeSeatsOf(席位路徑只在 core/summarizeSettings 定義)。
-    //   執行期生效值之警告(無效值、未給上限)與設定自洽警告(容量、判定小組同家)併入:每輪開頭以「啟動期檢核：」記入日誌
-    const startupWarnings = startupWarningsOf(ai, summarizeSeatsOf(settings), [runtime.warnings, settings.warnings])
+    //   執行期生效值之警告(無效值、未給上限)與設定自洽警告(容量〔含 cfg.stageOpts 之覆寫〕、判定小組同家)併入:每輪開頭以「啟動期檢核：」記入日誌
+    const startupWarnings = startupWarningsOf(ai, summarizeSeatsOf(settings), [runtime.warnings, summarizeWarningsOf(settings, { stageOpts: cfg.stages ? undefined : cfg.stageOpts })])
 
     // ── 摘要物件:自訂子階段整組置換;否則內建子階段＋各子階段 opt ──
     const summarizeObject = createSummarizeObject(cfg.stages ? { stages: cfg.stages } : (cfg.stageOpts || {}))

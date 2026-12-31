@@ -75,17 +75,17 @@ function env(o = {}) {
         return { id, title: front.title, concepts: front.concepts, summary: '重點一句', category: '其他', claimType: '實證研究', evidenceLevel: front.evidence_level || '中', caveats: front.caveats || [], docId: `d-${id}`, file, createdAt: at, relatedAt: at, extractedAt: '', syncHash: syncHashOf(syncFieldsOf(md)), ...extra }
     }
     const rows = [
-        mk('n1', { title: '动量因子之风险', concepts: ['风险', '動量'], evidence_level: '中', sample_period: '2000年后', caveats: ['样本有限'] },
-            bodyOf({ title: '动量因子之风险', summary: '动量策略之风险来源', points: ['- 參見 [[简体-slug-1]] 與 https://example.com/风险', '- 风险随市况变化'] }), { extractedAt: at }),
+        mk('n1', { title: '动量要素之风险', concepts: ['风险', '動量'], evidence_level: '中', sample_period: '2000年后', caveats: ['样本有限'] },
+            bodyOf({ title: '动量要素之风险', summary: '动量方案之风险来源', points: ['- 參見 [[简体-slug-1]] 與 https://example.com/风险', '- 风险随市况变化'] }), { extractedAt: at }),
         mk('n2', { title: '甲', concepts: ['甲概念', '乙概念'], evidence_level: '高', caveats: ['未經獨立觀測證實'] }, bodyOf({ title: '甲', level: '高', caveats: ['⚠ 未經獨立觀測證實'] })),
-        mk('n3', { title: '乙', concepts: ['波動率(730)', '主動推論(Active Inference)', 'a', 'b', 'c', 'd', 'e'], evidence_level: '中' },
+        mk('n3', { title: '乙', concepts: ['離散度(730)', '主動推論(Active Inference)', 'a', 'b', 'c', 'd', 'e'], evidence_level: '中' },
             bodyOf({ title: '乙', points: ['- 要點', '- [object Object]'], params: ['| 窗口 | 20 | 日 |', '| | | |'] })),
-        mk('n4', { title: '丁', concepts: ['丁概念', '戊概念'], evidence_level: '中' }, bodyOf({ title: '丁', rel: '- → [[n1]] 动量因子之风险（互補搭配）' })),
+        mk('n4', { title: '丁', concepts: ['丁概念', '戊概念'], evidence_level: '中' }, bodyOf({ title: '丁', rel: '- → [[n1]] 动量要素之风险（互補搭配）' })),
         ...(o.more || []).map((x) => mk(...x)),
     ]
     const notes = o.notes ? o.notes(rows) : memStore(rows)
     const holds = o.noHolds ? null : (o.holds || memStore([]))
-    const cores = memStore([{ id: 'k1', concept: '波動率', scope: 'concept', status: 'active', noteIds: ['n3'] }])
+    const cores = memStore([{ id: 'k1', concept: '離散度', scope: 'concept', status: 'active', noteIds: ['n3'] }])
     const deps = { stores: { notes, cores, ...(holds ? { holds } : {}) }, dirs: { state: `${dir}/state` }, clock, vocab: VOCAB }
     return { deps, dir, notes, holds, file: (id) => `${dir}/notes/${id}.md`, ledger: `${dir}/state/${STOCK_LEDGER_FILE}` }
 }
@@ -113,10 +113,10 @@ describe('unit-summarize-stockfix', function() {
             assert.ok(plan.items.every((x) => x.object === 'note'))
             assert.deepEqual(plan.unfixable.map((u) => [u.id, u.std]), [['n1', 'SS2'], ['n2', 'SS2'], ['n4', 'SS2']], '缺內容類型須判讀,不在確定性修正之列')
             assert.match(plan.unfixable[0].detail, /內容類型「」不在清單/)
-            // SS6 本就改分群:受影響之分群鍵交呼叫端(以概念分群之下游據以列出受影響之產物;此處 n3 得到「波動率」之鍵,即核心 k1 之鍵)
+            // SS6 本就改分群:受影響之分群鍵交呼叫端(以概念分群之下游據以列出受影響之產物;此處 n3 得到「離散度」之鍵,即核心 k1 之鍵)
             const n3 = plan.items.find((x) => x.id === 'n3')
-            assert.ok(n3.conceptKeys.added.includes(normalizeConcept('波動率')), JSON.stringify(n3.conceptKeys))
-            assert.ok(n3.conceptKeys.removed.includes(normalizeConcept('波動率(730)')))
+            assert.ok(n3.conceptKeys.added.includes(normalizeConcept('離散度')), JSON.stringify(n3.conceptKeys))
+            assert.ok(n3.conceptKeys.removed.includes(normalizeConcept('離散度(730)')))
             assert.deepEqual([plan.items.find((x) => x.id === 'n1').consumed, n3.consumed], [true, false])
             assert.deepEqual(plan.counts, { violations: { SS2: 4, SS3: 1, SS4: 0, SS6: 1, SS11: 1 }, items: 3, unfixable: 3, fixes: { SS3: 1, SS11: 1, SS2: 1, SS6: 1 } })
             assert.equal(fs.readFileSync(e.file('n1'), 'utf8'), before, '預演不寫')
@@ -125,19 +125,19 @@ describe('unit-summarize-stockfix', function() {
         })
 
         it('SS3 之概念轉正體會改分群鍵者:預演照列可修之部分(標題),該概念列於 skipped 且該篇之 SS3 列為修不了(殘餘;詳情為不改之理由);套用後登錄待判、重掃仍不合格者＝修不了者(呼叫端之回退判準據此)', async () => {
-            // 規則:有修正而仍有殘留者亦列為修不了(standards/stockFix 檔頭);「市场」轉「市場」而測試之折疊只摺風／險 → 分群鍵改變 → 不改
-            const e = env({ more: [['n5', { title: '市场微结构', concepts: ['市场', '丁概念'], evidence_level: '中' }, bodyOf({ title: '市场微结构' })]] })
+            // 規則:有修正而仍有殘留者亦列為修不了(standards/stockFix 檔頭);「场域」轉「場域」而測試之折疊只摺風／險 → 分群鍵改變 → 不改
+            const e = env({ more: [['n5', { title: '场域微结构', concepts: ['场域', '丁概念'], evidence_level: '中' }, bodyOf({ title: '场域微结构' })]] })
             // 與 CLI 同範圍(不限 ids):n1 之 SS3 全修得了(风险 → 風險 同鍵)、n5 有殘餘
             const plan = await planNoteStockFix(e.deps, { stds: ['SS3'] })
             const it5 = plan.items.find((x) => x.id === 'n5')
             assert.ok(it5 && it5.changes.some((c) => c.std === 'SS3' && /標題/.test(c.what)), JSON.stringify(plan.items))
             assert.deepEqual([it5.skipped.map((s) => s.std), plan.items.find((x) => x.id === 'n1').skipped], [['SS3'], []])
             assert.deepEqual(plan.unfixable.map((u) => [u.id, u.std]), [['n5', 'SS3']], '殘餘列為修不了(此前只看有無修正:殘餘不列,套用後重掃之不合格即多於修不了,呼叫端誤判須回退)')
-            assert.match(plan.unfixable[0].detail, /概念「市场」轉正體會改分群鍵/)
+            assert.match(plan.unfixable[0].detail, /概念「场域」轉正體會改分群鍵/)
             assert.deepEqual(plan.counts, { violations: { SS3: 2 }, items: 2, unfixable: 1, fixes: { SS3: 2 } })
             const r = await applyNoteStockFix(e.deps, plan, { at: AT })
-            assert.deepEqual([r.errors, r.counts.held, (await e.notes.get('n5')).concepts], [[], 1, ['市场', '丁概念']], '概念不改、登錄待判')
-            assert.equal(readMd(e.file('n5')).front.title, '市場微結構', '可修之部分照修')
+            assert.deepEqual([r.errors, r.counts.held, (await e.notes.get('n5')).concepts], [[], 1, ['场域', '丁概念']], '概念不改、登錄待判')
+            assert.equal(readMd(e.file('n5')).front.title, '場域微結構', '可修之部分照修')
             const S = (await auditSummarizeStandards({ stores: e.deps.stores, vocab: VOCAB }, { only: ['SS3'] })).standards
             assert.equal(S.SS3.violation, plan.unfixable.length, '套用後仍不合格者(n5)＝修不了者;呼叫端之回退判準「不合格多於修不了」不成立')
             assert.deepEqual(S.SS3.violations.map((v) => v.id), ['n5'])
@@ -160,7 +160,7 @@ describe('unit-summarize-stockfix', function() {
             // 筆記 n1:md 與記錄
             const md1 = readMd(e.file('n1'))
             const n1 = await e.notes.get('n1')
-            assert.deepEqual([md1.front.title, n1.title, n1.concepts, n1.summary], ['動量因子之風險', '動量因子之風險', ['風險', '動量'], '動量策略之風險來源'])
+            assert.deepEqual([md1.front.title, n1.title, n1.concepts, n1.summary], ['動量要素之風險', '動量要素之風險', ['風險', '動量'], '動量方案之風險來源'])
             assert.equal(n1.syncHash, syncHashOf(syncFieldsOf(md1)), 'syncHash 依新 md 重算(下輪同步不報內容變更)')
             assert.equal(n1.knowledgeChangedAt, undefined, '不寫 knowledgeChangedAt(不觸發下游重判)')
             assert.ok(n1.stdFixes.some((x) => /^存量 SS3/.test(x)), JSON.stringify(n1.stdFixes))
@@ -170,10 +170,10 @@ describe('unit-summarize-stockfix', function() {
             assert.deepEqual(Object.keys(ap).sort(), ['n1', 'n2', 'n3'])
             assert.deepEqual([ap.n1.titleChanged, ap.n1.contentChanged, ap.n1.consumed], [true, true, true], 'n1 標題有變且已有下游處理時刻 → 呼叫端須更新顯示其標題之投影、重設基準')
             assert.deepEqual([ap.n2.titleChanged, ap.n2.consumed], [false, false])
-            assert.ok(ap.n3.conceptKeys.added.includes(normalizeConcept('波動率')))
+            assert.ok(ap.n3.conceptKeys.added.includes(normalizeConcept('離散度')))
             // n2 證據等級、n3 概念
             assert.deepEqual([(await e.notes.get('n2')).evidenceLevel, readMd(e.file('n2')).front.evidence_level], ['中', '中'])
-            assert.deepEqual((await e.notes.get('n3')).concepts, ['波動率', '主動推論', 'a', 'b', 'c', 'd'])
+            assert.deepEqual((await e.notes.get('n3')).concepts, ['離散度', '主動推論', 'a', 'b', 'c', 'd'])
             // 處置帳:筆記 3、修不了之待判
             const rows = readNoteStockLedger(e.ledger)
             assert.equal(rows.length, 3 + plan.unfixable.length, rows.map((x) => `${x.object}:${x.id}`).join(','))
@@ -197,8 +197,8 @@ describe('unit-summarize-stockfix', function() {
             const mdB = readMd(e.file('n1'))
             assert.deepEqual(['title', 'concepts', 'sample_period', 'caveats'].map((k) => mdB.front[k]), ['title', 'concepts', 'sample_period', 'caveats'].map((k) => md0.front[k]))
             assert.equal(noteContentText(mdB.body), noteContentText(md0.body))
-            assert.deepEqual([(await e.notes.get('n1')).title, Object.hasOwn(await e.notes.get('n1'), 'stdFixes')], ['动量因子之风险', false], '處置前不存在之 stdFixes 刪除(不留 null)')
-            assert.deepEqual((await e.notes.get('n3')).concepts, ['波動率(730)', '主動推論(Active Inference)', 'a', 'b', 'c', 'd', 'e'])
+            assert.deepEqual([(await e.notes.get('n1')).title, Object.hasOwn(await e.notes.get('n1'), 'stdFixes')], ['动量要素之风险', false], '處置前不存在之 stdFixes 刪除(不留 null)')
+            assert.deepEqual((await e.notes.get('n3')).concepts, ['離散度(730)', '主動推論(Active Inference)', 'a', 'b', 'c', 'd', 'e'])
             for (const h of heldRows) assert.equal((await e.holds.get(h.id)).status, 'resolved', '回退:修不了之待判結案')
             assert.deepEqual(rb.notes.map((x) => [x.id, x.titleChanged, x.consumed]).sort(), [['n1', true, true], ['n2', false, false], ['n3', false, false]])
             assert.deepEqual(readNoteStockLedger(e.ledger), [], '已回退者不再列')
@@ -216,7 +216,7 @@ describe('unit-summarize-stockfix', function() {
             assert.deepEqual([Object.keys(note.before), Object.keys(note.after)], [['kca', 'consumed', 'units', 'record'], ['units', 'record']])
             assert.deepEqual([note.at, note.stds, note.file, note.before.kca, note.before.consumed, note.body, note.split], [AT, ['SS3'], e.file('n1'), null, true, 'parts', 'sections'])
             assert.ok(note.changes.every((c) => c.std === 'SS3' && typeof c.what === 'string'))
-            assert.deepEqual([note.before.units['front:title'], note.after.units['front:title']], ['动量因子之风险', '動量因子之風險'])
+            assert.deepEqual([note.before.units['front:title'], note.after.units['front:title']], ['动量要素之风险', '動量要素之風險'])
             assert.ok(!('section:來源#0' in note.after.units), '未修改之段不記(來源章之原文標題保持簡體)')
             // 產出鏈(stores/noteProduced):處置寫 standards-fix 之 produced——記錄三欄與 md 之純量鍵(不呼叫 AI、stamp 為 null → 只有 produced_stage)為處置新增之單位,
             //   處置前不存在(不列於 before;回退時刪除)。修法本身(內容章、標題等)仍不增刪單位
@@ -486,7 +486,7 @@ describe('unit-summarize-stockfix', function() {
             const e = env()
             const raw = fs.readFileSync(e.file('n4'), 'utf8')
             writeMd(e.file('n4'), { ...readMd(e.file('n4')).front, title: '丁（他處改）' }, readMd(e.file('n4')).body)
-            await e.notes.patch('n4', { title: '丁（他處改）', stdFixes: ['存量 SS3：x'] })
+            await e.notes.patch('n4', { title: '丁（他處改）', stdFixes: ['存量 SS3：x'], syncHash: syncHashOf(syncFieldsOf(readMd(e.file('n4')))) }) // 處置後之 syncHash 同 md(未同步之編修見〈尚未同步之編修〉各案)
             fs.mkdirSync(path.dirname(e.ledger), { recursive: true })
             const row = {
                 at: '2026-10-04T00:00:00+08:00',
@@ -524,15 +524,17 @@ describe('unit-summarize-stockfix', function() {
             const summary = md.body.match(/## 一句話重點\n\n([^\n]*)/)[1]
             writeMd(e.file('n1'), { ...md.front, user_key: '使用者之鍵' }, body.replace(`## 一句話重點\n\n${summary}`, '## 一句話重點\n\n使用者重寫之重點'))
             const rows = readNoteStockLedger(e.ledger).filter((x) => x.object === 'note')
+            const applied = await e.notes.get('n1')
             const rb = await rollbackNoteStockFix(e.deps, rows, { at: 'T9' })
             assert.deepEqual([rb.errors, rb.conflicts], [[], [{ id: 'n1', object: 'note', units: ['section:一句話重點#0'] }]])
             const back = readMd(e.file('n1'))
-            assert.deepEqual([back.front.title, back.front.user_key], ['动量因子之风险', '使用者之鍵'], '處置改過之 front 還原、使用者之鍵不動')
+            assert.deepEqual([back.front.title, back.front.user_key], ['动量要素之风险', '使用者之鍵'], '處置改過之 front 還原、使用者之鍵不動')
             assert.ok(back.body.includes('## 使用者之補充\n\n- 自己加的') && back.body.includes('## 關聯\n\n- [互補搭配] → [[n4]]'), '使用者新章與下游投影章不動')
             assert.ok(back.body.includes('使用者重寫之重點'), '其後被改動之單位不覆寫')
             assert.ok(back.body.includes('风险随市况变化'), '未衝突之單位照回(核心知識回到處置前)')
             const n1 = await e.notes.get('n1')
-            assert.deepEqual([n1.title, n1.syncHash], ['动量因子之风险', syncHashOf(syncFieldsOf(back))], '同步欄位以組回之 md 重算')
+            assert.deepEqual([n1.title, n1.summary, n1.syncHash], [applied.title, applied.summary, applied.syncHash], '使用者之改寫尚未同步:同步欄位不寫,留給筆記同步(報內容變更)')
+            assert.notEqual(n1.syncHash, syncHashOf(syncFieldsOf(back)))
             assert.equal(readNoteStockLedger(e.ledger).filter((x) => x.object === 'note').length, 1, '有衝突之列仍列於帳')
             const again = await rollbackNoteStockFix(e.deps, rows, { at: 'T10' })
             assert.deepEqual([again.errors, again.conflicts.map((c) => c.units)], [[], [['section:一句話重點#0']]], '冪等:已回之單位為已完成,衝突照報')
@@ -562,10 +564,10 @@ describe('unit-summarize-stockfix', function() {
             const plan = await planNoteStockFix(e.deps, { ids: ['n1'], stds: ['SS3'] })
             failOnce(e.notes)
             const a = await applyNoteStockFix(e.deps, plan, { at: AT })
-            assert.deepEqual([a.applied, a.errors.map((x) => [x.id, /寫入失敗/.test(x.error)]), readMd(e.file('n1')).front.title, (await e.notes.get('n1')).title], [[], [['n1', true]], '動量因子之風險', '动量因子之风险'])
+            assert.deepEqual([a.applied, a.errors.map((x) => [x.id, /寫入失敗/.test(x.error)]), readMd(e.file('n1')).front.title, (await e.notes.get('n1')).title], [[], [['n1', true]], '動量要素之風險', '动量要素之风险'])
             const b = await applyNoteStockFix(e.deps, plan, { at: '2026-10-05T05:00:00+08:00' })
             assert.deepEqual([b.applied.map((x) => [x.id, x.titleChanged, x.consumed]), b.stale, b.errors, b.ledger.map((x) => x.at)], [[['n1', true, true]], [], [], [AT]])
-            assert.deepEqual([(await e.notes.get('n1')).title, (await verifyNoteStockChain(e.deps, b.ledger)).problems], ['動量因子之風險', []])
+            assert.deepEqual([(await e.notes.get('n1')).title, (await verifyNoteStockChain(e.deps, b.ledger)).problems], ['動量要素之風險', []])
             assert.equal(readNoteStockLedger(e.ledger).length, 1)
             assert.deepEqual(fs.readdirSync(e.deps.dirs.state), [STOCK_LEDGER_FILE], '完成後不留標記檔')
         })
@@ -577,7 +579,7 @@ describe('unit-summarize-stockfix', function() {
             await applyNoteStockFix(e.deps, plan, { at: AT })
             const old = await e.notes.get('n1')
             const md = readMd(e.file('n1'))
-            writeMd(e.file('n1'), md.front, md.body.replace('動量策略之風險來源', '使用者改寫之重點'))
+            writeMd(e.file('n1'), md.front, md.body.replace('動量方案之風險來源', '使用者改寫之重點'))
             const b = await applyNoteStockFix(e.deps, plan, { at: '2026-10-05T05:00:00+08:00' })
             const rec = await e.notes.get('n1')
             assert.deepEqual([b.applied.map((x) => x.id), b.errors, rec.title, rec.summary, rec.syncHash, rec.caveats, rec.stdFixes.length > 0], [['n1'], [], old.title, old.summary, old.syncHash, ['樣本有限'], true])
@@ -585,14 +587,173 @@ describe('unit-summarize-stockfix', function() {
             assert.deepEqual([s.changedIds, (await e.notes.get('n1')).summary, readMd(e.file('n1')).body.includes('使用者改寫之重點')], [['n1'], '使用者改寫之重點', true])
         })
 
+        /** 使用者改一句話重點(改檔而尚未同步) */
+        const editSummary = (e, id, from, to) => {
+            const text = fs.readFileSync(e.file(id), 'utf8')
+            assert.ok(text.includes(from), `前提:${id} 有「${from}」`)
+            fs.writeFileSync(e.file(id), text.replace(from, to))
+        }
+
+        it('使用者已改而尚未同步之筆記:套用照修 md、不寫記錄之同步欄位(帳列記 syncPending),下一次同步仍報內容變更;已同步者照寫、同步不報', async () => {
+            const e = env()
+            const old = await e.notes.get('n1')
+            editSummary(e, 'n1', '动量方案之风险来源', '使用者改寫之重點')
+            const a = await applyNoteStockFix(e.deps, await planNoteStockFix(e.deps, { ids: ['n1', 'n2'], stds: ['SS3', 'SS11'] }), { at: AT })
+            assert.deepEqual([a.applied.map((x) => x.id), a.errors], [['n1', 'n2'], []])
+            const [n1, n2] = [await e.notes.get('n1'), await e.notes.get('n2')]
+            assert.deepEqual([n1.title, n1.concepts, n1.summary, n1.syncHash], [old.title, old.concepts, old.summary, old.syncHash], '同步欄位留給筆記同步')
+            assert.deepEqual([readMd(e.file('n1')).front.title, n1.caveats, n1.stdFixes.length > 0], ['動量要素之風險', ['樣本有限'], true], 'md 與非同步欄位照修')
+            assert.equal(n2.syncHash, syncHashOf(syncFieldsOf(readMd(e.file('n2')))), '沒有未同步之編修者照寫')
+            assert.deepEqual(readNoteStockLedger(e.ledger).map((x) => [x.id, x.syncPending]), [['n1', true], ['n2', undefined]])
+            assert.deepEqual((await verifyNoteStockChain(e.deps, a.ledger)).problems, [], '連鎖斷言不把留給同步之雜湊當成問題')
+            const s = await syncNotes(e.deps, { all: true })
+            assert.deepEqual([s.changedIds, (await e.notes.get('n1')).summary, (await e.notes.get('n1')).title], [['n1'], '使用者改寫之重點', '動量要素之風險'])
+        })
+
+        it('套用後使用者改了檔而尚未同步:回退還原處置所改之單位、不寫記錄之同步欄位,下一次同步仍報內容變更;使用者之編修不動', async () => {
+            const e = env()
+            const a = await applyNoteStockFix(e.deps, await planNoteStockFix(e.deps, { ids: ['n2'], stds: ['SS11'] }), { at: AT })
+            const applied = await e.notes.get('n2')
+            editSummary(e, 'n2', '重點一句', '使用者改寫之重點')
+            const rb = await rollbackNoteStockFix(e.deps, a.ledger, { at: '2026-10-05T05:00:00+08:00' })
+            const n2 = await e.notes.get('n2')
+            assert.deepEqual([rb.restored, rb.conflicts, rb.errors, n2.evidenceLevel, n2.summary, n2.syncHash], [1, [], [], '高', applied.summary, applied.syncHash])
+            const s = await syncNotes(e.deps, { all: true })
+            assert.deepEqual([s.changedIds, (await e.notes.get('n2')).summary], [['n2'], '使用者改寫之重點'])
+        })
+
+        it('沒有未同步之編修者:套用與回退皆重算同步欄位,其後之同步不報內容變更;回退中斷(md 已還原、記錄未寫)後重跑亦然', async () => {
+            const e = env()
+            const a = await applyNoteStockFix(e.deps, await planNoteStockFix(e.deps, { ids: ['n1'], stds: ['SS3'] }), { at: AT })
+            assert.deepEqual((await syncNotes(e.deps, { all: true })).changedIds, [])
+            failOnce(e.notes)
+            assert.equal((await rollbackNoteStockFix(e.deps, a.ledger, { at: '2026-10-05T05:00:00+08:00' })).errors.length, 1)
+            assert.equal((await rollbackNoteStockFix(e.deps, a.ledger, { at: '2026-10-05T06:00:00+08:00' })).restored, 1)
+            assert.equal((await e.notes.get('n1')).syncHash, syncHashOf(syncFieldsOf(readMd(e.file('n1')))))
+            assert.deepEqual((await syncNotes(e.deps, { all: true })).changedIds, [])
+        })
+
+        it('回退:使用者已自行把標題改回處置前之值而尚未同步者,不當成前次回退所還原——記錄之同步欄位不寫,留給筆記同步', async () => {
+            const e = env()
+            const a = await applyNoteStockFix(e.deps, await planNoteStockFix(e.deps, { ids: ['n1'], stds: ['SS3'] }), { at: AT })
+            const applied = await e.notes.get('n1')
+            const md = readMd(e.file('n1'))
+            writeMd(e.file('n1'), { ...md.front, title: '动量要素之风险' }, md.body)
+            const rb = await rollbackNoteStockFix(e.deps, a.ledger, { at: '2026-10-05T05:00:00+08:00' })
+            const rec = await e.notes.get('n1')
+            assert.deepEqual([rb.at, rb.restored, rb.conflicts, rb.errors, readMd(e.file('n1')).front.title], ['2026-10-05T05:00:00+08:00', 1, [], [], '动量要素之风险'])
+            assert.deepEqual([rec.title, rec.concepts, rec.syncHash, rec.caveats], [applied.title, applied.concepts, applied.syncHash, ['样本有限']])
+            assert.deepEqual((await syncNotes(e.deps, { all: true })).changedIds, ['n1'])
+        })
+
+        it('回退中斷(md 已還原、記錄未寫)後重跑:本文為單一單位者、一句話重點之前另有同名之程式碼區塊者、章名以井號收尾者,記錄皆與還原後之 md 一致', async () => {
+            const front = { title: '甲', concepts: ['甲概念', '乙概念'], evidence_level: '中' }
+            const cases = [
+                ['w1', bodyOf({ title: '甲', summary: '风险之重點', points: ['- 要點', '', '## 风险說明', '', '- 甲'] }), 'whole'],
+                ['w2', bodyOf({ title: '甲', summary: '风险之重點' }).replace('# 甲\n', '# 甲\n\n```\n## 一句話重點\n```\n'), 'parts'],
+                ['w3', bodyOf({ title: '甲', summary: '风险之重點' }).replace('## 一句話重點\n', '## 一句話重點 ##\n'), 'parts'],
+            ]
+            const e = env({ more: cases.map(([id, body]) => [id, front, body, { summary: '风险之重點' }]) })
+            const a = await applyNoteStockFix(e.deps, await planNoteStockFix(e.deps, { ids: ['w1', 'w2', 'w3'], stds: ['SS3'] }), { at: AT })
+            assert.deepEqual(a.ledger.map((x) => [x.id, x.body]), cases.map(([id, , mode]) => [id, mode]))
+            for (const [i, [id, body]] of cases.entries()) {
+                assert.equal((await e.notes.get(id)).summary, '風險之重點', '前提:已處置')
+                failOnce(e.notes)
+                assert.equal((await rollbackNoteStockFix(e.deps, [a.ledger[i]], { at: '2026-10-05T05:00:00+08:00' })).errors.length, 1, id)
+                assert.equal((await rollbackNoteStockFix(e.deps, [a.ledger[i]], { at: '2026-10-05T06:00:00+08:00' })).restored, 1, id)
+                const md = readMd(e.file(id))
+                const rec = await e.notes.get(id)
+                assert.deepEqual([md.body.trim(), rec.summary, rec.syncHash], [body.trim(), '风险之重點', syncHashOf(syncFieldsOf(md))], id)
+            }
+        })
+
+        it('回退先讀帳:已回退、已接受現值之列與重複給者不再處置並列於 skipped;其後使用者改回之值不被覆寫', async () => {
+            const e = env()
+            const a = await applyNoteStockFix(e.deps, await planNoteStockFix(e.deps, { ids: ['n1', 'n2'], stds: ['SS3', 'SS11'] }), { at: AT })
+            const [r1, r2] = a.ledger
+            const first = await rollbackNoteStockFix(e.deps, [r1, r1], { at: '2026-10-05T05:00:00+08:00' })
+            assert.deepEqual([first.restored, first.skipped], [1, [{ id: 'n1', object: 'note', at: AT, seq: r1.seq, kind: 'duplicate' }]])
+            // 回退後使用者自行改成處置後之值:同一列再給一次,不得再寫回處置前之值
+            const md = readMd(e.file('n1'))
+            writeMd(e.file('n1'), { ...md.front, title: '動量要素之風險' }, md.body)
+            const text = fs.readFileSync(e.file('n1'), 'utf8')
+            const rec = await e.notes.get('n1')
+            const again = await rollbackNoteStockFix(e.deps, [r1], { at: '2026-10-05T06:00:00+08:00' })
+            assert.deepEqual([again.restored, again.notes, again.conflicts, again.errors, again.skipped], [0, [], [], [], [{ id: 'n1', object: 'note', at: AT, seq: r1.seq, kind: 'rolledBack' }]])
+            assert.deepEqual([fs.readFileSync(e.file('n1'), 'utf8'), await e.notes.get('n1')], [text, rec])
+            // 接受現值者
+            editSummary(e, 'n2', '- 證據等級：中', '- 證據等級：低')
+            const ac = await rollbackNoteStockFix(e.deps, [r2], { at: '2026-10-05T07:00:00+08:00', acceptCurrent: true })
+            assert.deepEqual([ac.accepted, ac.skipped], [1, []])
+            assert.deepEqual((await rollbackNoteStockFix(e.deps, [r2], { at: '2026-10-05T08:00:00+08:00' })).skipped.map((x) => [x.id, x.kind]), [['n2', 'accepted']])
+        })
+
+        it('回退時處置帳讀不到(被占用):於任何寫入之前拋,md 與記錄不變;不當成空帳而照列回退', async () => {
+            const e = env()
+            const a = await applyNoteStockFix(e.deps, await planNoteStockFix(e.deps, { ids: ['n1'], stds: ['SS3'] }), { at: AT })
+            const text = fs.readFileSync(e.file('n1'), 'utf8')
+            const rec = await e.notes.get('n1')
+            const real = fs.readFileSync
+            let hits = 0
+            try {
+                fs.readFileSync = (f, ...x) => {
+                    if (path.basename(String(f)) === STOCK_LEDGER_FILE) {
+                        hits += 1
+                        throw Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' })
+                    }
+                    return real(f, ...x)
+                }
+                await assert.rejects(() => rollbackNoteStockFix(e.deps, a.ledger, { at: '2026-10-05T05:00:00+08:00' }))
+            }
+            finally {
+                fs.readFileSync = real
+            }
+            assert.ok(hits > 0, '前提:注入有觸發')
+            assert.deepEqual([fs.readFileSync(e.file('n1'), 'utf8'), await e.notes.get('n1'), readNoteStockLedger(e.ledger).length], [text, rec, 1])
+        })
+
+        it('預演:md 讀不到之筆記列於 unread(不存在與暫時讀不到分開寫),不在 items、unfixable;ids 之外者不列;讀得到者不列', async () => {
+            const e = env()
+            assert.deepEqual((await planNoteStockFix(e.deps)).unread, [])
+            fs.unlinkSync(e.file('n2'))
+            const real = fs.readFileSync
+            const busy = async (fn) => {
+                try {
+                    fs.readFileSync = (f, ...x) => {
+                        if (path.basename(String(f)) === 'n3.md') throw Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' })
+                        return real(f, ...x)
+                    }
+                    return await fn()
+                }
+                finally {
+                    fs.readFileSync = real
+                }
+            }
+            const plan = await busy(() => planNoteStockFix(e.deps))
+            assert.deepEqual(plan.unread, [{ id: 'n2', detail: 'md 不存在' }, { id: 'n3', detail: 'md 暫時讀不到（EBUSY）' }])
+            assert.deepEqual([...plan.items, ...plan.unfixable].filter((x) => ['n2', 'n3'].includes(x.id)), [])
+            assert.deepEqual((await busy(() => planNoteStockFix(e.deps, { ids: ['n1', 'n3'] }))).unread.map((x) => x.id), ['n3'])
+            // 使用者豁免之筆記同列:豁免的是該標準,不是檔案讀不到
+            await e.holds.insertNew(['SS2', 'SS3', 'SS4', 'SS6', 'SS11'].map((std) => ({ id: holdKey('note', 'n2', std), object: 'note', oid: 'n2', std, status: 'waived' })))
+            assert.deepEqual((await planNoteStockFix(e.deps, { ids: ['n2'] })).unread, [{ id: 'n2', detail: 'md 不存在' }])
+            assert.deepEqual((await planNoteStockFix(e.deps, { stds: [] })).unread, [], '範圍為空者不讀任何 md')
+        })
+
+        it('預演之時刻:opt.at 給了即為計畫之 at;給了而無效即拋;未給取 deps.clock', async () => {
+            const e = env()
+            assert.equal((await planNoteStockFix(e.deps, { at: '2026-10-05T05:00:00+08:00' })).at, '2026-10-05T05:00:00+08:00')
+            assert.equal((await planNoteStockFix(e.deps)).at, e.deps.clock.iso8())
+            for (const bad of [5, {}, true]) await assert.rejects(planNoteStockFix(e.deps, { at: bad }), /opt\.at/)
+        })
+
         it('回退:md 已還原而記錄寫入失敗者,重跑即完成,標題變更之通知於完成之那一次列出;已完成者再跑不重報', async () => {
             const e = env()
             const a = await applyNoteStockFix(e.deps, await planNoteStockFix(e.deps, { ids: ['n1'], stds: ['SS3'] }), { at: AT })
             failOnce(e.notes)
             const r1 = await rollbackNoteStockFix(e.deps, a.ledger, { at: '2026-10-05T05:00:00+08:00' })
-            assert.deepEqual([r1.restored, r1.errors.length, r1.notes, readMd(e.file('n1')).front.title, (await e.notes.get('n1')).title], [0, 1, [], '动量因子之风险', '動量因子之風險'])
+            assert.deepEqual([r1.restored, r1.errors.length, r1.notes, readMd(e.file('n1')).front.title, (await e.notes.get('n1')).title], [0, 1, [], '动量要素之风险', '動量要素之風險'])
             const r2 = await rollbackNoteStockFix(e.deps, a.ledger, { at: '2026-10-05T06:00:00+08:00' })
-            assert.deepEqual([r2.restored, r2.errors, r2.conflicts, r2.notes, (await e.notes.get('n1')).title], [1, [], [], [{ id: 'n1', titleChanged: true, consumed: true }], '动量因子之风险'])
+            assert.deepEqual([r2.restored, r2.errors, r2.conflicts, r2.notes, (await e.notes.get('n1')).title], [1, [], [], [{ id: 'n1', titleChanged: true, consumed: true }], '动量要素之风险'])
             assert.deepEqual([readNoteStockLedger(e.ledger), fs.readdirSync(e.deps.dirs.state)], [[], [STOCK_LEDGER_FILE]])
             assert.deepEqual((await rollbackNoteStockFix(e.deps, a.ledger, { at: '2026-10-05T07:00:00+08:00' })).notes, [])
         })
@@ -617,7 +778,7 @@ describe('unit-summarize-stockfix', function() {
                 fs.openSync = real
             }
             assert.ok(hits > 0, '前提:注入有命中')
-            assert.deepEqual([r1.restored, r1.errors.map((x) => /帳寫入失敗/.test(x.error)), (await e.notes.get('n1')).title, readNoteStockLedger(e.ledger).length], [0, [true], '动量因子之风险', 1], '前提:md 與記錄已還原而帳未記')
+            assert.deepEqual([r1.restored, r1.errors.map((x) => /帳寫入失敗/.test(x.error)), (await e.notes.get('n1')).title, readNoteStockLedger(e.ledger).length], [0, [true], '动量要素之风险', 1], '前提:md 與記錄已還原而帳未記')
             const r2 = await rollbackNoteStockFix(e.deps, a.ledger, { at: '2026-10-05T06:00:00+08:00' })
             assert.deepEqual([r2.notes, r2.restored, r2.errors, readNoteStockLedger(e.ledger)], [[{ id: 'n1', titleChanged: true, consumed: true }], 1, [], []])
         })
@@ -631,6 +792,28 @@ describe('unit-summarize-stockfix', function() {
             assert.deepEqual([md.front.title, readMd(e.file('n4')).front.title, r1.errors.length, r1.notes, (await e.notes.get('n4')).title], ['丁', '戊', 1, [], '丁'], '前提:md 已還原而記錄未寫')
             const r2 = await rollbackNoteStockFix(e.deps, [row], { at: '2026-10-05T06:00:00+08:00' })
             assert.deepEqual([r2.restored, r2.errors, r2.notes, (await e.notes.get('n4')).title], [1, [], [{ id: 'n4', titleChanged: true, consumed: true }], '戊'])
+        })
+
+        it('回退:各單位於回退前即已為處置前之值(使用者自行改回)而前次沒有未完者,不列通知;帳列照記為已回退', async () => {
+            const e = env()
+            const md = readMd(e.file('n4'))
+            writeMd(e.file('n4'), { ...md.front, title: '戊' }, md.body)
+            const row = { at: AT, object: 'note', id: 'n4', file: e.file('n4'), stds: ['SS3'], titleChanged: true, before: { consumed: true, units: { 'front:title': '戊' }, record: {} }, after: { units: { 'front:title': '丁' }, record: {} } }
+            const rb = await rollbackNoteStockFix(e.deps, [row], { at: '2026-10-05T05:00:00+08:00' })
+            assert.deepEqual([rb.restored, rb.notes, rb.conflicts, rb.errors], [1, [], [], []])
+        })
+
+        it('回退:記錄寫入失敗後使用者另改了標題者,重跑列為衝突;本次已處置之列不再視為前次未完(不留標記檔)', async () => {
+            const e = env()
+            const a = await applyNoteStockFix(e.deps, await planNoteStockFix(e.deps, { ids: ['n1'], stds: ['SS3'] }), { at: AT })
+            failOnce(e.notes)
+            assert.equal((await rollbackNoteStockFix(e.deps, a.ledger, { at: '2026-10-05T05:00:00+08:00' })).errors.length, 1)
+            assert.equal(fs.readdirSync(e.deps.dirs.state).length, 2, '前提:未完者留有標記檔')
+            const md = readMd(e.file('n1'))
+            writeMd(e.file('n1'), { ...md.front, title: '使用者另取之標題' }, md.body)
+            const rb = await rollbackNoteStockFix(e.deps, a.ledger, { at: '2026-10-05T06:00:00+08:00' })
+            assert.deepEqual([rb.restored, rb.errors, rb.conflicts.map((x) => [x.id, x.units])], [0, [], [['n1', ['front:title']]]])
+            assert.deepEqual([readNoteStockLedger(e.ledger).length, fs.readdirSync(e.deps.dirs.state)], [1, [STOCK_LEDGER_FILE]])
         })
 
         it('同一時刻套用兩次:帳列之 seq 接續不重號;回退其中一次只排除該次,另一次仍列於帳並可回退', async () => {
@@ -706,10 +889,10 @@ describe('unit-summarize-stockfix', function() {
     describe('選項:SS4 之材料、範圍、上限、改名鍵', function() {
 
         it('SS4:有原文者移除含原文沒有之數字之清單行(套用後重掃合格);一句話重點有之者修不了;material:false 不處置 SS4', async () => {
-            const MAT = '台股動量策略年化超額 8.2%,回看期 12 個月,樣本 2000-2020。'
+            const MAT = '甲地動量方案年化超額 8.2%,回看期 12 個月,樣本 2000-2020。'
             const more = [
-                ['s1', { title: '動量之實證', concepts: ['動量因子', '交易成本'], evidence_level: '中', claim_type: '實證研究' }, bodyOf({ title: '動量之實證', summary: '台股動量策略有超額報酬', points: ['- 年化超額 8.2%', '- 夏普比率 1.9'] }), { docId: 'ds1' }],
-                ['s2', { title: '動量二', concepts: ['動量因子', '交易成本'], evidence_level: '中', claim_type: '實證研究' }, bodyOf({ title: '動量二', summary: '台股動量年化 15% 超額', points: ['- 年化超額 8.2%'] }), { docId: 'ds2' }],
+                ['s1', { title: '動量之實證', concepts: ['動量要素', '運送成本'], evidence_level: '中', claim_type: '實證研究' }, bodyOf({ title: '動量之實證', summary: '甲地動量方案有超額產量', points: ['- 年化超額 8.2%', '- 訊噪比率 1.9'] }), { docId: 'ds1' }],
+                ['s2', { title: '動量二', concepts: ['動量要素', '運送成本'], evidence_level: '中', claim_type: '實證研究' }, bodyOf({ title: '動量二', summary: '甲地動量年化 15% 超額', points: ['- 年化超額 8.2%'] }), { docId: 'ds2' }],
             ]
             const e = env({ more })
             const docTexts = memStore()
@@ -722,7 +905,7 @@ describe('unit-summarize-stockfix', function() {
             const r = await applyNoteStockFix(e.deps, plan, { at: AT })
             assert.deepEqual([r.errors, r.applied.map((x) => x.id), r.held.map((h) => h.key)], [[], ['s1'], [holdKey('note', 's2', 'SS4')]])
             const body = readMd(e.file('s1')).body
-            assert.ok(body.includes('- 年化超額 8.2%') && !body.includes('夏普比率 1.9'), body)
+            assert.ok(body.includes('- 年化超額 8.2%') && !body.includes('訊噪比率 1.9'), body)
             const S4 = (await auditSummarizeStandards({ stores: e.deps.stores, vocab: VOCAB }, { only: ['SS4'] })).standards.SS4
             assert.deepEqual([ids(S4.violations), S4.waived], [['s2'], 0], 's1 修後合格;s2 仍違反(已入待判,未豁免)')
         })
@@ -895,13 +1078,13 @@ describe('unit-summarize-stockfix', function() {
                 const plan = await planNoteStockFix(e.deps, {})
                 const r = await applyNoteStockFix(e.deps, plan, { at: AT })
                 assert.deepEqual(r.errors, [])
-                assert.deepEqual((await lm.notes.get('n3')).concepts, ['波動率', '主動推論', 'a', 'b', 'c', 'd'], '7 → 6 不殘留舊尾項')
+                assert.deepEqual((await lm.notes.get('n3')).concepts, ['離散度', '主動推論', 'a', 'b', 'c', 'd'], '7 → 6 不殘留舊尾項')
                 assert.deepEqual((await lm.notes.get('n1')).caveats, ['樣本有限'])
                 assert.equal((await lm.holds.get(holdKey('note', 'n4', 'SS2'))).status, 'open')
                 assert.deepEqual(await verifyNoteStockChain(e.deps, r.ledger), { checked: r.ledger.length, problems: [] })
                 const rb = await rollbackNoteStockFix(e.deps, readNoteStockLedger(e.ledger), { at: '2026-10-05T05:00:00+08:00' })
                 assert.deepEqual(rb.errors, [])
-                assert.deepEqual((await lm.notes.get('n3')).concepts, ['波動率(730)', '主動推論(Active Inference)', 'a', 'b', 'c', 'd', 'e'])
+                assert.deepEqual((await lm.notes.get('n3')).concepts, ['離散度(730)', '主動推論(Active Inference)', 'a', 'b', 'c', 'd', 'e'])
                 assert.deepEqual([(await lm.notes.get('n1')).caveats, Object.hasOwn(await lm.notes.get('n1'), 'stdFixes')], [['样本有限'], false], '處置前不存在之 stdFixes 刪除(LMDB 集合以 replace 寫整筆)')
                 assert.equal((await lm.holds.get(holdKey('note', 'n4', 'SS2'))).status, 'resolved')
             }

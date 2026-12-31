@@ -11,12 +11,6 @@ import isfun from 'wsemi/src/isfun.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
 import merge from 'lodash-es/merge.js'
 
-/** 筆記記錄之陣列欄位(集合之 patch 依索引合併:改寫這些欄位須整欄取代,見 patchNoteRecord) */
-export const NOTE_ARRAY_FIELDS = Object.freeze(['concepts', 'caveats', 'stdFixes'])
-
-/** 筆記記錄之產出鏈物件／陣列欄位(同上) */
-export const NOTE_PRODUCED_FIELDS = Object.freeze(['produced', 'producedHistory'])
-
 /**
  * 物件鍵序無關之序列化(回驗用:深合併把新鍵附於既有鍵之後,鍵序與寫入時不同但內容相同;陣列依序)
  *
@@ -99,4 +93,4 @@ export async function patchNoteRecord(store, cur, patch, opt = {}) {
     return back
 }
 
-export default { NOTE_ARRAY_FIELDS, NOTE_PRODUCED_FIELDS, mergeExactOf, patchNoteRecord }
+export default { mergeExactOf, patchNoteRecord }

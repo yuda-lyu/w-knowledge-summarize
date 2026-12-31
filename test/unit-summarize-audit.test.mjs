@@ -42,13 +42,13 @@ const PEER = resolveSummarizeVocab({ ...BASE, evidenceRule: { subject: '同儕�
 let seq = 0
 
 const BODY = (o = {}) => [
-    `# ${o.title || '動量因子之台股實證'}`, '',
-    '## 一句話重點', '', o.summary ?? '台股十二減一月動量年化超額 8.2%。', '',
-    '## 品質與證據標注', '', '- 內容類型：實證研究', `- 證據等級：${o.level || '中'}`, '- 數據樣本期間：2010-2020', ...(o.caveats || ['⚠ 無交易成本']).map((c) => `- ${c}`), '',
+    `# ${o.title || '動量要素之甲地實證'}`, '',
+    '## 一句話重點', '', o.summary ?? '甲地十二減一月動量年化超額 8.2%。', '',
+    '## 品質與證據標注', '', '- 內容類型：實證研究', `- 證據等級：${o.level || '中'}`, '- 數據樣本期間：2010-2020', ...(o.caveats || ['⚠ 無運送成本']).map((c) => `- ${c}`), '',
     '## 核心知識', '', ...(o.kps ?? ['- 動量年化超額 8.2%']), '',
     '## 來源', '', `- 原文標題：${o.origTitle || '動量研究'}`, '- 來源：測試', '- 網址：https://x.test/a', '- 發布時間：2026-09-01 08:00:00', '- 內文取得方式：原網頁全文', '',
 ].join('\n')
-const FRONT = (o = {}) => ({ title: o.title || '動量因子之台股實證', concepts: o.concepts || ['動量因子', '回測'], claim_type: o.claim_type || '實證研究', evidence_level: o.level || '中', caveats: o.caveatsFront || ['無交易成本'] })
+const FRONT = (o = {}) => ({ title: o.title || '動量要素之甲地實證', concepts: o.concepts || ['動量要素', '實測'], claim_type: o.claim_type || '實證研究', evidence_level: o.level || '中', caveats: o.caveatsFront || ['無運送成本'] })
 
 /**
  * 暫存目錄(每案一個)
@@ -70,7 +70,7 @@ const dirOf = () => {
 const mkNote = (dir, id, o = {}) => {
     const file = `${dir}/${o.missing ? `missing-${id}` : id}.md`
     if (!o.missing) writeMd(file, FRONT(o), BODY(o))
-    return { id, file, docId: o.docId === undefined ? `d-${id}` : o.docId, title: o.title || '動量因子之台股實證', ...(o.rec || {}) }
+    return { id, file, docId: o.docId === undefined ? `d-${id}` : o.docId, title: o.title || '動量要素之甲地實證', ...(o.rec || {}) }
 }
 
 /**
@@ -151,9 +151,9 @@ describe('unit-summarize-audit', function() {
         it('不合格／未能判定而有豁免者記 waived(逐一列出,不算合格);鍵可為 note:<筆記> 或 doc:<文件>;未結之登錄不是豁免;合格者不因有豁免而改記;md 讀不到不受豁免', async () => {
             const dir = dirOf()
             const notes = [
-                mkNote(dir, 'w1', { concepts: ['动量', '回測'], docId: 'dw1' }), // SS3 不合格 → 豁免(note 鍵)
-                mkNote(dir, 'w2', { concepts: ['動量因子'], docId: 'dw2' }), // SS2 不合格(概念 1 個)→ 豁免(doc 鍵)
-                mkNote(dir, 'w3', { concepts: ['动量', '回測'], docId: 'dw3' }), // SS3 不合格,登錄未結 → 仍為不合格
+                mkNote(dir, 'w1', { concepts: ['动量', '實測'], docId: 'dw1' }), // SS3 不合格 → 豁免(note 鍵)
+                mkNote(dir, 'w2', { concepts: ['動量要素'], docId: 'dw2' }), // SS2 不合格(概念 1 個)→ 豁免(doc 鍵)
+                mkNote(dir, 'w3', { concepts: ['动量', '實測'], docId: 'dw3' }), // SS3 不合格,登錄未結 → 仍為不合格
                 mkNote(dir, 'w4', { docId: 'dw4' }), // 合格,雖有豁免仍記合格
                 mkNote(dir, 'w5', { docId: 'dw5', missing: true }), // md 讀不到:豁免不適用
             ]
@@ -231,7 +231,7 @@ describe('unit-summarize-audit', function() {
                 notes: memStore([
                     mkNote(dir, 'h1', { level: '高', caveatsFront: ['無獨立觀測證實'] }),
                     mkNote(dir, 'h2', { level: '高', caveatsFront: ['摘要未揭露獨立觀測證實之資料範圍與細節'] }),
-                    mkNote(dir, 'h3', { level: '高', caveatsFront: ['無交易成本'] }),
+                    mkNote(dir, 'h3', { level: '高', caveatsFront: ['無運送成本'] }),
                     mkNote(dir, 'h4', { level: '中', caveatsFront: ['無獨立觀測證實'] }),
                     mkNote(dir, 'h5', { level: '高', caveatsFront: ['未經同儕審查'] }),
                 ]),
@@ -402,7 +402,7 @@ describe('unit-summarize-audit', function() {
                 { id: 'note:n1:SS9', object: 'note', oid: 'n1', std: 'SS9', status: 'waived' },
             ]
             const docRows = [...f.docs, { id: 'r1', status: 'raw', triage: 'reject-pending' }, { id: 'r2', status: 'skip', triage: 'reject-pending' }]
-            const byIdSort = (rows) => [...rows].sort((a, b) => a.id.localeCompare(b.id)) // LMDB 依鍵序讀出,記憶體集合比照
+            const byIdSort = (rows) => [...rows].sort((a, b) => (a.id < b.id ? -1 : Number(a.id > b.id))) // LMDB 依鍵之碼元序讀出,記憶體集合比照(不隨執行環境之語系)
             const mem = { notes: memStore(byIdSort(f.notes)), docs: memStore(byIdSort(docRows)), docTexts: f.docTexts, holds: memStore(byIdSort(holdsRows)) }
             const open = (cl) => W.openCollection({ WOrm, path: `${dir}/db`, db: 'knowledge', cl })
             const lm = { notes: open('notes'), docs: open('docs'), docTexts: open('docTexts'), holds: open('holds') }

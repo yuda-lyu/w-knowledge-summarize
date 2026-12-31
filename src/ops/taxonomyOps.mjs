@@ -9,6 +9,7 @@
 import path from 'path'
 import isobj from 'wsemi/src/isobj.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
+import isarr from 'wsemi/src/isarr.mjs'
 import { cmp } from '../core/capturePackage.mjs'
 import { TAXONOMY_STATE_FILE, taxonomyOf, createTaxonomyStore, syncTaxonomy, queueRejudge, jobScope } from '../stores/taxonomy.mjs'
 import { SUMMARIZE_DEFAULT } from '../core/summarizeSettings.mjs'
@@ -139,7 +140,7 @@ function proposalOptOf(opt) {
 export function proposalsOf(notes, opt = {}) {
     const { top, samples: k } = proposalOptOf(opt)
     const by = new Map()
-    for (const n of Array.isArray(notes) ? notes : []) {
+    for (const n of isarr(notes) ? notes : []) {
         const raw = String(n?.categoryRaw || '').trim()
         if (!raw) continue
         if (!by.has(raw)) by.set(raw, { raw, count: 0, samples: [] })

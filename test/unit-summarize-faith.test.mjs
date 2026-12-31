@@ -26,10 +26,10 @@ const NOW = '2026-10-05T10:00:00+08:00'
 const clock = { iso8: () => NOW }
 const VOCAB = { categories: ['方法', '風險', '雜項'], fallbackCategory: '雜項' }
 const domain = createSummarizeDomain({ vocab: VOCAB })
-const NOTE = { title: '筆記甲', key_points: ['動量於美股有效'], concepts: ['動量', '因子'], summary: '動量於美股有效', category: '方法', claim_type: '實證研究', evidence_level: '中' }
+const NOTE = { title: '筆記甲', key_points: ['動量於乙地有效'], concepts: ['動量', '要素'], summary: '動量於乙地有效', category: '方法', claim_type: '實證研究', evidence_level: '中' }
 const SEATS = { first: { use: 'f1' }, second: { use: 'f2' }, third: { use: 'f3' } }
 const FAITH = { verdict: 'faithful', reason: '與原文相符' }
-const UNF = { verdict: 'unfaithful', reason: '一句話重點寫成普遍成立，原文只限美股' }
+const UNF = { verdict: 'unfaithful', reason: '一句話重點寫成普遍成立，原文只限乙地' }
 
 /** 摘要段之替身:摘要呼叫回 NOTE;覆核呼叫(segment summarizeFaith)依席位回 by[seat](物件、'unsure'、'fail') */
 const callAIOf = (by, calls = []) => async (prompt, check, o = {}) => {
@@ -45,7 +45,7 @@ const callAIOf = (by, calls = []) => async (prompt, check, o = {}) => {
     return { ok: true, providerId: 'p-sum', data: [{ index: 1, relevant: true, ...NOTE }] }
 }
 const envOf = (o = {}) => ({
-    docs: memStore([{ id: 'd1', status: 'raw', title: '動量研究', url: 'https://example.com/m', sourceName: 's', sourceTier: 1, text: '以美股檢驗，動量於美股有效。', collectedAt: NOW }]),
+    docs: memStore([{ id: 'd1', status: 'raw', title: '動量研究', url: 'https://example.com/m', sourceName: 's', sourceTier: 1, text: '以乙地檢驗，動量於乙地有效。', collectedAt: NOW }]),
     notes: memStore(),
     holds: memStore([]),
     // 本案之設定 summarize 段之覆寫:預篩關閉(直接摘要)、忠實性覆核開啟(o.faith 覆寫 enabled／maxTries)、判定小組席位(o.seats)

@@ -12,10 +12,11 @@
 //   (預篩只寫文件記錄不寫筆記;修補與覆核發生於新建之前,影響「新建」之內容但不單獨寫既有筆記——故不另列其 stage)。
 // 【不呼叫 AI 之寫入】seat 與 provider 同時為 null(規格 §2.1);輪次外(手動 ops／CLI)之寫入 stamp 為 null;舊記錄不回填。
 // 【provider 取該次呼叫結果之 providerId】遞補時為遞補者;無法得知(空字串,如覆寫之 callAI 未回 providerId)者不寫產出鏈(寧缺勿假)——該筆如同舊記錄。
-// 【at】取 clock.iso8() 之值;非「YYYY-MM-DDTHH:mm:ss±hh:mm」形狀者(如測試之固定字串)改取機器本地現在(makeProduced 之預設)。
+// 【at】取 clock.iso8() 之值:帶時差之時刻字串皆收(判準同建構期驗時鐘者),一律寫成「YYYY-MM-DDTHH:mm:ss±hh:mm」(Z 為 +00:00、毫秒捨去);
+//   不合者(如測試之固定字串)改取機器本地現在(makeProduced 之預設)。
 
 import isobj from 'wsemi/src/isobj.mjs'
-import { makeProduced, appendProduced, pkgIdOf } from '../core/capturePackage.mjs'
+import { makeProduced, appendProduced, pkgIdOf, msOfTimeTZ } from '../core/capturePackage.mjs'
 
 /**
  * 本套件各筆記寫入點所用之 stage(規格 §4:summarize、ingest、retag、standards-fix)
@@ -43,7 +44,13 @@ export const PRODUCED_FRONT_KEYS = Object.freeze(['produced_stamp', 'produced_st
 /** 記錄之產出鏈欄位(依序) */
 export const PRODUCED_RECORD_FIELDS = Object.freeze(['produced', 'producedHistory', 'producedHistoryDropped'])
 
-const LOCAL_ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[+-]\d{2}:\d{2}$/
+/**
+ * 寫入時刻 → produced.at 之寫法(YYYY-MM-DDTHH:mm:ss±hh:mm):判準與建構期驗時鐘者同一函數(抓取套件之 msOfTimeTZ);為同一時刻,Z 寫成 +00:00、毫秒捨去
+ *
+ * @param {*} v 輸入時刻
+ * @returns {String} 回傳時刻字串;非帶時差之時刻字串(含不存在之日期)回空字串
+ */
+const producedAtOf = (v) => (Number.isFinite(msOfTimeTZ(v)) ? v.replace(/\.\d+(?=Z|[+-]\d{2}:)/, '').replace(/Z$/, '+00:00') : '')
 
 /**
  * 由一筆 produced 取 md front matter 之純量鍵(值為 null 之鍵省略)
@@ -114,7 +121,7 @@ export function withProducedFront(front, produced) {
  * @param {String} o.stage 輸入 stage(NOTE_WRITE_STAGE 之值)
  * @param {String|null} [o.stamp=null] 輸入輪次 stamp(段內之 ctx.stamp;輪次外為 null)
  * @param {Object|null} [o.ai] 輸入 AI 呼叫之產出 { seat(設定路徑,如 'summarize.ai'), provider(實際成交條目 id), promptFp?(16 碼指紋;null 視同未給) };未給或 null＝不呼叫 AI
- * @param {String} [o.nowIso] 輸入寫入時刻(clock.iso8();形狀不合者取機器本地現在)
+ * @param {String} [o.nowIso] 輸入寫入時刻(clock.iso8();帶時差之時刻字串,可為 Z、可帶毫秒——記為同一時刻而寫成 ±hh:mm、不帶毫秒;不合者取機器本地現在)
  * @returns {Object|null} 回傳 { produced, patch:{ produced, producedHistory, producedHistoryDropped }, front:{ produced_* 純量鍵 } };不寫產出鏈時回 null
  * @throws {Error} o 非物件、stage／stamp 不合規格、cur.producedHistory 形狀不合時拋出(訊息見 makeProduced、appendProduced)
  * @example
@@ -156,17 +163,8 @@ export function noteProducedOf(cur, o) {
         ...(ai && ai.promptFp ? { promptFp: ai.promptFp } : {}),
         pkg,
     }
-    let produced
-    if (typeof o.nowIso === 'string' && LOCAL_ISO_RE.test(o.nowIso)) {
-        try {
-            produced = makeProduced({ ...base, at: o.nowIso })
-        }
-        catch (e) {
-            // 形狀合而日期不真(如不存在之日、25 時):時鐘字串不合格不拖垮寫入,改取機器本地現在;其餘不合(stage、stamp 等)照拋
-            if (!/^invalid o\.at:/.test(String(e?.message))) throw e
-        }
-    }
-    if (!produced) produced = makeProduced(base)
+    const at = producedAtOf(o.nowIso)
+    const produced = makeProduced(at ? { ...base, at } : base)
     const patch = appendProduced({ producedHistory: cur.producedHistory, producedHistoryDropped: cur.producedHistoryDropped }, produced)
     return { produced: patch.produced, patch, front: producedFrontOf(patch.produced) }
 }

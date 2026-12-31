@@ -11,6 +11,9 @@
 // 【生效之 domain 只有一份】回傳之 domains 即每輪依賴之 deps.domains 與總組裝之 info().domains:管線與維運工具(人工匯入、評分)用同一套
 //   提示詞;子階段 opt.domain 仍可另給(屬自組)。提示詞覆寫(opt.prompts)作用於內建 domain;注入整組 domain(opt.domains)者即不經
 //   提示詞覆寫——兩者給在同一 domain 即拋(其一會靜默失效)。
+// 【生效之詞彙只有一份】回傳之 vocab 即生效 domain 所用者:注入 domain 者取其 vocab,概念鍵之折疊、其餘內建 domain、每輪之 deps.vocab 與總組裝之 info().vocab
+//   (同步、存量處置、符合度掃描、維運入口)皆用之。另給 cfg.data.vocab(或 opt.vocab)者須與之內容相同,不同即拋——兩份並存時,納入閘收下之筆記會被同步與掃描
+//   以另一份清單判為不合格。
 // 【domain 之注入只經 opt.domains】本函數不讀 cfg.domains:獨立總組裝把其 cfg.domains 交 opt.domains;他總組裝交其 cfg.domains 中屬本套件之子集
 //   (SUMMARIZE_DOMAIN_KEYS;無注入時不給或給 {})——他工作之 domain 不會被誤認。
 // 【提示詞覆寫之形式唯一來源為各 domain 檔】SUMMARIZE_PROMPT_SIGS 由三個 domain 檔之 SIGS 組成,各鍵所屬之 domain 由組成之來源推導。
@@ -22,10 +25,10 @@
 
 import isobj from 'wsemi/src/isobj.mjs'
 import {
-    applyConceptFold, captureIdentityOf, captureNetGuardOf, promptOverridesOf, promptDomainConflicts, promptDomainOf, promptsForDomain, mergeDomains, resolveDataCfg, resolveLocale,
+    applyConceptFold, captureIdentityOf, captureNetGuardOf, promptOverridesOf, promptDomainConflicts, promptDomainOf, promptsForDomain, mergeDomains, resolveDataCfg, resolveLocale, sameValue
 } from './core/capturePackage.mjs'
-import { resolveSummarizeVocab, summarizeVocabProblem } from './core/vocab/summarizeVocab.mjs'
-import { SUMMARIZE_FEATURES, summarizeFeatureProblems } from './core/summarizeSettings.mjs'
+import { SUMMARIZE_VOCAB_KEYS, resolveSummarizeVocab, summarizeVocabProblem } from './core/vocab/summarizeVocab.mjs'
+import { SUMMARIZE_FEATURES, summarizeFeatureProblems, summarizeFeaturesOnOf } from './core/summarizeSettings.mjs'
 import { createTriageDomain, TRIAGE_PROMPT_SIGS } from './domain/triageDomain.mjs'
 import { createSummarizeDomain, NOTE_PROMPT_SIGS } from './domain/noteDomain.mjs'
 import { createRetagDomain, RETAG_PROMPT_SIGS } from './domain/retagDomain.mjs'
@@ -103,6 +106,41 @@ export function resolveSummarizeData(d) {
 }
 
 /**
+ * 兩份已解析之詞彙表之內容是否不同(只比本套件所讀之鍵;證據規則以其正規形比,與鍵序無關)
+ *
+ * @param {Object} a 輸入已解析之詞彙表
+ * @param {Object} b 輸入已解析之詞彙表
+ * @param {String} what 輸入訊息之主詞(以空白結尾)
+ * @returns {String} 回傳問題說明(列出不同之鍵;相同回 '')
+ */
+function vocabDiffProblem(a, b, what) {
+    if (a === b) return ''
+    const plain = (v, k) => JSON.parse(JSON.stringify(v[k] ?? null))
+    const diff = SUMMARIZE_VOCAB_KEYS.filter((k) => !sameValue(plain(a, k), plain(b, k)))
+    return diff.length ? `${what}內容不同（${diff.join('、')}）——生效之詞彙表只有一份，請把同一份詞彙交給各處` : ''
+}
+
+/**
+ * 生效之詞彙表(檔頭【生效之詞彙只有一份】):注入之 domain 所帶者(依摘要、重標、預篩之序取第一個),沒有注入者為安裝方所給者,皆無則內建預設
+ *
+ * 注入之 domain 其詞彙未經本套件解析者此處略過,由 domain 之合併拋其訊息
+ *
+ * @param {*} given 輸入安裝方所給之詞彙覆寫(cfg.data.vocab 或 opt.vocab;未給、或沒有任何鍵者視為未給)
+ * @param {*} injected 輸入注入之 domain { triage?, summarize?, retag? }
+ * @returns {Object} 回傳 { vocab:已解析之詞彙表, from:String(其出處,訊息用) }
+ * @throws {Error} 所給之詞彙不合規格、或與注入之 domain 所帶者內容不同時拋出
+ */
+function effectiveVocabOf(given, injected) {
+    const own = isobj(given) && Object.values(given).some((v) => v !== undefined) ? resolveSummarizeVocab(given) : null
+    const k = ['summarize', 'retag', 'triage'].find((x) => isobj(injected) && isobj(injected[x]) && !summarizeVocabProblem(injected[x].vocab))
+    if (!k) return { vocab: own ?? resolveSummarizeVocab(), from: 'cfg.data.vocab' }
+    const from = `cfg.domains.${k}.vocab`
+    const problem = own ? vocabDiffProblem(own, injected[k].vocab, `cfg.data.vocab 與 ${from} `) : ''
+    if (problem) throw new Error(`${problem}，或不給 cfg.data.vocab`)
+    return { vocab: injected[k].vocab, from }
+}
+
+/**
  * 組裝摘要執行期件(檔頭):建構期即驗資料、編譯素材樣式、設定概念鍵之折疊、建 domain 並檢核啟用之功能——設定錯誤要在啟動期爆
  *
  * @param {Object} cfg 輸入總組裝之 cfg(讀 lang、data、conceptFold、dedup、netGuard)
@@ -112,11 +150,13 @@ export function resolveSummarizeData(d) {
  * @param {Object} [opt.prompts] 輸入提示詞覆寫 { triage?, summarize?, faith?, repair?, retag? }(鍵與函數形式見 SUMMARIZE_PROMPT_SIGS;
  *   呼叫端已檢核之 cfg.prompts),作用於內建 domain
  * @param {Object} [opt.domains] 輸入交本套件之 domain 注入 { triage?, summarize?, retag? }(檔頭【domain 之注入只經 opt.domains】;未給＝無注入)
- * @returns {Object} 回傳 { data:{ vocab }(原給), vocab(已解析), locale(語言設定:抓取套件 resolveLocale 之產物), folds:{ fold, clueFold }, identity(去重身分),
+ * @param {Object} [opt.stageOpts] 輸入交內建子階段之 opt { triage?, summarize? }(同 cfg.stageOpts;無覆寫者給 {}):啟用之功能以設定加其覆寫後之有效值檢核;
+ *   未給＝只依設定(自組子階段者)
+ * @returns {Object} 回傳 { data:{ vocab }(原給), vocab(生效之一份,已解析), locale(語言設定:抓取套件 resolveLocale 之產物), folds:{ fold, clueFold }, identity(去重身分),
  *   netGuard(null＝不判斷), isNetDown(交 AI 調度層之函數;netGuard 無 confirmDown 時為 null), domains:{ triage, summarize, retag }(生效之一份) }
  * @throws {Error} settings 不含 summarize／capture、cfg.lang 不合、cfg.data 形狀不合、素材問題樣式無法編譯、詞彙表不合規格、cfg.conceptFold 型別不合、
  *   opt.prompts 不合(非物件、不認得之鍵、值非函數)、提示詞覆寫與注入之 domain 給在同一 domain、opt.domains 不合規格(非物件、不認得之鍵、
- *   缺成員、詞彙表未經本套件解析、locale 與 cfg.lang 不同語言)、修補／忠實性覆核開啟而 domain 缺對應成員、判定小組開啟而缺必填席位、
+ *   缺成員、詞彙表未經本套件解析、locale 與 cfg.lang 不同語言)、所給之詞彙與注入之 domain 所帶者(或注入之各 domain 之間)內容不同、修補／忠實性覆核開啟而 domain 缺對應成員、判定小組開啟而缺必填席位、
  *   去重身分設定不合、cfg.netGuard 非物件時拋出
  * @example
  * need test in nodejs.
@@ -138,8 +178,8 @@ export function createSummarizeRuntime(cfg, settings, opt = {}) {
     const data = resolveSummarizeData(cfg.data)
     createMaterialPolicy({ patterns: sm.refetch.patterns, max: sm.refetch.max })
 
-    // ── 詞彙(分類法、證據等級、提示詞之領域句、證據規則之設定錯誤在建構期即爆)與概念鍵之折疊(檔頭)──
-    const vocab = resolveSummarizeVocab(isobj(opt.vocab) ? opt.vocab : data.vocab)
+    // ── 詞彙(分類法、證據等級、提示詞之領域句、證據規則之設定錯誤在建構期即爆;檔頭【生效之詞彙只有一份】)與概念鍵之折疊(檔頭)──
+    const { vocab, from } = effectiveVocabOf(isobj(opt.vocab) ? opt.vocab : data.vocab, opt.domains)
     const folds = applyConceptFold(cfg.conceptFold, vocab, locale)
 
     // ── domain:內建三工廠(詞彙、字數上限、提示詞覆寫)→ 與注入者合併(生效之一份;注入之詞彙表須經本套件解析——納入閘與證據規則讀之)──
@@ -154,18 +194,23 @@ export function createSummarizeRuntime(cfg, settings, opt = {}) {
     }, opt.domains, {
         optional: OPTIONAL_DOMAIN_MEMBERS,
         factories: DOMAIN_FACTORY,
-        // 注入之摘要 domain:詞彙須經本套件解析;產物契約(contract)須合形狀(stores/noteBuild 之 contractProblem;未給＝內建 note 契約);
+        // 注入之各 domain:詞彙須經本套件解析,且與生效之詞彙內容相同(檔頭【生效之詞彙只有一份】)。注入之摘要 domain:產物契約(contract)須合形狀(stores/noteBuild 之 contractProblem;未給＝內建 note 契約);
         //   語言設定(locale)給了須與 cfg.lang 同一語言(提示詞之語言句與 slug 政策不得與標準之字形政策分家)
         check: (k, d) => [
-            summarizeVocabProblem(d.vocab),
+            summarizeVocabProblem(d.vocab) || vocabDiffProblem(d.vocab, vocab, `vocab 與 ${from} `),
             ...(k === 'summarize' && d.contract !== undefined ? [contractProblem(d.contract)] : []),
             ...(k === 'summarize' && d.locale !== undefined && d.locale?.code !== locale.code ? [`locale 須與 cfg.lang 同一語言（domain 為 ${String(d.locale?.code)}，cfg.lang 為 ${locale.code}）`] : []),
         ].filter(Boolean),
     })
 
     // ── 啟用之功能所需之判定小組席位與 domain 成員(功能表 SUMMARIZE_FEATURES 之單一判定;判定小組須兩票不同供應者才成立:覆核無「提案席」之
-    //    一票,first、second 皆須給;預篩確認之另一票即預篩席,只須確認席 first)——缺者啟動期拋錯,不等到該段第一次執行才爆 ──
-    const problems = summarizeFeatureProblems(settings, domains.summarize, { domainLabel: 'cfg.domains.summarize' })
+    //    一票,first、second 皆須給;預篩確認之另一票即預篩席,只須確認席 first)——缺者啟動期拋錯,不等到該段第一次執行才爆。
+    //    以設定加子階段選項之覆寫(opt.stageOpts)後之有效值判:選項開啟者於此即驗,選項關閉或停用該子階段者不驗 ──
+    const ownDomain = isobj(opt.stageOpts?.summarize?.domain) ? opt.stageOpts.summarize.domain : null
+    const problems = summarizeFeatureProblems(settings, ownDomain ?? domains.summarize, {
+        enabled: summarizeFeaturesOnOf(settings, opt.stageOpts),
+        domainLabel: ownDomain ? 'cfg.stageOpts.summarize.domain' : 'cfg.domains.summarize',
+    })
     if (problems.length) throw new Error(problems.join('；'))
 
     // ── 去重身分(人工匯入等管線外登記文件之 id 須經之,與抓取同一身分)與本機網路判斷(抓取套件之判準;交 AI 調度層之 isNetDown)──

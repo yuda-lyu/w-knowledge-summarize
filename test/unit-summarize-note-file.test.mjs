@@ -187,10 +187,8 @@ describe('unit-summarize-note-file', function() {
             }
             assert.deepEqual(sites, {
                 'core/md/md.mjs': ['writeFileAtomic'], // writeMd 本體(建立新檔)
-                'ops/ingestNotes.mjs': ['writeMd'], // 人工匯入:同名檔已存在者略過,只建立新檔
                 'ops/syncNotes.mjs': ['unlinkSync', 'writeFileAtomic', 'writeFileAtomic'], // 待續檔、水位檔
                 'stores/noteFile.mjs': ['renameSync', 'writeFileAtomic', 'writeMd'],
-                'stores/openRun.mjs': ['unlinkSync', 'writeFileAtomic'], // 標記檔
                 'stores/taxonomy.mjs': ['writeFileAtomic'], // 分類法狀態檔
             })
         })
@@ -268,7 +266,7 @@ describe('unit-summarize-note-file', function() {
             fs.writeFileSync(`${d}/n1.md.orphan-20261226T080005`, '先前保留者')
             const notes = memStore([])
             const r = await persist({ notes, file: `${d}/n1.md` })
-            assert.match(r.error?.message ?? '', /orphan-20261226T080005.*已存在/)
+            assert.equal(r.error?.message, '筆記檔 n1.md 已存在而沒有筆記記錄指向它，欲改名保留為 n1.md.orphan-20261226T080005 而該檔名亦已存在，不覆寫')
             assert.deepEqual([fs.readFileSync(`${d}/n1.md`, 'utf8'), fs.readFileSync(`${d}/n1.md.orphan-20261226T080005`, 'utf8'), (await notes.select()).length], [USER, '先前保留者', 0])
             const d2 = dirOf()
             fs.writeFileSync(`${d2}/n1.md`, USER)
@@ -286,6 +284,52 @@ describe('unit-summarize-note-file', function() {
             }
             assert.match(r2.error?.message ?? '', /EBUSY/)
             assert.deepEqual([fs.readdirSync(d2), fs.readFileSync(`${d2}/n1.md`, 'utf8'), (await notes.select()).length], [['n1.md'], USER, 0])
+        })
+
+        it('同名之檔、保留檔之有無讀不到(被占用)→ 拋錯並指出是哪一檔;不當成沒有而寫,原檔不動、不入庫', async () => {
+            // F4
+            for (const name of ['n1.md', 'n1.md.orphan-20261226T080005']) {
+                const d = dirOf()
+                fs.writeFileSync(`${d}/n1.md`, USER)
+                const notes = memStore([])
+                const real = { lstatSync: fs.lstatSync, statSync: fs.statSync }
+                let r
+                try {
+                    for (const k of Object.keys(real)) {
+                        fs[k] = function(p, ...rest) {
+                            if (path.basename(String(p)) === name) throw Object.assign(new Error('EBUSY: resource busy'), { code: 'EBUSY' })
+                            return real[k].call(fs, p, ...rest)
+                        }
+                    }
+                    r = await persist({ notes, file: `${d}/n1.md` })
+                }
+                finally {
+                    Object.assign(fs, real)
+                }
+                assert.ok(String(r.error?.message).startsWith(`筆記檔 ${name} 讀不到（`), String(r.error?.message))
+                assert.deepEqual([r.error.code, fs.readdirSync(d), fs.readFileSync(`${d}/n1.md`, 'utf8'), (await notes.select()).length], ['EBUSY', ['n1.md'], USER, 0], name)
+            }
+        })
+
+        it('保留檔之檔名取磁碟上之原檔名(不分大小寫之磁碟上大小寫不同者亦然)', async () => {
+            // F2
+            const d = dirOf()
+            const name = foldCase() ? 'N1.md' : 'n1.md'
+            fs.writeFileSync(`${d}/${name}`, USER)
+            const r = await persist({ notes: memStore([]), file: `${d}/n1.md` })
+            assert.equal(r.error, null)
+            assert.deepEqual(fs.readdirSync(d).filter((x) => x.includes('.orphan-')), [`${name}.orphan-20261226T080005`])
+        })
+
+        it('同名之項為指向不存在處之連結者(取不到真實路徑):照樣改名保留,新檔不寫到連結所指之處', async () => {
+            // F2
+            const d = dirOf()
+            const gone = `${d}/不存在之處`
+            fs.symlinkSync(gone, `${d}/n1.md`, 'junction')
+            const r = await persist({ notes: memStore([]), file: `${d}/n1.md` })
+            assert.equal(r.error, null)
+            assert.deepEqual([fs.readdirSync(d).sort(), fs.lstatSync(`${d}/n1.md.orphan-20261226T080005`).isSymbolicLink(), fs.lstatSync(`${d}/n1.md`).isFile(), fs.existsSync(gone)],
+                [['n1.md', 'n1.md.orphan-20261226T080005'], true, true, false])
         })
     })
 

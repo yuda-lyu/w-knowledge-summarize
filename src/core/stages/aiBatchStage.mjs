@@ -31,6 +31,7 @@ import chunk from 'lodash-es/chunk.js'
 import isobj from 'wsemi/src/isobj.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import iseint from 'wsemi/src/iseint.mjs'
+import isarr from 'wsemi/src/isarr.mjs'
 import getErrorMessage from 'wsemi/src/getErrorMessage.mjs'
 import { oneline } from '../capturePackage.mjs'
 
@@ -157,11 +158,11 @@ export async function runAiBatchStage(cfg) {
             if (typeof v === 'number') stat.applied[k] = (stat.applied[k] || 0) + v
         }
     }
-    const shouldStop = typeof cfg.shouldStop === 'function' ? cfg.shouldStop : null
-    const onBatchFailed = typeof cfg.onBatchFailed === 'function' ? cfg.onBatchFailed : null
-    const packBatches = typeof cfg.packBatches === 'function' ? cfg.packBatches : null
-    const reviewItems = typeof cfg.reviewItems === 'function' ? cfg.reviewItems : null
-    const onReviewRejected = typeof cfg.onReviewRejected === 'function' ? cfg.onReviewRejected : (target, why, helpers) => cfg.onMissed(target, helpers)
+    const shouldStop = isfun(cfg.shouldStop) ? cfg.shouldStop : null
+    const onBatchFailed = isfun(cfg.onBatchFailed) ? cfg.onBatchFailed : null
+    const packBatches = isfun(cfg.packBatches) ? cfg.packBatches : null
+    const reviewItems = isfun(cfg.reviewItems) ? cfg.reviewItems : null
+    const onReviewRejected = isfun(cfg.onReviewRejected) ? cfg.onReviewRejected : (target, why, helpers) => cfg.onMissed(target, helpers)
 
     /**
      * 打包結果之契約檢查(檔頭⑧):批次為非空陣列、項目取自池且不重複——否則同一項會在兩批各套用一次,或池外項目被落帳
@@ -170,11 +171,11 @@ export async function runAiBatchStage(cfg) {
      * @returns {Array} 回傳通過檢查之批次陣列
      */
     const checkPacked = (packed, pool) => {
-        if (!Array.isArray(packed)) throw new Error('runAiBatchStage:packBatches 須回傳批次陣列')
+        if (!isarr(packed)) throw new Error('runAiBatchStage:packBatches 須回傳批次陣列')
         const inPool = new Set(pool)
         const seen = new Set()
         for (const b of packed) {
-            if (!Array.isArray(b) || b.length === 0) throw new Error('runAiBatchStage:packBatches 之每批須為非空陣列')
+            if (!isarr(b) || b.length === 0) throw new Error('runAiBatchStage:packBatches 之每批須為非空陣列')
             for (const t of b) {
                 if (!inPool.has(t) || seen.has(t)) throw new Error('runAiBatchStage:packBatches 之項目須取自本輪池且至多出現一次')
                 seen.add(t)
@@ -211,7 +212,7 @@ export async function runAiBatchStage(cfg) {
                     // 額度／時間預算用盡(skipped)不是這批的失敗:另有 aborted/stopped 欄位,fail 不再吸收它
                     if (!r.skipped) stat.failedBatches++
                     // 附各次嘗試之歷程(callAI 回 errors 時):頂層 error 只是最後一次嘗試,單看它會誤判歸因;前綴不變(日誌契約依此辨識)
-                    const hist = Array.isArray(r.errors) && r.errors.length ? `；歷程 ${oneline(r.errors.join('、'), 200)}` : ''
+                    const hist = isarr(r.errors) && r.errors.length ? `；歷程 ${oneline(r.errors.join('、'), 200)}` : ''
                     log.warn(`批次 AI 失敗（${oneline(r.error, null)}，試 ${r.attempts ?? '?'} 次${hist}）→ ${oneline(r.preview, null)}`)
                     // 額度用盡（skipped）不記 tries：這不是這批的錯，重排只會冤枉無辜批次
                     if (!r.skipped && onBatchFailed) await onBatchFailed(batch, r, {})

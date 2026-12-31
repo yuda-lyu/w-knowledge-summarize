@@ -41,7 +41,7 @@ const BASE = { claimTypes: ['實證研究', '觀點評論'], evidenceLevels: ['�
 /** 移植案之詞彙(原為 plain 物件＋原實作內建之 SS11;此處給回該規則) */
 const DOMAIN = createSummarizeDomain({ vocab: { ...BASE, evidenceRule: NEUTRAL_RULE } })
 let seq = 0
-const NOTE = (o = {}) => ({ title: '動量因子', concepts: ['動量因子', '回測'], summary: '動量於台股有效', key_points: ['台股動量年化超額 8.2%'], claim_type: '實證研究', evidence_level: '中', caveats: [], ...o })
+const NOTE = (o = {}) => ({ title: '動量要素', concepts: ['動量要素', '實測'], summary: '動量於甲地有效', key_points: ['甲地動量年化超額 8.2%'], claim_type: '實證研究', evidence_level: '中', caveats: [], ...o })
 
 /**
  * 以正式組裝建筆記並首見回填雜湊;回傳環境
@@ -85,14 +85,14 @@ describe('unit-summarize-sync', function() {
         it('Y1 改標題與重點(含簡體)→ 確定性修正寫回 md(連結與網址不轉)、記錄同步正體值與 stdFixes「同步 SS3」、INFO;knowledgeChangedAt 照寫', async () => {
             const e = await env([NOTE()])
             // 只改違規處(抓取套件之 textForms;「于」為合法正體字,不在違規表 → 不改)
-            edit(e.file(), (md) => ({ front: { ...md.front, title: '动量因子之风险' }, body: md.body.replace('動量於台股有效', '动量对美股有效，见 [[简体链接-abc12345]] 与 https://example.com/简体路径') }))
+            edit(e.file(), (md) => ({ front: { ...md.front, title: '动量要素之风险' }, body: md.body.replace('動量於甲地有效', '动量对乙地有效，见 [[简体链接-abc12345]] 与 https://example.com/简体路径') }))
             const r = await syncNotes(e.deps)
             const md = readMd(e.file())
-            assert.equal(md.front.title, '動量因子之風險')
-            assert.ok(md.body.includes('動量對美股有效，見 [[简体链接-abc12345]] 與 https://example.com/简体路径'), md.body)
+            assert.equal(md.front.title, '動量要素之風險')
+            assert.ok(md.body.includes('動量對乙地有效，見 [[简体链接-abc12345]] 與 https://example.com/简体路径'), md.body)
             const n = await e.rec()
-            assert.deepEqual([n.title, n.summary, !!n.knowledgeChangedAt, r.changed, r.stdFixed], ['動量因子之風險', '動量對美股有效，見 [[简体链接-abc12345]] 與 https://example.com/简体路径', true, 1, 1])
-            assert.ok(n.stdFixes.some((x) => /^同步 SS3：標題「动量因子之风险」→「動量因子之風險」/.test(x)) && n.stdFixes.some((x) => x === '同步 SS3：內容章轉正體'), JSON.stringify(n.stdFixes))
+            assert.deepEqual([n.title, n.summary, !!n.knowledgeChangedAt, r.changed, r.stdFixed], ['動量要素之風險', '動量對乙地有效，見 [[简体链接-abc12345]] 與 https://example.com/简体路径', true, 1, 1])
+            assert.ok(n.stdFixes.some((x) => /^同步 SS3：標題「动量要素之风险」→「動量要素之風險」/.test(x)) && n.stdFixes.some((x) => x === '同步 SS3：內容章轉正體'), JSON.stringify(n.stdFixes))
             assert.ok(e.log.lines.some((l) => /^INFO 筆記同步：\[.+\] 確定性修正 \d+ 處（SS3/.test(l)), e.log.lines.join('\n'))
             // SS3:連結與網址不計(與修正同一定義)→ 修正後即合格,不入待判
             assert.equal(await e.holds.get(`note:${n.id}:SS3`), null, '修正後合格 → 無 SS3 待判')
@@ -104,13 +104,13 @@ describe('unit-summarize-sync', function() {
 
         it('Y2 改概念為 1 個(SS2 修不了)→ 待判 note／SS2／user／期限 30 天;同步照做(記錄概念已更新)', async () => {
             const e = await env([NOTE()])
-            edit(e.file(), (md) => ({ front: { ...md.front, concepts: ['動量因子'] }, body: md.body }))
+            edit(e.file(), (md) => ({ front: { ...md.front, concepts: ['動量要素'] }, body: md.body }))
             const r = await syncNotes(e.deps)
             const n = await e.rec()
-            assert.deepEqual([n.concepts, r.changed, r.stdHeld], [['動量因子'], 1, 1])
+            assert.deepEqual([n.concepts, r.changed, r.stdHeld], [['動量要素'], 1, 1])
             const h = await e.holds.get(`note:${n.id}:SS2`)
             assert.deepEqual([h.status, h.owner, h.deadline], ['open', 'user', new Date(Date.parse(NOW) + 30 * 86400_000).toISOString()])
-            assert.match(h.reason, /^筆記同步後未達檢定標準（SS2）：〈動量因子〉概念 1 個（須 2～6）/)
+            assert.match(h.reason, /^筆記同步後未達檢定標準（SS2）：〈動量要素〉概念 1 個（須 2～6）/)
             assert.match(h.next, /使用者修正 md 後由筆記同步重驗/)
         })
 
@@ -118,7 +118,7 @@ describe('unit-summarize-sync', function() {
         it('deps.clock.iso8() 不帶時差 → 入口即拋(md、記錄、待判、水位皆不改寫);帶時差者照常', async () => {
             const e = await env([NOTE()])
             // 同時有可確定修正者(SS3:標題簡體)與修不了者(SS2:概念 1 個 → 待判)
-            edit(e.file(), (md) => ({ front: { ...md.front, title: '动量因子之风险', concepts: ['動量因子'] }, body: md.body }))
+            edit(e.file(), (md) => ({ front: { ...md.front, title: '动量要素之风险', concepts: ['動量要素'] }, body: md.body }))
             const state = `${e.deps.dirs.state}/${NOTE_SYNC_STATE}`
             const snap = async () => JSON.stringify([fs.readFileSync(e.file(), 'utf8'), await e.notes.select(), await e.holds.select(), fs.readFileSync(state, 'utf8')])
             const before = await snap()
@@ -135,7 +135,7 @@ describe('unit-summarize-sync', function() {
 
         it('Y3 最高證據等級＋明確自承無獨立觀測(嚴式)→ 降級寫回 md 與記錄;Y4 只涉及(寬式)→ 待判 SS11(未能判定)', async () => {
             const e = await env([NOTE(), NOTE({ title: '另一篇' })])
-            edit(e.file(0), (md) => ({ front: { ...md.front, title: '動量因子（修訂）', evidence_level: '高', caveats: ['無獨立觀測證實'] }, body: md.body.replace('證據等級：中', '證據等級：高') }))
+            edit(e.file(0), (md) => ({ front: { ...md.front, title: '動量要素（修訂）', evidence_level: '高', caveats: ['無獨立觀測證實'] }, body: md.body.replace('證據等級：中', '證據等級：高') }))
             edit(e.file(1), (md) => ({ front: { ...md.front, title: '另一篇（修訂）', evidence_level: '高', caveats: ['摘要未揭露獨立觀測證實之資料範圍與細節'] }, body: md.body.replace('證據等級：中', '證據等級：高') }))
             await syncNotes(e.deps)
             const a = await e.rec(0)
@@ -149,38 +149,38 @@ describe('unit-summarize-sync', function() {
 
         it('Y5 有原文(docTexts)→ 檢 SS4:內容含原文沒有之數字 → 待判 SS4;Y6 無原文 → 不檢 SS4', async () => {
             const e = await env([NOTE(), NOTE({ title: '無原文者' })])
-            assert.equal((await archiveDocText(e.docTexts, { id: 'd0', text: '台股動量年化超額 8.2%。', status: 'noted', title: '原文' }, NOW)).ok, true)
-            for (const i of [0, 1]) edit(e.file(i), (md) => ({ front: { ...md.front, title: `${md.front.title}（修訂）` }, body: md.body.replace('- 台股動量年化超額 8.2%', '- 台股動量年化超額 8.2%\n- 夏普 1.9') }))
+            assert.equal((await archiveDocText(e.docTexts, { id: 'd0', text: '甲地動量年化超額 8.2%。', status: 'noted', title: '原文' }, NOW)).ok, true)
+            for (const i of [0, 1]) edit(e.file(i), (md) => ({ front: { ...md.front, title: `${md.front.title}（修訂）` }, body: md.body.replace('- 甲地動量年化超額 8.2%', '- 甲地動量年化超額 8.2%\n- 訊噪 1.9') }))
             await syncNotes(e.deps)
             const a = await e.rec(0)
             const h = await e.holds.get(`note:${a.id}:SS4`)
-            assert.match(h?.reason || '', /^筆記同步後未達檢定標準（SS4）：〈動量因子（修訂）〉原文沒有之數字：1\.9/)
+            assert.match(h?.reason || '', /^筆記同步後未達檢定標準（SS4）：〈動量要素（修訂）〉原文沒有之數字：1\.9/)
             const b = await e.rec(1)
             assert.equal(await e.holds.get(`note:${b.id}:SS4`), null, '無原文 → 不檢 SS4(同人工匯入)')
         })
 
         it('Y7 擠一標籤之多概念,各段皆為既有概念 → 拆開寫回;有段非既有 → 不拆、待判 SS6', async () => {
-            const extraNotes = [{ id: 'x', title: 'x', concepts: ['市場微結構', '流動性'], file: `${TMP}/none.md`, syncHash: 'h' }]
+            const extraNotes = [{ id: 'x', title: 'x', concepts: ['場域微結構', '流動性'], file: `${TMP}/none.md`, syncHash: 'h' }]
             const e = await env([NOTE(), NOTE({ title: '乙篇' })], { extraNotes })
-            edit(e.file(0), (md) => ({ front: { ...md.front, concepts: ['市場微結構、流動性', '動量因子'] }, body: md.body }))
-            edit(e.file(1), (md) => ({ front: { ...md.front, concepts: ['新奇概念、流動性', '動量因子'] }, body: md.body }))
+            edit(e.file(0), (md) => ({ front: { ...md.front, concepts: ['場域微結構、流動性', '動量要素'] }, body: md.body }))
+            edit(e.file(1), (md) => ({ front: { ...md.front, concepts: ['新奇概念、流動性', '動量要素'] }, body: md.body }))
             await syncNotes(e.deps)
-            assert.deepEqual([readMd(e.file(0)).front.concepts, (await e.rec(0)).concepts], [['市場微結構', '流動性', '動量因子'], ['市場微結構', '流動性', '動量因子']])
+            assert.deepEqual([readMd(e.file(0)).front.concepts, (await e.rec(0)).concepts], [['場域微結構', '流動性', '動量要素'], ['場域微結構', '流動性', '動量要素']])
             const b = await e.rec(1)
-            assert.deepEqual([b.concepts, (await e.holds.get(`note:${b.id}:SS6`))?.owner], [['新奇概念、流動性', '動量因子'], 'user'])
+            assert.deepEqual([b.concepts, (await e.holds.get(`note:${b.id}:SS6`))?.owner], [['新奇概念、流動性', '動量要素'], 'user'])
         })
 
         it('Y8 已登錄者:使用者只改他章(雜湊不變)→ 重驗(不修、不改記錄),合格即結案;Y9 筆記已不在 → 結案', async () => {
             const e = await env([NOTE(), NOTE({ title: '將刪者' })])
             // 改標題(雜湊變)時把證據等級改高而限制只涉及獨立觀測 → SS11 未能判定之待判;另一篇概念剩 1 個 → SS2 待判
-            edit(e.file(0), (md) => ({ front: { ...md.front, title: '動量因子（修訂）', evidence_level: '高', caveats: ['摘要未揭露獨立觀測證實之資料範圍與細節'] }, body: md.body.replace('證據等級：中', '證據等級：高') }))
+            edit(e.file(0), (md) => ({ front: { ...md.front, title: '動量要素（修訂）', evidence_level: '高', caveats: ['摘要未揭露獨立觀測證實之資料範圍與細節'] }, body: md.body.replace('證據等級：中', '證據等級：高') }))
             edit(e.file(1), (md) => ({ front: { ...md.front, concepts: ['將刪'] }, body: md.body }))
             await syncNotes(e.deps)
             const a0 = await e.rec(0)
             const b0 = await e.rec(1)
             assert.deepEqual([(await e.holds.get(`note:${a0.id}:SS11`)).status, (await e.holds.get(`note:${b0.id}:SS2`)).status], ['open', 'open'])
             // 使用者只改限制(frontmatter caveats;不在同步雜湊內)→ 雜湊不變 → 重驗合格 → 結案;記錄不動
-            edit(e.file(0), (md) => ({ front: { ...md.front, caveats: ['單一市場'] }, body: md.body }), 10)
+            edit(e.file(0), (md) => ({ front: { ...md.front, caveats: ['單一場域'] }, body: md.body }), 10)
             const before = await e.rec(0)
             const r = await syncNotes(e.deps)
             assert.deepEqual([r.changed, r.stdResolved], [0, 1], '雜湊不變:不同步,只重驗')
@@ -206,7 +206,7 @@ describe('unit-summarize-sync', function() {
 
         it('子階段:把 deps.vocab 交給同步(SS11 有判)並記錄檢定標準之計數', async () => {
             const e = await env([NOTE()], { noVocab: true })
-            edit(e.file(), (md) => ({ front: { ...md.front, title: '動量因子（修訂）', evidence_level: '高', caveats: ['無獨立觀測證實'] }, body: md.body.replace('證據等級：中', '證據等級：高') }))
+            edit(e.file(), (md) => ({ front: { ...md.front, title: '動量要素（修訂）', evidence_level: '高', caveats: ['無獨立觀測證實'] }, body: md.body.replace('證據等級：中', '證據等級：高') }))
             const bag = {}
             const ctx = { deps: { ...e.deps, vocab: DOMAIN.vocab }, log: e.log, set: (k, v) => { bag[k] = v }, get: (k, d) => bag[k] ?? d }
             const rep = await stageSync().run(ctx)
@@ -245,7 +245,7 @@ describe('unit-summarize-sync', function() {
         it('首見回填不觸發;雜湊經正式組裝(buildNote → writeMd → readMd)往返穩定——標題含 \\r／U+2028、重點多行、概念帶空白;第二次掃描零變更', async () => {
             const LS = String.fromCharCode(0x2028)
             const e = envC([
-                { title: `甲\r乙${LS}丙`, concepts: [' 動量 ', '回測'], summary: '第一行\n第二行  空白', key_points: ['k'] },
+                { title: `甲\r乙${LS}丙`, concepts: [' 動量 ', '實測'], summary: '第一行\n第二行  空白', key_points: ['k'] },
                 { title: '普通', concepts: ['價值'], summary: '一句話', key_points: ['k'] },
             ])
             const r1 = await syncNotes(e.deps)
@@ -308,7 +308,7 @@ describe('unit-summarize-sync', function() {
             writeMd(n.file, { ...md.front, category: '另一類', evidence_level: '高' }, md.body.replace('- k', '- k\n- 使用者補充之核心知識'))
             later(n.file, 10)
             assert.equal((await syncNotes(e.deps)).changed, 0, '分類欄位與其他章之改動不觸發(下游判定不讀)')
-            setConceptFold(null, { aliases: { 動量: '動量因子' } })
+            setConceptFold(null, { aliases: { 動量: '動量要素' } })
             try {
                 later(n.file, 15)
                 assert.equal((await syncNotes(e.deps)).changed, 0, '別名改動不觸發')
@@ -319,17 +319,17 @@ describe('unit-summarize-sync', function() {
         })
 
         it('改標題／概念換位／改一句話重點 → 同步回記錄(title／concepts／summary)、寫 knowledgeChangedAt、日誌標明哪些欄;已有下游處理時刻者計數', async () => {
-            const e = envC([{ title: '甲', concepts: ['動量', '回測'], summary: '舊重點', key_points: ['k'] }])
+            const e = envC([{ title: '甲', concepts: ['動量', '實測'], summary: '舊重點', key_points: ['k'] }])
             await syncNotes(e.deps)
             const n0 = (await e.notes.select())[0]
             await e.notes.patch(n0.id, { extractedAt: '2026-10-03' })
             const md = readMd(n0.file)
-            writeMd(n0.file, { ...md.front, title: '甲（修訂）', concepts: ['回測', '動量'] }, md.body.replace('舊重點', '新重點：條件改為月頻'))
+            writeMd(n0.file, { ...md.front, title: '甲（修訂）', concepts: ['實測', '動量'] }, md.body.replace('舊重點', '新重點：條件改為月頻'))
             later(n0.file)
             const r = await syncNotes(e.deps)
             assert.deepEqual([r.changed, r.touchExtracted, r.changedIds], [1, 1, [n0.id]])
             const n1 = await e.notes.get(n0.id)
-            assert.deepEqual([n1.title, n1.concepts, n1.summary], ['甲（修訂）', ['回測', '動量'], '新重點：條件改為月頻'])
+            assert.deepEqual([n1.title, n1.concepts, n1.summary], ['甲（修訂）', ['實測', '動量'], '新重點：條件改為月頻'])
             assert.ok(n1.knowledgeChangedAt && n1.syncHash !== n0.syncHash)
             assert.ok(e.log.lines.some((l) => /筆記內容變更：\[.+\] 標題、概念、一句話重點已改/.test(l)), e.log.lines.join('\n'))
             // 結尾指下游可依之記錄欄(不指他工作)
@@ -380,6 +380,33 @@ describe('unit-summarize-sync', function() {
             one(/^WARN 筆記同步：水位檔損壞（Unexpected token .+），本次全量讀$/)
             one(/^INFO 筆記同步：\[[^\]]+\] 確定性修正 \d+ 處（SS3 概念「数据 甲」→「數據 甲」）——已寫回 md$/)
             one(/^INFO 筆記同步：\[[^\]]+\] 仍未達檢定標準（SS2 內容類型「實證 長+\.\.\.）——已登錄待判（使用者），同步照做$/)
+        })
+
+        it('確定性修正寫回 md 後隨即被他程式改動者:拋錯並指出該篇,記錄不寫;下一次以現行內容完成', async () => {
+            const e = await env([NOTE()])
+            edit(e.file(), (md) => ({ front: { ...md.front, title: '动量要素之风险' }, body: md.body }))
+            const before = await e.rec()
+            const real = fs.renameSync
+            let hits = 0
+            try {
+                fs.renameSync = function(a, b, ...rest) {
+                    const r = real.call(fs, a, b, ...rest)
+                    if (path.resolve(String(b)) === path.resolve(e.file())) {
+                        hits++
+                        fs.appendFileSync(b, '\n他程式所加\n')
+                    }
+                    return r
+                }
+                await assert.rejects(syncNotes(e.deps), { message: `筆記 ${before.id} 之同步修正寫入 md 後回驗不符` })
+            }
+            finally {
+                fs.renameSync = real
+            }
+            assert.equal(hits, 1, '前提:寫回後被改動')
+            assert.deepEqual(await e.rec(), before)
+            later(e.file())
+            assert.equal((await syncNotes(e.deps)).changed, 1)
+            assert.deepEqual([(await e.rec()).title, fs.readFileSync(e.file(), 'utf8').endsWith('\n他程式所加\n')], ['動量要素之風險', true])
         })
 
         it('標題含單獨之 CR、U+2028 等空白而有確定性修正者:照常寫回並同步,不以回驗不符中止;其後之筆記照常處理,下一輪不再視為變更', async () => {
@@ -490,17 +517,17 @@ describe('unit-summarize-sync', function() {
         })
 
         it('L syncStage:語言設定經 deps.locale 交給同步(與納入閘同一來源):locale en → SS3 不判、不轉字形、不登錄待判;未給 → 臺灣正體照修', async () => {
-            const simp = (md) => ({ front: { ...md.front, title: '动量因子之风险' }, body: md.body })
+            const simp = (md) => ({ front: { ...md.front, title: '动量要素之风险' }, body: md.body })
             const e = await env([NOTE()])
             edit(e.file(), simp)
             const rep = await stageSync().run({ deps: { ...e.deps, locale: 'en' }, log: e.log, set: () => {}, get: (k, d) => d })
             const n = await e.rec()
-            assert.deepEqual([rep.detail.changed, rep.detail.stdFixed, readMd(e.file()).front.title, n.title], [1, 0, '动量因子之风险', '动量因子之风险'])
+            assert.deepEqual([rep.detail.changed, rep.detail.stdFixed, readMd(e.file()).front.title, n.title], [1, 0, '动量要素之风险', '动量要素之风险'])
             assert.equal(await e.holds.get(`note:${n.id}:SS3`), null, 'SS3 不適用 → 不登錄待判')
             const e2 = await env([NOTE()])
             edit(e2.file(), simp)
             const rep2 = await stageSync().run({ deps: e2.deps, log: e2.log, set: () => {}, get: (k, d) => d })
-            assert.deepEqual([rep2.detail.stdFixed, readMd(e2.file()).front.title], [1, '動量因子之風險'])
+            assert.deepEqual([rep2.detail.stdFixed, readMd(e2.file()).front.title], [1, '動量要素之風險'])
         })
     })
 
@@ -511,7 +538,7 @@ describe('unit-summarize-sync', function() {
 
         const STAMP = '20261108200009'
         const frontProduced = (file) => Object.fromEntries(Object.entries(readMd(file).front).filter(([k]) => k.startsWith('produced')))
-        const simp = (md) => ({ front: { ...md.front, title: '动量因子之风险' }, body: md.body.replace('動量於台股有效', '动量对美股有效') })
+        const simp = (md) => ({ front: { ...md.front, title: '动量要素之风险' }, body: md.body.replace('動量於甲地有效', '动量对乙地有效') })
 
         it('確定性修正有寫回:記錄 produced 為 standards-fix(seat／provider null、stamp＝opt.stamp、at＝clock.iso8())、歷史 1 筆;md 帶 produced_stamp／produced_stage;已有產出鏈者歷史 +1 且不殘留舊 promptFp', async () => {
             const e = await env([NOTE()])
@@ -526,7 +553,7 @@ describe('unit-summarize-sync', function() {
             assert.deepEqual(n.producedHistory, [old, n.produced])
             assert.equal('promptFp' in n.produced, false)
             assert.deepEqual(frontProduced(e.file()), { produced_stamp: STAMP, produced_stage: 'standards-fix' })
-            assert.equal(readMd(e.file()).front.title, '動量因子之風險')
+            assert.equal(readMd(e.file()).front.title, '動量要素之風險')
         })
 
         it('舊筆記(無產出鏈)經確定性修正:從頭起算(歷史 1 筆),不回填前史;未給 stamp(輪次外之維運)→ stamp 為 null、md 省略 produced_stamp', async () => {
@@ -545,8 +572,8 @@ describe('unit-summarize-sync', function() {
             const n1 = await e.rec(1)
             await e.notes.patch(n1.id, { produced: old, producedHistory: [old], producedHistoryDropped: 0 })
             writeMd(e.file(1), { ...readMd(e.file(1)).front, produced_stamp: old.stamp, produced_stage: 'summarize', produced_provider: 'x:one' }, readMd(e.file(1)).body)
-            edit(e.file(0), (md) => ({ front: md.front, body: md.body.replace('動量於台股有效', '動量於美股亦有效') }))
-            edit(e.file(1), (md) => ({ front: md.front, body: md.body.replace('動量於台股有效', '動量於美股亦有效') }))
+            edit(e.file(0), (md) => ({ front: md.front, body: md.body.replace('動量於甲地有效', '動量於乙地亦有效') }))
+            edit(e.file(1), (md) => ({ front: md.front, body: md.body.replace('動量於甲地有效', '動量於乙地亦有效') }))
             const front1 = frontProduced(e.file(1))
             const r = await syncNotes(e.deps, { stamp: STAMP })
             assert.deepEqual([r.changed, r.stdFixed], [2, 0])

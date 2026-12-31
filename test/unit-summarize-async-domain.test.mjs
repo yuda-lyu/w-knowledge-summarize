@@ -88,15 +88,15 @@ describe('unit-summarize-async-domain', function() {
         })
 
         it('摘要:主呼叫、欄位定向修補、忠實性覆核之三席', async () => {
-            const item = { index: 1, relevant: true, title: '動量因子之實證', summary: '年化超額 8.2%', key_points: ['年化超額 8.2%', '夏普 1.9'], concepts: ['動量因子', '回測'], category: '方法', claim_type: '實證研究', evidence_level: '中' }
+            const item = { index: 1, relevant: true, title: '動量要素之實證', summary: '年化超額 8.2%', key_points: ['年化超額 8.2%', '訊噪 1.9'], concepts: ['動量要素', '實測'], category: '方法', claim_type: '實證研究', evidence_level: '中' }
             const faith = { f1: 'faithful', f2: 'unfaithful', f3: 'faithful' }
             const run = async (wrap, tag) => {
                 const domain = wrap(createSummarizeDomain({ vocab: VOCAB }))
                 const dir = `${TMP}/${tag}/notes`
-                const docs = memStore([{ id: 'd1', status: 'raw', title: '動量研究', text: 'annual excess return 8.2% over 2010-2024; Sharpe 0.71.', url: 'https://example.com/d1', sourceName: 's', sourceTier: 1, collectedAt: NOW }])
+                const docs = memStore([{ id: 'd1', status: 'raw', title: '動量研究', text: 'annual excess return 8.2% over 2010-2024; Signal 0.71.', url: 'https://example.com/d1', sourceName: 's', sourceTier: 1, collectedAt: NOW }])
                 const [notes, holds] = [memStore(), memStore()]
                 const { calls, callAI } = stubAi((seat) => {
-                    if (seat.startsWith('summarizeRepair')) return { repairs: [{ no: 1, value: '夏普值 0.71' }] }
+                    if (seat.startsWith('summarizeRepair')) return { repairs: [{ no: 1, value: '訊噪值 0.71' }] }
                     if (seat.startsWith('summarizeFaith')) return { checks: [{ index: 1, verdict: faith[seat.split(':')[1]], reason: '一句話重點寫成普遍成立，原文只限該段期間' }] }
                     return [item]
                 })
@@ -108,7 +108,7 @@ describe('unit-summarize-async-domain', function() {
             }
             const r = await sameAsSync(run)
             assert.deepEqual(r.calls.map(([seat]) => seat), ['main', 'summarizeRepair:x', 'summarizeFaith:f1', 'summarizeFaith:f2', 'summarizeFaith:f3'])
-            assert.deepEqual([r.detail.stdRepaired, r.detail.faithChecked, r.notes.length, r.md[0].includes('- 夏普值 0.71')], [1, 1, 1, true])
+            assert.deepEqual([r.detail.stdRepaired, r.detail.faithChecked, r.notes.length, r.md[0].includes('- 訊噪值 0.71')], [1, 1, 1, true])
         })
 
         it('重標:AI 重判', async () => {
@@ -224,7 +224,7 @@ describe('unit-summarize-async-domain', function() {
             for (const [when, left1, built, sent] of [['build', 16 * MIN, 2, []], ['build', 18 * MIN, 2, ['f1', 'f2']], ['main', 16 * MIN, 0, []]]) {
                 for (const isAsync of [true, false]) {
                     let left = 60 * MIN
-                    const docs = memStore([{ id: 'd1', status: 'raw', title: '動量研究', text: '動量於美股有效。', url: 'https://example.com/d1', sourceName: 's', sourceTier: 1, collectedAt: NOW }])
+                    const docs = memStore([{ id: 'd1', status: 'raw', title: '動量研究', text: '動量於乙地有效。', url: 'https://example.com/d1', sourceName: 's', sourceTier: 1, collectedAt: NOW }])
                     const notes = memStore()
                     const base = createSummarizeDomain({ vocab: VOCAB })
                     let builds = 0
@@ -236,7 +236,7 @@ describe('unit-summarize-async-domain', function() {
                     const { calls, callAI } = stubAi((seat) => {
                         if (seat !== 'main') return { checks: [{ index: 1, verdict: 'faithful', reason: '與原文相符' }] }
                         if (when === 'main') left = left1
-                        return [{ index: 1, relevant: true, title: '動量', summary: '動量於美股有效', key_points: ['動量於美股有效'], concepts: ['動量', '因子'], category: '方法', claim_type: '實證研究', evidence_level: '中' }]
+                        return [{ index: 1, relevant: true, title: '動量', summary: '動量於乙地有效', key_points: ['動量於乙地有效'], concepts: ['動量', '要素'], category: '方法', claim_type: '實證研究', evidence_level: '中' }]
                     })
                     const settings = resolveSummarizeSettings({ summarize: { ai: { use: 'x', timeoutMs: 2 * MIN }, triage: { enabled: false }, standards: { faithCheck: { enabled: true, ai: { first: { use: 'f1', timeoutMs: 5 * MIN }, second: { use: 'f2', timeoutMs: 7 * MIN } } } } } })
                     const r = await stageSummarize({ domain: { ...base, buildFaithCheckPrompt: isAsync ? async (o) => build(o) : build }, docsPerBatch: 1, parallel: 1, rounds: 1, callAI, reserveMs: 10 * MIN })

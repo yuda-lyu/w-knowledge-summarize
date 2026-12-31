@@ -30,8 +30,8 @@ import { strictReader, strListOf } from '../core/strictOpts.mjs'
 /** 筆記標準之版本(標準定義改變即升;符合度報告與檢核紀錄以此判斷須否重檢) */
 export const NOTE_STANDARDS = [
     { id: 'SS2', title: '欄位完整與型別', kind: 'program', v: 2 },
-    { id: 'SS3', title: '正體', kind: 'program', v: 2, appliesTo: ['zh-Hant-TW'] },
-    { id: 'SS4', title: '數字紮根於原文', kind: 'program', v: 1 },
+    { id: 'SS3', title: '正體', kind: 'program', v: 3, appliesTo: ['zh-Hant-TW'] },
+    { id: 'SS4', title: '數字紮根於原文', kind: 'program', v: 2 },
     { id: 'SS6', title: '概念標籤形式', kind: 'program', v: 1 },
     { id: 'SS11', title: '證據等級與限制相符', kind: 'program', v: 1 },
 ]
@@ -107,7 +107,7 @@ export function conceptLabelProblem(label) {
  * 檢定一篇筆記(SS2、SS3、SS4、SS6、SS11)
  *
  * @param {Object} note 輸入 { front, body, record, text }(front／body 為 readMd 之產物;record 為筆記記錄,可缺;text 為無 md 之產物〔自訂契約〕供
- *        SS3／SS4 讀之內容文字——有 body 時不讀)
+ *        SS3／SS4 讀之內容文字——有 body 時不讀;無 body 亦無 front.title 者,record.title 視為來源標題,SS3 不檢)
  * @param {Object} [ctx={}] 輸入 { vocab:resolveSummarizeVocab 之產物(未給＝清單檢查不做、SS11 不適用), material:String|null|undefined
  *        (SS4 之原文;undefined＝不檢 SS4,null＝原文不可得 → 未能判定), only:Array(只跑所列之標準 id;未給＝全部、空陣列＝皆不判——契約之 standards),
  *        locale:語言設定或字形政策(抓取套件之 core/locale;SS3 只適用於臺灣正體,其餘列不適用;未給＝正體) }
@@ -160,7 +160,9 @@ export function checkNote(note, ctx = {}) {
         if (!scriptApplies(NOTE_STANDARDS.find((s) => s.id === 'SS3'), script)) out.push(result('SS3', STATUS.NA, SCRIPT_NA_DETAIL))
         else {
             const p3 = []
-            for (const [field, text] of [['標題', title], ['內容', content], ['概念', concepts.map(String).join('、')]]) {
+            // 無 md 之產物(只給 text 者):記錄之 title 為來源標題,不屬產物,不檢;產物自有標題者由契約併入 text
+            const own = body || isstr(front.title)
+            for (const [field, text] of [...(own ? [['標題', title]] : []), ['內容', content], ['概念', concepts.map(String).join('、')]]) {
                 const pr = script.problems(withoutForeignSpans(text))
                 if (pr.count) p3.push(`${field} ${pr.count} 處（${[...pr.only.map((x) => x.c), ...pr.practical.map((x) => x.c), ...pr.phrases.map((x) => x.cn)].slice(0, 6).join('')}）${field === '內容' && sourceLostOf(body) ? `（${SOURCE_LOST_DETAIL}）` : ''}`)
             }

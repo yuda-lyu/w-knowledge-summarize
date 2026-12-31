@@ -32,7 +32,7 @@
 import isobj from 'wsemi/src/isobj.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import { decidePanel, needThird, PANEL_WHY, PANEL_WHY_LABELS } from '../core/standards/panel.mjs'
-import { defineMw, applyTaps, makeMsg, count, runChainOverMsgs, stdReport, stageFields, byRetryTierFifo, oneline, stageReserveGateOf, captureCallMsOf, reservedAiCallOf, cmp } from '../core/capturePackage.mjs'
+import { defineMw, applyTaps, makeMsg, count, runChainOverMsgs, stdReport, stageFields, oneline, stageReserveGateOf, captureCallMsOf, reservedAiCallOf, cmp } from '../core/capturePackage.mjs'
 import { strictReader, settingsSection, settingsReader, enabledOf, countOf, boolOf, funOf, statusesOf } from '../core/strictOpts.mjs'
 import { SUMMARIZE_DEFAULT, triageEnabledOf, summarizeFeatureProblems, summarizeSeatOf } from '../core/summarizeSettings.mjs'
 import { pickSummarizeVocab } from '../core/vocab/summarizeVocab.mjs'
@@ -40,7 +40,7 @@ import { runAiBatchStage } from '../core/stages/aiBatchStage.mjs'
 import { reserveFnOf } from '../core/stages/stageReserve.mjs'
 import { createTriageDomain } from '../domain/triageDomain.mjs'
 import { createMaterialPolicy } from '../stores/materialPolicy.mjs'
-import { SUMMARIZE_DOC_STATUS, SUMMARIZE_SKIP_KIND, TRIAGE_STATE, TRIAGE_SKIP_PREFIX } from '../stores/docStatus.mjs'
+import { SUMMARIZE_DOC_STATUS, SUMMARIZE_SKIP_KIND, TRIAGE_STATE, TRIAGE_SKIP_PREFIX, poolOrderOf } from '../stores/docStatus.mjs'
 
 /**
  * 錨點:settleTriage(落帳:放行標 relevant;攔下轉 skip(記錄保留,skipReason 帶「預篩：」可稽核))
@@ -184,21 +184,19 @@ export function stageTriage(opt = {}) {
             let deferred = false // 因扣保留後時間不足而未開工、提前結束或未做完(文件留池待下輪)
             /**
              * 扣保留之 AI 呼叫(抓取套件之 reservedAiCallOf;不得為 async):進門以 firstMs 判、遞補鏈內以 min(firstMs, 席位 minAttemptMs ?? 60 秒)判停、
-             *   budgetMs＝剩餘−保留。callOpt 帶 spec 供包裝取席位之 minAttemptMs;覆寫之 callAI 收到之 callOpt 與改前同——預篩主呼叫不帶 spec
-             *   (席位由正式呼叫補),確認席帶 spec 與 segment
+             *   budgetMs＝剩餘−保留。正式呼叫之 callOpt 帶 spec(席位);覆寫之 callAI 於預篩主呼叫不收 spec,確認席收 spec 與 segment
              * @param {Number} firstMs 輸入本次之進門門檻(該席位一次呼叫之估計;保留為 0 時 0)
+             * @param {Object} seat 輸入席位(包裝據以算鏈內續派門檻)
              * @param {String} [segment] 輸入覆寫之 callAI 收到之 segment(主呼叫不給)
              * @param {Function} [onSend] 輸入確實送出(包裝放行)時之計數回調(進門被拒者不計)
-             * @returns {Function} 回傳 (prompt, check, callOpt) => 調度層之回傳
+             * @returns {Function} 回傳 (prompt, check, callOpt?) => 調度層之回傳
              */
-            const reservedCallOf = (firstMs, segment, onSend) => reservedAiCallOf((p, c, o) => {
-                if (onSend) onSend()
-                if (!opt.callAI) return ai.callJson(p, c, o)
-                const { spec, ...rest } = o
-                return opt.callAI(p, c, segment ? { spec, segment, ...rest } : rest)
-            }, gate, { firstMs })
-            const triageCall = reservedCallOf(triageMs)
-            const callAI = (p, c) => triageCall(p, c, { spec: triageSeat, acceptTruncated: true })
+            const reservedCallOf = (firstMs, seat, segment, onSend) => reservedAiCallOf((p, c, o) => {
+                if (!opt.callAI) return ai.callJson(p, c, { spec: seat, ...o })
+                return opt.callAI(p, c, segment ? { spec: seat, segment, ...o } : o)
+            }, gate, { firstMs, seat, onSend })
+            const triageCall = reservedCallOf(triageMs, triageSeat)
+            const callAI = (p, c) => triageCall(p, c, { acceptTruncated: true })
             const st = { pending: SUMMARIZE_DOC_STATUS.pending, ...own.statuses }
             const triesField = 'triageTries'
             // 容量與停止條件:opt 優先(建構時已驗),未給取設定;設定給了而無效即於讀集合與呼叫 AI 之前拋(core/strictOpts)
@@ -266,8 +264,8 @@ export function stageTriage(opt = {}) {
                 parallel,
                 rounds,
                 shouldStop,
-                // 選取順序與摘要同一份比較器(抓取套件之 byRetryTierFifo:tries 升冪→tier→FIFO):高層級來源先預篩、先摘要
-                pickPool: async (limit) => (await pickUntriaged()).sort(byRetryTierFifo(triesField)).slice(0, limit),
+                // 選取順序與摘要同一份比較器(stores/docStatus 之 poolOrderOf:tries 升冪→tier→FIFO→id):高層級來源先預篩、先摘要
+                pickPool: async (limit) => (await pickUntriaged()).sort(poolOrderOf(triesField)).slice(0, limit),
                 buildPrompt: async (batch) => domain.buildPrompt(batch),
                 checkResult: (data, batch) => isarr(data) && data.length > 0 && data.some((it) => domain.isValidItem(it, batch.length)),
                 isValidItem: (it, batch) => domain.isValidItem(it, batch.length),
@@ -306,7 +304,7 @@ export function stageTriage(opt = {}) {
             const confirmFirstMs = callMsOf(confirmSeats.first)
             let confirmCut = false // 確認段曾因扣保留後時間不足而拒絕送出／開批
             if (confirmOn && !gate.shouldStop(confirmFirstMs)) {
-                const queue = (await pendingConfirm()).sort((a, b) => cmp(String(a.triagedAt || ''), String(b.triagedAt || ''))).slice(0, rounds * parallel * batchSize)
+                const queue = (await pendingConfirm()).sort((a, b) => cmp(String(a.triagedAt || ''), String(b.triagedAt || '')) || cmp(String(a.id), String(b.id))).slice(0, rounds * parallel * batchSize)
                 // 回覆驗證與預篩同一判定(至少一項過 domain.isValidItem):調度層取回覆中最後一段過驗證之 JSON,只驗「是陣列」會被尾隨說明之小片段騙過
                 const callSeat = (spec, p, n) => {
                     const ms = callMsOf(spec)
@@ -317,9 +315,9 @@ export function stageTriage(opt = {}) {
                     }
                     const check = (d) => isarr(d) && d.some((it) => domain.isValidItem(it, n))
                     // 經扣保留之包裝:進門以本席之估計、遞補鏈內以續派門檻判停(上之事前判定與下之延後歸因為本段所有);確實送出才計次
-                    const res = reservedCallOf(ms, 'triageConfirm', () => {
+                    const res = reservedCallOf(ms, spec, 'triageConfirm', () => {
                         cf.confirmCalls++
-                    })(p, check, { spec, acceptTruncated: true })
+                    })(p, check, { acceptTruncated: true })
                     if (gate.keep <= 0) return res
                     // 呼叫中途預算用盡而被調度層略過者亦記為因保留而延後(此刻仍不成立才算;額度用盡等他因不算)
                     return Promise.resolve(res).then((x) => {

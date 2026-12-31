@@ -9,7 +9,7 @@
 // 【領域中立詞表】四套件之中立掃描共用抓取套件之測試詞表(其 test/tools/domainTerms;自檢在抓取套件之 unit-domain-terms)——同一規則只一份。
 // 【共用測試件】記憶體集合(memStore)、靜音日誌(nullLogger)、位置無關之共用件(testKit:日誌之替身、暫存根之工廠、子階段 report、集合之開關、
 //   AI 調度層之替身 stubAdapter…)、
-//   原始碼之詞法器(sourceScan)、假 OpenAI 相容伺服器(fakeRest)、提示詞標準檔之比對與重產(promptGolden)、舊名與沿革及面向使用者字樣之判準
+//   原始碼之詞法器(sourceScan)、假 OpenAI 相容伺服器(fakeRest)、中斷注入(faultKit)、提示詞標準檔之比對與重產(promptGolden)、舊名與沿革及面向使用者字樣之判準
 //   (historyMarks)皆在抓取套件之 test/tools(四套件同一份),本套件之測試經本檔取用。
 // 【只轉出測試所需之名】新增前先確認抓取埠沒有、且確為測試所需;每一名須被本套件 test/ 下至少一檔具名取用(尚無自動守門案,以規則帳本 GEN-22 ③ 之人工盤點代之)。
 // 【指定詞】抓取套件為 npm 套件:主入口 'w-knowledge-capture/src/WKnowledgeCapture.mjs'(同抓取埠)、測試件 'w-knowledge-capture/test/tools/<檔>'(隨其 tarball 發布)。
@@ -31,6 +31,8 @@ export {
     FIXED_CLOCK, msgOf, sleep, stubAdapter, parseCsv,
 } from 'w-knowledge-capture/test/tools/testKit.mjs'
 export { lexSource, scanSource, specifiersOf, exportedNamesOf, namedImportsOf } from 'w-knowledge-capture/test/tools/sourceScan.mjs'
+export { SETTING_SAMPLES } from 'w-knowledge-capture/test/tools/settingSamples.mjs'
 export { startServer } from 'w-knowledge-capture/test/tools/fakeRest.mjs'
+export { KilledError, deepStore, withFault } from 'w-knowledge-capture/test/tools/faultKit.mjs'
 export { runPromptGolden, goldenDiffOf } from 'w-knowledge-capture/test/tools/promptGolden.mjs'
 export { HOST_CLI, historyHitsOf, userTextHitsOf, historyScanOf, userTextScanOf, benchCaseNotesOf } from 'w-knowledge-capture/test/tools/historyMarks.mjs'

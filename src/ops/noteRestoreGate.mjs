@@ -11,7 +11,8 @@
 //   清單外(封存期間已退役或錯過重標)→ 後備類別、原值存 categoryRaw(同摘要新進之 categoryOf)。有變更者寫 tagChangedAt(同重標)。
 //   重標只處理分類法變更當下之存量,封存之筆記會錯過——還原時不做此對應,即留在清單外而無任何處置。
 // 【處置(呼叫端依之)】仍不合格 → 預設不還原並列出(不合格者不還原);使用者明示接受者照還原並登錄待判(使用者);未能判定者照還原並登錄待判。
-//   修正後之記錄同步 title／concepts／summary 與 syncHash(原有才寫)——不寫 knowledgeChangedAt(形式修正不是內容變更,同存量處置)。
+//   修正後之記錄同步 title／concepts／summary 與 syncHash(原有才寫)——不寫 knowledgeChangedAt(形式修正不是內容變更,同存量處置);
+//   md 有尚未同步之編修者(stores/noteSync 之 syncPendingOf)不同步這四欄,留給筆記同步偵測為內容變更。
 // 【屬性區塊讀不到者不修正】(core/md/md 之 mdFrontProblemOf)屬性區塊讀不到、沒有標題,或本文起首另有一段屬性區塊者:不做分類對應與修正
 //   (照修即以空值覆寫記錄之標題與概念),只列一項 SS2 違反說明原因,由呼叫端依上述處置(預設不還原)。
 // 【詞彙】deps.vocab 給了須為本套件解析後之詞彙表(建立時即驗,未經解析即拋);未給 → 依賴詞彙之判定略過(清單檢查、SS11)。
@@ -19,7 +20,7 @@
 import isarr from 'wsemi/src/isarr.mjs'
 import { docTextOf, cutAtChar } from '../core/capturePackage.mjs'
 import { mdFrontProblemOf } from '../core/md/md.mjs'
-import { syncFieldsOf, syncHashOf, recordPatchOf } from '../stores/noteSync.mjs'
+import { syncPendingOf, syncPatchOf } from '../stores/noteSync.mjs'
 import { knownConceptOf } from '../stores/knownConcepts.mjs'
 import { syncNoteHolds } from '../stores/noteHolds.mjs'
 import { RENAME_FIELDS, taxonomyOf, taxonomyFixOf, rewriteFieldOf } from '../stores/taxonomy.mjs'
@@ -75,14 +76,12 @@ export function createNoteRestoreGate(deps = {}) {
             const changes = [...taxChanges, ...fix.changes]
             const changed = changes.length > 0
             const md1 = fix.changes.length ? { front: fix.front, body: fix.body } : mdT
-            const f = syncFieldsOf(md1)
             const recordPatch = changed
                 ? {
                     ...tf.patch,
                     ...(tf.fields.length ? { tagChangedAt: deps.clock?.iso8?.() || new Date().toISOString() } : {}),
                     ...fix.recordPatch,
-                    ...recordPatchOf(f),
-                    ...(record.syncHash ? { syncHash: syncHashOf(f) } : {}),
+                    ...(syncPendingOf(record, md) ? {} : syncPatchOf(record, md1)),
                     stdFixes: [...(isarr(record.stdFixes) ? record.stdFixes : []), ...changes.map((c) => cutAtChar(`還原 ${c.std}：${c.what}`, 120))].slice(-20),
                 }
                 : {}

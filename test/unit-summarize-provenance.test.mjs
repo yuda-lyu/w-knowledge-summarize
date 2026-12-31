@@ -123,6 +123,15 @@ describe('unit-summarize-provenance', function() {
             }
         })
 
+        it('at:時鐘字串之判準同建構期驗時鐘者——Z、毫秒、其他時差皆收,記為同一時刻(Z 寫成 +00:00、毫秒捨去),不改取機器現在', () => {
+            const at = (nowIso) => noteProducedOf({}, { stage: 'summarize', nowIso }).produced.at
+            assert.deepEqual([
+                at('2026-11-08T12:12:31Z'), at('2026-11-08T12:12:31.987Z'), at('2026-11-08T20:12:31.500+08:00'), at('2026-11-08T07:12:31-05:00'), at('2026-11-08T17:42:31+05:30'),
+            ], [
+                '2026-11-08T12:12:31+00:00', '2026-11-08T12:12:31+00:00', '2026-11-08T20:12:31+08:00', '2026-11-08T07:12:31-05:00', '2026-11-08T17:42:31+05:30',
+            ])
+        })
+
         it('成交條目未知(provider 為空字串、空白、非字串、null)→ 回 null(該筆不寫產出鏈,呼叫端照舊寫筆記);o 非物件、stage 或 stamp 不合規格 → 拋', () => {
             for (const provider of ['', '   ', undefined, null, 5, {}]) assert.equal(noteProducedOf({}, { stage: 'summarize', ai: { seat: 'summarize.ai', provider }, nowIso: AT }), null, String(provider))
             for (const o of [undefined, null, 'x', 5]) assert.throws(() => noteProducedOf({}, o), /noteProducedOf 需要設定物件/)

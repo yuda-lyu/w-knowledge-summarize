@@ -32,7 +32,7 @@ const clock = { iso8: () => NOW }
 const VOCAB = { claimTypes: ['實證研究', '觀點評論'], evidenceLevels: ['高', '中', '低'] }
 const domain = createSummarizeDomain({ vocab: VOCAB })
 const SRC = 'Taiwan momentum 12-1 earns 8.2% annual excess return over 2010-2024; costs 0.15%.'
-const ITEM = (o = {}) => ({ index: 1, relevant: true, title: '動量因子之台股實證', summary: '台股動量年化超額 8.2%', key_points: ['年化超額 8.2%'], concepts: ['動量因子', '回測'], claim_type: '實證研究', evidence_level: '中', ...o })
+const ITEM = (o = {}) => ({ index: 1, relevant: true, title: '動量要素之甲地實證', summary: '甲地動量年化超額 8.2%', key_points: ['年化超額 8.2%'], concepts: ['動量要素', '實測'], claim_type: '實證研究', evidence_level: '中', ...o })
 /** 設定:預篩關閉(直接摘要)、瀏覽器分流關閉;summarize 為本案對設定 summarize 段之覆寫 */
 const settingsOf = (summarize = {}) => resolveSummarizeSettings({ summarize: { triage: { enabled: false }, ...summarize }, capture: { browser: { perRun: 0 } } })
 const doc = (id, o = {}) => ({ id, status: 'raw', title: '動量研究', text: SRC, url: `https://e.com/${id}`, sourceName: 's', sourceTier: 1, collectedAt: `2026-09-01T00:00:0${id.length}+08:00`, ...o })
@@ -144,7 +144,7 @@ describe('unit-summarize-holds', function() {
 
     it('R3-3 SS14 不忠實:非終態不登錄(保留 SS14 判不了之兩段式流程);終態 → 待判 doc／SS14／user(重開或豁免)', async () => {
         const e = envOf([doc('p', { summarizeTries: 2 }), doc('q')])
-        const UNF = { verdict: 'unfaithful', reason: '一句話重點寫成普遍成立，原文只限台股' }
+        const UNF = { verdict: 'unfaithful', reason: '一句話重點寫成普遍成立，原文只限甲地' }
         const callAI = async (p, check, o = {}) => {
             if (o.segment === 'summarizeFaith') {
                 const idx = [...p.matchAll(/^--- 第(\d+)項 ---$/gm)].map((m) => Number(m[1]))

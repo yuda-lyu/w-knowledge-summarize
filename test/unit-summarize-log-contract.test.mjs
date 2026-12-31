@@ -149,8 +149,8 @@ describe('unit-summarize-log-contract', function() {
                 prepare: async (flow, dir) => withStores(flow, async (s) => {
                     const file = `${dir}/knowledge/notes/edit.md`
                     fs.mkdirSync(path.dirname(file), { recursive: true })
-                    fs.writeFileSync(file, '---\ntitle: "动量因子"\nconcepts: ["甲概念", "乙概念"]\n---\n\n## 一句話重點\n\n重點\n', 'utf8')
-                    await s.notes.insertNew([{ id: 'edit', title: '动量因子', concepts: ['甲概念', '乙概念'], file, syncHash: 'x' }])
+                    fs.writeFileSync(file, '---\ntitle: "动量要素"\nconcepts: ["甲概念", "乙概念"]\n---\n\n## 一句話重點\n\n重點\n', 'utf8')
+                    await s.notes.insertNew([{ id: 'edit', title: '动量要素', concepts: ['甲概念', '乙概念'], file, syncHash: 'x' }])
                     let n = 0
                     fs.readFileSync = (f, ...a) => {
                         const v = real(f, ...a)

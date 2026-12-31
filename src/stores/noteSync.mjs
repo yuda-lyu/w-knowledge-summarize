@@ -69,6 +69,40 @@ export function recordPatchOf(f) {
 }
 
 /**
+ * 筆記是否有尚未同步之編修:記錄之同步雜湊與 md 現值不同(沒有雜湊者首見不視為變更,回 false)
+ *
+ * 同步以外之改寫(存量處置之套用與回退、還原筆記)寫記錄前先以改寫前之 md 查:有未同步之編修而照寫 syncPatchOf 者,下次同步即看不出該次編修
+ *
+ * @param {Object} rec 輸入筆記記錄(取 syncHash)
+ * @param {Object} md 輸入改寫前之 md { front, body }
+ * @returns {Boolean} 回傳是否有尚未同步之編修
+ * @example
+ * let md = { front: { title: '恆星分類', concepts: ['主序星'] }, body: '' }
+ * let rec = { syncHash: syncHashOf(syncFieldsOf(md)) }
+ * console.log(syncPendingOf(rec, md), syncPendingOf(rec, { ...md, front: { title: '恆星演化' } }), syncPendingOf({}, md))
+ * // => false true false
+ */
+export function syncPendingOf(rec, md) {
+    return !!rec?.syncHash && rec.syncHash !== syncHashOf(syncFieldsOf(md))
+}
+
+/**
+ * 同步以外之改寫於寫 md 後須一併寫回記錄之同步欄位(標題、概念、一句話重點;記錄原有同步雜湊者重算之——下次同步不報內容變更)
+ *
+ * @param {Object} rec 輸入筆記記錄(取 syncHash)
+ * @param {Object} md 輸入改寫後之 md { front, body }
+ * @returns {Object} 回傳 { title, concepts, summary, syncHash?(記錄原有者才有) }
+ * @example
+ * let md = { front: { title: '恆星演化', concepts: ['主序星'] }, body: '' }
+ * console.log(syncPatchOf({}, md), Object.keys(syncPatchOf({ syncHash: 'x' }, md)))
+ * // => { title: '恆星演化', concepts: [ '主序星' ], summary: '' } [ 'title', 'concepts', 'summary', 'syncHash' ]
+ */
+export function syncPatchOf(rec, md) {
+    const f = syncFieldsOf(md)
+    return { ...recordPatchOf(f), ...(rec?.syncHash ? { syncHash: syncHashOf(f) } : {}) }
+}
+
+/**
  * 兩組欄位之差異描述(日誌用)
  *
  * @param {Object} rec 輸入記錄(舊值)
@@ -92,4 +126,4 @@ export function diffLabelOf(rec, f) {
     return out.join('、') || '內容'
 }
 
-export default { syncFieldsOf, syncHashOf, recordPatchOf, diffLabelOf }
+export default { syncFieldsOf, syncHashOf, recordPatchOf, syncPendingOf, syncPatchOf, diffLabelOf }

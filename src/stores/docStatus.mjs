@@ -6,8 +6,11 @@
 //   預篩判無關(triage)與摘要判非知識(not-knowledge)為本套件對內容之判定(抓取套件計為已判定)。
 // 【預篩判定】文件之 triage 欄:未設＝待預篩;relevant＝放行(摘要只取此類);irrelevant＝攔下;reject-pending＝攔下待第二席確認。
 //   預篩段寫、摘要段讀,兩段取同一常數。
+// 【取件之序】待預篩、待摘要之池皆依 poolOrderOf 排序後取前 N 篇:試滿次數、來源層級、收錄時刻皆同者以 id 為末位鍵——集合之列出順序不保證,
+//   沒有末位鍵者同一批文件每輪取到之篇可不同。
 
-import { SKIP_KIND_MATERIAL, DOC_STATUS } from '../core/capturePackage.mjs'
+import isarr from 'wsemi/src/isarr.mjs'
+import { SKIP_KIND_MATERIAL, DOC_STATUS, byRetryTierFifo, cmp } from '../core/capturePackage.mjs'
 
 /**
  * 本套件讀寫之文件狀態(值取抓取套件之 DOC_STATUS):pending 待預篩／待摘要(raw)、failed 摘要試滿仍做不出合格筆記之終態、noted 已成筆記、skip 已判定無筆記
@@ -36,6 +39,21 @@ export const TRIAGE_STATE = Object.freeze({ relevant: 'relevant', irrelevant: 'i
  * @type {String}
  */
 export const TRIAGE_SKIP_PREFIX = '預篩：'
+
+/**
+ * 取件之序(檔頭【取件之序】):抓取套件之 byRetryTierFifo(試過次數升冪 → 來源層級 → 收錄時刻)加 id 末位鍵
+ *
+ * @param {String} triesField 輸入試過次數之欄位名
+ * @returns {Function} 回傳比較函數 (a, b) => 數字
+ * @example
+ * const rows = [{ id: 'b', collectedAt: 'T2' }, { id: 'c', summarizeTries: 1, collectedAt: 'T1' }, { id: 'a', collectedAt: 'T2' }]
+ * console.log(rows.sort(poolOrderOf('summarizeTries')).map((x) => x.id))
+ * // => [ 'a', 'b', 'c' ]
+ */
+export function poolOrderOf(triesField) {
+    const order = byRetryTierFifo(triesField)
+    return (a, b) => order(a, b) || cmp(String(a.id), String(b.id))
+}
 
 /**
  * 預篩放行(摘要只取此類;預篩停用時摘要不看此欄)
@@ -75,11 +93,11 @@ export function triagePendingOf(doc) {
 export function rawPoolSplitOf(rawDocs) {
     let ready = 0
     let untriaged = 0
-    for (const d of Array.isArray(rawDocs) ? rawDocs : []) {
+    for (const d of isarr(rawDocs) ? rawDocs : []) {
         if (triageReadyOf(d)) ready++
         else if (triagePendingOf(d)) untriaged++
     }
     return { ready, untriaged }
 }
 
-export default { SUMMARIZE_DOC_STATUS, SUMMARIZE_SKIP_KIND, TRIAGE_STATE, TRIAGE_SKIP_PREFIX, triageReadyOf, triagePendingOf, rawPoolSplitOf }
+export default { SUMMARIZE_DOC_STATUS, SUMMARIZE_SKIP_KIND, TRIAGE_STATE, TRIAGE_SKIP_PREFIX, poolOrderOf, triageReadyOf, triagePendingOf, rawPoolSplitOf }

@@ -8,7 +8,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { deepStore, withFault } from './faultKit.mjs'
+import { deepStore, withFault } from './captureForTest.mjs'
 import { isDirectRun } from '../../src/core/capturePackage.mjs'
 import { readMd, writeMd } from '../../src/core/md/md.mjs'
 import { resolveSummarizeSettings } from '../../src/core/summarizeSettings.mjs'

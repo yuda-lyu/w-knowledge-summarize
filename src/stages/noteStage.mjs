@@ -53,7 +53,7 @@ import isfun from 'wsemi/src/isfun.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import getErrorMessage from 'wsemi/src/getErrorMessage.mjs'
 import {
-    defineMw, applyTaps, makeMsg, count, runChainOverMsgs, stdReport, stageFields, saveClues, byRetryTierFifo, oneline, queueAge, cutAtChar,
+    defineMw, applyTaps, makeMsg, count, runChainOverMsgs, stdReport, stageFields, saveClues, oneline, queueAge, cutAtChar,
     listHolds, putHold, resolveHold, holdKey, retryRequestedOf, createPromptFpCache, stageReserveGateOf, captureCallMsOf, reservedAiCallOf
 } from '../core/capturePackage.mjs'
 import { PANEL_WHY, PANEL_WHY_LABELS } from '../core/standards/panel.mjs'
@@ -73,7 +73,7 @@ import { NOTE_WRITE_STAGE, noteProducedOf, withProducedFront } from '../stores/n
 import { summarizeBenchRole } from '../bench/summarizeBench.mjs'
 import { knownConceptOf } from '../stores/knownConcepts.mjs'
 import { putDocHold, escalateDocHolds, resolveDocHolds, noteHoldDeadlineOf } from '../stores/noteHolds.mjs'
-import { SUMMARIZE_DOC_STATUS, SUMMARIZE_SKIP_KIND, triageReadyOf } from '../stores/docStatus.mjs'
+import { SUMMARIZE_DOC_STATUS, SUMMARIZE_SKIP_KIND, triageReadyOf, poolOrderOf } from '../stores/docStatus.mjs'
 import { strictReader, settingsSection, settingsReader, enabledOf, countOf, boolOf, funOf, strListOf, statusesOf } from '../core/strictOpts.mjs'
 import { SUMMARIZE_DEFAULT, triageEnabledOf, summarizeFeatureProblems, summarizeSeatOf } from '../core/summarizeSettings.mjs'
 
@@ -495,19 +495,18 @@ export function stageSummarize(opt = {}) {
             const shouldStop = () => gate.shouldStop(mainEnterMs())
             /**
              * 扣保留之 AI 呼叫(抓取套件之 reservedAiCallOf;不得為 async——覆核之執行器依「第一席同步拋出即不呼叫第二席」):進門以 firstMs 判、
-             *   遞補鏈內以 min(firstMs, 席位 minAttemptMs ?? 60 秒)判停、budgetMs＝剩餘−保留。callOpt 帶 spec 供包裝取席位之 minAttemptMs;
-             *   覆寫之 callAI 收到之 callOpt 與改前同——主呼叫不帶 spec(席位由正式呼叫補),修補與覆核帶 spec 與 segment
+             *   遞補鏈內以 min(firstMs, 席位 minAttemptMs ?? 60 秒)判停、budgetMs＝剩餘−保留。正式呼叫之 callOpt 帶 spec(席位);
+             *   覆寫之 callAI 於主呼叫不收 spec,修補與覆核收 spec 與 segment
              * @param {Number} firstMs 輸入本次之進門門檻(該席位一次呼叫之估計;保留為 0 時 0)
+             * @param {Object} seat 輸入席位(包裝據以算鏈內續派門檻)
              * @param {String} [segment] 輸入覆寫之 callAI 收到之 segment(主呼叫不給)
              * @param {Function} [onSend] 輸入確實送出(包裝放行)時之計數回調(進門被拒者不計)
-             * @returns {Function} 回傳 (prompt, check, callOpt) => 調度層之回傳
+             * @returns {Function} 回傳 (prompt, check, callOpt?) => 調度層之回傳
              */
-            const reservedCallOf = (firstMs, segment, onSend) => reservedAiCallOf((p, c, o) => {
-                if (onSend) onSend()
-                if (!opt.callAI) return ai.callJson(p, c, o)
-                const { spec, ...rest } = o
-                return opt.callAI(p, c, segment ? { spec, segment, ...rest } : rest)
-            }, gate, { firstMs })
+            const reservedCallOf = (firstMs, seat, segment, onSend) => reservedAiCallOf((p, c, o) => {
+                if (!opt.callAI) return ai.callJson(p, c, { spec: seat, ...o })
+                return opt.callAI(p, c, segment ? { spec: seat, segment, ...o } : o)
+            }, gate, { firstMs, seat, onSend })
             let deferred = false // 因扣保留後時間不足而未開工、提前結束或本批不套用(文件留 raw 池待下輪)
             let reviewCut = false // 修補或忠實性覆核曾因扣保留後時間不足而拒絕送出(本批不套用、不記 tries)
             const st = { pending: SUMMARIZE_DOC_STATUS.pending, failed: SUMMARIZE_DOC_STATUS.failed, ...own.statuses }
@@ -538,7 +537,7 @@ export function stageSummarize(opt = {}) {
                 }
                 const avoid = avoidOf(o2?.batch)
                 // 陣列輸出:逐次截斷放行(檔頭);避開(avoid)經包裝原樣轉交
-                return reservedCallOf(mainEnterMs())(p, c, { spec: settings.summarize.ai, acceptTruncated: true, ...(avoid.length ? { avoid } : {}) })
+                return reservedCallOf(mainEnterMs(), settings.summarize.ai)(p, c, { acceptTruncated: true, ...(avoid.length ? { avoid } : {}) })
             }
 
             // 待判(檔頭【待判】):登錄、改判結案、終態轉使用者;未開 holds 集合 → 每輪 WARN 一次、略過登錄
@@ -614,7 +613,7 @@ export function stageSummarize(opt = {}) {
             const budgetById = new Map() // doc.id → 本篇送入 AI 之字數上限(buildPrompt 之 budgets、處理範圍皆讀它)
             /**
              * 依池之順序貪婪裝批;各篇預算記入 budgetById
-             * @param {Array} items 輸入本輪池(已依 byRetryTierFifo 排序)
+             * @param {Array} items 輸入本輪池(已依 poolOrderOf 排序)
              * @returns {Array} 回傳批次陣列
              */
             const packByChars = (items) => {
@@ -707,7 +706,7 @@ export function stageSummarize(opt = {}) {
 
             // 欄位定向修補呼叫(檢定標準 SS2／SS4;檔頭):席位＝摘要席(同一供應者鏈);物件輸出,不給截斷放行
             const rc = { stdRepaired: 0, stdRepairFailed: 0 }
-            const callRepair = (prompt) => reservedCallOf(mainEnterMs(), 'summarizeRepair')(prompt, checkRepairReply, { spec: settings.summarize.ai })
+            const callRepair = (prompt) => reservedCallOf(mainEnterMs(), settings.summarize.ai, 'summarizeRepair')(prompt, checkRepairReply)
             /**
              * 修補或忠實性覆核因扣保留後時間不足而拒絕送出:記旗標並寫日誌(同一種每輪至多一行);呼叫端據以中止(本批不套用、不記 tries、文件留 raw——
              *   未核對之結果不落地)。整輪已逾期者不算(屬一般截止,維持既有之中止語意)
@@ -798,9 +797,9 @@ export function stageSummarize(opt = {}) {
                         }
                         // 經扣保留之包裝(非 async:同步拋出原樣拋出):進門以本席之估計、遞補鏈內以續派門檻判停(上之事前判定與下之延後歸因為本段所有);
                         //   確實送出才計次
-                        const res = reservedCallOf(ms, 'summarizeFaith', () => {
+                        const res = reservedCallOf(ms, seat, 'summarizeFaith', () => {
                             fc.faithCalls++
-                        })(prompt, checkFaithChecks, { spec: seat })
+                        })(prompt, checkFaithChecks)
                         if (gate.keep <= 0) return res
                         // 呼叫中時間用盡而被調度層略過者亦記為因保留而延後(此刻仍不成立才算;額度用盡等他因不算)
                         return Promise.resolve(res).then((x) => {
@@ -919,10 +918,10 @@ export function stageSummarize(opt = {}) {
                 parallel,
                 rounds,
                 shouldStop,
-                // 選取順序(抓取套件之 byRetryTierFifo,與補全文段同一份):tries 升冪(失敗批排隊尾,同一批永遠排隊頭會把整條線擋死)→ tier →
+                // 選取順序(stores/docStatus 之 poolOrderOf;底層為抓取套件之 byRetryTierFifo,與補全文段同一份):tries 升冪(失敗批排隊尾,同一批永遠排隊頭會把整條線擋死)→ tier →
                 //   collectedAt(FIFO;進料大於容量時,最新優先會讓最舊者永遠輪不到)。忠實性覆核待使用者判讀(faithHold)者不入選
                 //   (使用者要求重試或豁免後清除)
-                pickPool: async (limit) => (await stores.docs.select({ status: st.pending })).filter(ready).filter((d) => !d.faithHold).sort(byRetryTierFifo(triesField)).slice(0, limit),
+                pickPool: async (limit) => (await stores.docs.select({ status: st.pending })).filter(ready).filter((d) => !d.faithHold).sort(poolOrderOf(triesField)).slice(0, limit),
                 // opt.packByChars:false 回到每批固定 batchSize 篇、每篇截 summarizeCharsPerDoc(此時 budgets 未給)
                 packBatches: own.packByChars ? packByChars : null,
                 buildPrompt: async (batch) => domain.buildPrompt(batch, await conceptVocabulary(stores.notes), own.packByChars ? { budgets: batch.map((d) => budgetById.get(d.id)) } : {}),

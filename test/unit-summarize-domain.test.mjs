@@ -538,6 +538,16 @@ describe('unit-summarize-domain', function() {
             assert.ok(p.includes('5. 概念為 2 到 6 個標籤'), '概念個數取單一常數(字樣不變)')
         })
 
+        it('筆記各欄只收文字與數字:標注之清單欄丟棄物件與空白;忠實性覆核之材料或筆記缺漏者該段留空;修補所附之筆記含參數之說明', () => {
+            const d = createSummarizeDomain({})
+            const q = d.normalizeQuality({ caveats: [' 甲 ', 2, { x: 1 }, ' ', null], pros: [3], cons: [{}], regime_dependency: '不是清單', counter_views: ['乙'] })
+            assert.deepEqual([q.caveats, q.pros, q.cons, q.regime, q.counterViews], [['甲', '2'], ['3'], [], [], ['乙']])
+            assert.ok(d.buildFaithCheckPrompt({ items: [{ index: 1 }, { index: 2, material: ' 原文乙 ', noteText: ' 筆記乙 ' }] })
+                .includes('--- 第1項 ---\n【原文】\n\n\n【筆記】\n\n\n--- 第2項 ---\n【原文】\n原文乙\n\n【筆記】\n筆記乙'))
+            assert.ok(d.buildRepairPrompt({ material: 'm', item: { title: '甲', parameters: [{ name: '窗口', value: '20', note: '交易日' }, null] }, problems: [] })
+                .includes('（逐列）：\n1. 名稱「窗口」、值「20」、說明「交易日」\n2. 名稱「」、值「」、說明「」\n'))
+        })
+
         it('重標提示詞:分類清單、焦點(新增類別附關鍵詞與落點規則;退役類別;requeue 無焦點句)、核心知識前三條;驗證只收清單內之類別', () => {
             const d = createRetagDomain({ vocab: { categories: ['方法', '風險', '風控', '其他'], categoryHints: { 風控: ['回撤'] } } })
             const items = [{ title: '甲', category: '其他', summary: '重點', points: ['一', '二', '三', '四'] }]

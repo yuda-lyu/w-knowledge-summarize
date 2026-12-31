@@ -19,7 +19,7 @@ export {
     withoutForeignSpans, toTw,
     DEFAULT_LANG, SCRIPT_NA_DETAIL, resolveLocale, scriptOf, scriptApplies,
     sha1, normalizeConcept, slugify, cutAtBoundary, cutAtChar,
-    cmp, oneline, queueAge, readJson, writeFileAtomic, strOf, textValueOf, isDirectRun,
+    cmp, oneline, queueAge, readJson, writeFileAtomic, entryExists, strOf, textValueOf, isDirectRun,
     toPatterns,
     // 帶時差之時刻字串(時刻參數之判準:YYYY-MM-DDTHH:mm:ss[.sss] 加 Z 或 ±hh:mm;給了而不合即拋、先於任何寫入)
     msOfTimeTZ, msOfTimeTZParam,
@@ -37,7 +37,7 @@ export {
     // ── ⑥ 檢定標準共用件(符合度掃描之累計器、總覽之形狀與計數摘要;待判登錄——鍵、登錄、結案、列出;存量處置之帳協定與待判件)──
     createStandardsTally, standardsScanOf, standardsCountsOf,
     holdKey, putHold, resolveHold, listHolds, holdDeadlineOf, retryRequestedOf,
-    readJsonlRows, appendJsonlRow, stockLedgerFileOf, stockAtOf, stockLedgerRowsOf, stockLedgerWriter, appendRollbackRow, rollbackPlanOf, rollbackWriteOf, sameValue, stockErrorOf, holdStockUnfixable, rollbackStockHold, stockHoldProblems,
+    readJsonlRows, appendJsonlRow, stockLedgerFileOf, stockAtOf, stockLedgerRowsOf, stockLedgerWriter, appendRollbackRow, rollbackPlanOf, rollbackRowsOf, rollbackWriteOf, rowKeyOf, openRunOf, sameValue, stockErrorOf, holdStockUnfixable, rollbackStockHold, stockHoldProblems,
     // ── ⑦ 總組裝共用件(與工作內容無關之組裝機制:鍵檢核、目錄、時鐘、提示詞覆寫之驗證與套用〔cfg 層、執行期件、domain 工廠同一份:覆寫之 ctx、
     //   可覆寫成員、鍵之歸屬與子集〕與其和注入 domain 之衝突、domain 之注入與合併、cfg.data 之鍵集與解析、子階段設定、選開集合、lmdb、日誌、
     //   調度層之建構、啟動期警告、功能表之必填檢核、集合開關、每輪 run、info 共同欄、主入口之合成)──

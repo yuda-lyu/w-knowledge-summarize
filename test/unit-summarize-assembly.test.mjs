@@ -32,7 +32,7 @@ import { ingestNotes } from '../src/ops/ingestNotes.mjs'
 import { auditSummarizeStandards, SUMMARIZE_AUDITED_STANDARD_IDS } from '../src/standards/audit.mjs'
 import { readMd } from '../src/core/md/md.mjs'
 import { stdReport, normalizeConcept } from '../src/core/capturePackage.mjs'
-import { setConceptFold, expandDirs, RUNTIME_CFG_KEYS, msgOf, startServer } from './tools/captureForTest.mjs'
+import { setConceptFold, resetConceptFold, expandDirs, RUNTIME_CFG_KEYS, msgOf, startServer } from './tools/captureForTest.mjs'
 import {
     PKG_ROOT, DEAD_PORT, FIXED_CLOCK, silentLog, recLog, logsOf, tmpRoot, removeRoots, rawDoc, itemOf, scriptedAi, buildTestSummarize, withStores, seedDocs,
     subReport, findFiles, readJsonFile, titlesOf,
@@ -274,6 +274,63 @@ describe('unit-summarize-assembly', function() {
             assert.doesNotThrow(() => build({ summarize: { standards: { faithCheck: { enabled: true, ai: seats }, repair: { enabled: true }, triageConfirm: { enabled: true, ai: { first: { use: 'stub:c' } } } } } }))
         })
 
+        it('生效之詞彙只有一份:注入 domain 者以其 vocab 為準——info().vocab、其餘內建 domain 同一份;另給 cfg.data.vocab 而內容不同、或注入之兩 domain 不同者建構時拋,列出不同之鍵', () => {
+            const A = resolveSummarizeVocab({ domain: '天文學', categories: ['恆星', '其他'] })
+            const same = () => resolveSummarizeVocab({ categories: ['恆星', '其他'], domain: '天文學' })
+            for (const [k, make] of [['summarize', createSummarizeDomain], ['triage', createTriageDomain], ['retag', createRetagDomain]]) {
+                const own = { [k]: make({ vocab: A }) }
+                const info = build({ domains: own }).info()
+                assert.deepEqual([info.vocab.domain, info.vocab.categories, info.domains.summarize.vocab.categories, info.domains.retag.vocab.domain, info.domains.triage.vocab.domain], ['天文學', ['恆星', '其他'], ['恆星', '其他'], '天文學', '天文學'], k)
+                // 同時給內容相同之詞彙(鍵序不同)、空物件、未給者皆可
+                for (const data of [{ vocab: { categories: ['恆星', '其他'], domain: '天文學' } }, { vocab: {} }, { vocab: { domain: undefined } }, {}]) {
+                    assert.deepEqual(build({ domains: own, data }).info().vocab.categories, ['恆星', '其他'], `${k} ${JSON.stringify(data)}`)
+                }
+                assert.equal(msgOf(() => build({ domains: own, data: { vocab: { domain: '天文學', categories: ['行星', '其他'] } } })), `cfg.data.vocab 與 cfg.domains.${k}.vocab 內容不同（categories）——生效之詞彙表只有一份，請把同一份詞彙交給各處，或不給 cfg.data.vocab`)
+            }
+            assert.doesNotThrow(() => build({ domains: { summarize: createSummarizeDomain({ vocab: A }), retag: createRetagDomain({ vocab: same() }) } }), '內容相同之兩份')
+            const B = resolveSummarizeVocab({ domain: '天文學', categories: ['行星', '其他'] })
+            assert.match(msgOf(() => build({ domains: { summarize: createSummarizeDomain({ vocab: A }), triage: createTriageDomain({ vocab: B }) } })), /^cfg\.domains\.triage 不合：vocab 與 cfg\.domains\.summarize\.vocab 內容不同（categories）——生效之詞彙表只有一份/)
+            // 不同者不只一鍵時全數列出
+            const two = msgOf(() => build({ domains: { summarize: createSummarizeDomain({ vocab: A }) }, data: { vocab: { domain: '地質學', categories: ['行星', '其他'] } } }))
+            assert.deepEqual(/內容不同（(.+?)）/.exec(two)?.[1].split('、').sort(), ['categories', 'domain', 'guide'], 'guide 之預設文字含領域')
+            // 沒有注入者照舊取 cfg.data.vocab
+            assert.deepEqual(build({ data: { vocab: { categories: ['恆星', '其他'] } } }).info().domains.summarize.vocab.categories, ['恆星', '其他'])
+        })
+
+        it('注入 domain 者:概念鍵之折疊(同義改名)取該 domain 之詞彙,同步與存量處置取 info().vocab 即同一份清單', async () => {
+            const vocab = resolveSummarizeVocab({ categories: ['恆星', '其他'], claimTypes: ['觀測'], conceptRenames: { 赫羅圖: '光度圖' } })
+            const { info } = build({ domains: { summarize: createSummarizeDomain({ vocab }) } })
+            assert.deepEqual([info().vocab.conceptRenames, info().vocab.claimTypes], [{ 赫羅圖: '光度圖' }, ['觀測']])
+            assert.equal(normalizeConcept('赫羅圖'), normalizeConcept('光度圖'), '折疊含注入詞彙之改名')
+            resetConceptFold()
+            assert.notEqual(normalizeConcept('赫羅圖'), normalizeConcept('光度圖'), '前提:未折疊者不同')
+        })
+
+        it('啟用功能之檢核依設定加 cfg.stageOpts 覆寫後之有效值:以選項開啟而缺成員或席位者建構時即拋;以選項關閉、或停用該子階段者不擋;選項給 domain 者檢其成員', () => {
+            const { buildFaithCheckPrompt: _f, buildRepairPrompt: _r, ...minimal } = createSummarizeDomain({})
+            const domains = { summarize: minimal }
+            const on = (o) => ({ summarize: { standards: { ...o } } })
+            const REPAIR = '摘要欄位定向修補呼叫(summarize.standards.repair.enabled)已啟用,但 cfg.domains.summarize 缺 buildRepairPrompt'
+            // 開啟
+            assert.equal(msgOf(() => build({ domains, stageOpts: { summarize: { repair: true } } })), REPAIR)
+            assert.match(msgOf(() => build({ stageOpts: { summarize: { faithCheck: true } } })), /^筆記忠實性覆核\(.+缺席位 settings\.summarize\.standards\.faithCheck\.ai\.first、/)
+            assert.match(msgOf(() => build({ stageOpts: { triage: { confirm: true } } })), /^預篩攔下之第二席確認\(.+缺席位 settings\.summarize\.standards\.triageConfirm\.ai\.first$/)
+            // 關閉、停用
+            assert.equal(msgOf(() => build({ domains, ...on({ repair: { enabled: true } }) })), REPAIR, '前提:設定開啟即擋')
+            assert.doesNotThrow(() => build({ domains, ...on({ repair: { enabled: true } }), stageOpts: { summarize: { repair: false } } }))
+            assert.doesNotThrow(() => build({ domains, ...on({ repair: { enabled: true } }), stageOpts: { summarize: { enabled: false } } }))
+            assert.doesNotThrow(() => build({ ...on({ triageConfirm: { enabled: true } }), stageOpts: { triage: { confirm: false } } }))
+            assert.doesNotThrow(() => build({ ...on({ triageConfirm: { enabled: true } }), stageOpts: { triage: { enabled: false } } }))
+            assert.doesNotThrow(() => build({ summarize: { triage: { enabled: false }, standards: { triageConfirm: { enabled: true } } } }), '設定停用預篩者,確認席用不到')
+            // 選項給 domain 者
+            assert.doesNotThrow(() => build({ domains, stageOpts: { summarize: { repair: true, domain: createSummarizeDomain({}) } } }))
+            assert.equal(msgOf(() => build({ stageOpts: { summarize: { repair: true, domain: minimal } } })), REPAIR.replace('cfg.domains.summarize', 'cfg.stageOpts.summarize.domain'))
+            // 自訂子階段(cfg.stages)者只依設定
+            const stages = [{ name: 'a', run: async () => ({}) }]
+            assert.equal(msgOf(() => build({ domains, stages, ...on({ repair: { enabled: true } }) })), REPAIR)
+            assert.doesNotThrow(() => build({ domains, stages }))
+        })
+
         it('cfg.prompts 與 cfg.domains 給在同一 domain 即拋(注入者整組置換內建者,提示詞覆寫會靜默失效);給在不同 domain 皆生效', () => {
             const sd = createSummarizeDomain({})
             for (const k of ['summarize', 'faith', 'repair']) {
@@ -419,6 +476,16 @@ describe('unit-summarize-assembly', function() {
 
     // ══════════════════════════ info() ══════════════════════════
     describe('info():生效值單一來源', function() {
+
+        it('啟動期警告之容量依 cfg.stageOpts 覆寫後之名額', () => {
+            const overOf = (extra) => build(extra).info().startupWarnings.filter((w) => w.startsWith('預篩放行上界約 '))
+            assert.deepEqual([overOf({}), overOf({ stageOpts: { summarize: { rounds: 100 } } })], [[], []])
+            const low = overOf({ stageOpts: { summarize: { rounds: 1 } } })
+            assert.equal(low.length, 1)
+            assert.match(low[0], /大於摘要容量 9（/)
+            // 設定不足而選項補足者不警告
+            assert.deepEqual([overOf({ summarize: { rounds: 1 } }).length, overOf({ summarize: { rounds: 1 }, stageOpts: { summarize: { rounds: 100 } } })], [1, []])
+        })
 
         it('預設:鍵序(共同欄＋identity)、目錄(含 notes)、集合、鎖與金鑰檔路徑皆自 workDir 展開;注入調度層時無 AI 工作區;未給排程上限即預設預算並於啟動期警告;詞彙為預設', () => {
             const wd = dirOf('info')

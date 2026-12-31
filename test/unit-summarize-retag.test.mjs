@@ -26,7 +26,7 @@ import { resolveSummarizeVocab } from '../src/core/vocab/summarizeVocab.mjs'
 import { createSummarizeDomain } from '../src/domain/noteDomain.mjs'
 import { createRetagDomain } from '../src/domain/retagDomain.mjs'
 import { buildNote } from '../src/stores/noteBuild.mjs'
-import { TAXONOMY_STATE_FILE, taxonomyOf, jobScope } from '../src/stores/taxonomy.mjs'
+import { TAXONOMY_STATE_FILE, taxonomyOf, jobScope, inAddScope } from '../src/stores/taxonomy.mjs'
 import { RETAG_HOLD_NEXT, putRetagHold, settleRetagHolds } from '../src/stores/noteHolds.mjs'
 import { stageRetag } from '../src/stages/retagStage.mjs'
 import { taxonomyStatus, requeueCategory, categoryProposals, proposalsOf } from '../src/ops/taxonomyOps.mjs'
@@ -191,6 +191,27 @@ describe('unit-summarize-retag', function() {
             const r2 = await runRetag({ notes, vocab: v2, dir })
             assert.equal(r2.r.detail.mdRepaired, 1)
             assert.equal(readMd(n.file).front.category, '方法論')
+        })
+
+        it('md 修補:前次執行留下之意向(帶時刻)而 md 已寫成者不重寫、不計篇數,未寫成者補寫;沒有時刻者(前次改寫失敗)恆補寫', async () => {
+            const dir = `${TMP}/stale-done`
+            const file = `${dir}/state/${TAXONOMY_STATE_FILE}`
+            const notes = seedRetagNotes(dir, BASE, [{ title: '甲', category: '方法' }])
+            await runRetag({ notes, vocab: BASE, dir })
+            const [n] = await notes.select()
+            const old = new Date('2026-10-01T00:00:00Z')
+            const turn = async (row, category) => {
+                const md = readMd(n.file)
+                writeMd(n.file, { ...md.front, category }, md.body)
+                fs.utimesSync(n.file, old, old)
+                fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), mdStale: [{ id: n.id, field: 'category', ...row }] }))
+                const { r } = await runRetag({ notes, vocab: BASE, dir })
+                return [r.detail.mdRepaired, fs.statSync(n.file).mtimeMs === old.getTime(), readMd(n.file).front.category, JSON.parse(fs.readFileSync(file, 'utf8')).mdStale]
+            }
+            const intent = { at: '2026-10-01T10:00:00+08:00', to: '方法' }
+            assert.deepEqual(await turn(intent, '方法'), [0, true, '方法', []])
+            assert.deepEqual(await turn(intent, '風險'), [1, false, '方法', []])
+            assert.deepEqual(await turn({}, '方法'), [1, false, '方法', []])
         })
 
         it('退路之 domain:未給 deps.domains.retag → 以已解析之 deps.vocab 現建(優先);無則取 deps.data.vocab 中本套件所讀之鍵(他段之鍵不入工廠)', async () => {
@@ -489,7 +510,7 @@ describe('unit-summarize-retag', function() {
                     ck.set(KEEP + 20_000 - 1)
                     const below = o.shouldStop()
                     ck.set(saved)
-                    seen.push({ spec: o.spec, keys: Object.keys(o).sort(), budgetMs: o.budgetMs, probe: [at, below] })
+                    seen.push({ spec: o.spec, keys: Object.keys(o).sort(), budgetMs: o.budgetMs, probe: [at, below], check: [c(answer(p).data) === true, c([]) === true] })
                     return Promise.resolve(answer(p))
                 },
             }
@@ -497,7 +518,7 @@ describe('unit-summarize-retag', function() {
             assert.equal(seen.length, 1)
             assert.deepEqual(seen[0].spec, settings.summarize.retag.ai, 'spec 為重標席')
             assert.deepEqual(seen[0].keys, ['acceptTruncated', 'budgetMs', 'shouldStop', 'spec'])
-            assert.deepEqual([seen[0].budgetMs, seen[0].probe], [400_000, [false, true]])
+            assert.deepEqual([seen[0].budgetMs, seen[0].probe, seen[0].check], [400_000, [false, true], [true, false]])
             assert.equal(r.r.detail.aiChanged, 1)
         })
 
@@ -536,6 +557,23 @@ describe('unit-summarize-retag', function() {
                     assert.deepEqual(st.jobs.map((j) => Object.keys(j.fails || {}).length), [0], '工作待下輪、無失敗計數')
                 }
             }
+        })
+    })
+
+    describe('類別名恰為一般物件之成員名', () => {
+
+        it('類別取名 constructor、toString、__proto__ 而未給關鍵詞者:新增類別之提示詞與重判範圍照常(視為沒有關鍵詞),不拋;給了關鍵詞者照用', () => {
+            const names = ['constructor', 'toString', '__proto__', 'hasOwnProperty']
+            const vocab = resolveSummarizeVocab({ categories: ['恆星', ...names, '其他'], fallbackCategory: '其他', categoryHints: { 恆星: ['主序'] } })
+            const domain = createRetagDomain({ vocab })
+            const cur = taxonomyOf(vocab)
+            for (const category of names) {
+                const p = domain.buildPrompt([{ title: '甲', category: '其他' }], { focus: { reason: 'add', category } })
+                assert.ok(p.includes(`本次分類清單新增了「${category}」：`), category)
+                assert.deepEqual([inAddScope({ category: '恆星', title: '主序星' }, category, cur), inAddScope({ category: '其他', title: '甲' }, category, cur)], [false, true], category)
+            }
+            assert.ok(domain.buildPrompt([{ title: '甲', category: '其他' }], { focus: { reason: 'add', category: '恆星' } }).includes('新增了「恆星」（相關關鍵詞：主序）'))
+            assert.equal(inAddScope({ category: 'toString', title: '主序星' }, '恆星', cur), true)
         })
     })
 

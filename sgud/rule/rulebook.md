@@ -9,9 +9,16 @@
 
 | 檔 | 內容 |
 |---|---|
-| `rulebook_general.md` | GEN-01 英文名唯一、02 領域中立、03 設定分段與驗證、04 只放新格式、06 模組邊界、07 hook 錨點全集、09 測試以檔案位置定根、10 抓取之知識取自抓取套件、11 只依賴抓取套件且領域中立、15 評比總表在套件根、16 評分命令列與角色小件各一份、18 自有套件匯入指定詞（含測試件發布面、模組私有標記之單例）、19 共用件之歸屬、20 泛用開源套件與語言設定、21 跨套件收斂之共用件、22 測試件之共用與守門、24 抓取依賴為 npm 套件、25 傳給 wsemi 計算類函數之字數值先判定再取值、26 決定範圍、停止條件與寫入目標之選項給了而無效即拋(含空陣列之意義、不認得之鍵)、27 domain 之組提示詞成員可回傳 Promise |
-| `rulebook_summarize.md` | SUM-01～23（預篩、摘要納入閘、長文、分類法重標、內容同步、素材退回、失敗重開、預篩與摘要扣保留給後段之時間、筆記之產出鏈 produced 與依之選件、筆記 md 表格之儲存格、寫入 md 之值壓單行、切章與讀清單之單一實作、入庫文字之截斷、日誌一筆一列、屬性區塊讀不到之筆記 md 不寫回、改寫前核對全文與新建不覆寫、中斷後重跑） |
-| `rulebook_standards.md` | STD-00、01、02、03、04、05、07、10、13、14、16、17、22、25、26、28、29（標準框架、數字紮根、納入閘、待判登錄、判定小組與題組、預篩第二席確認 SS5、忠實性覆核 SS14、存量處置與回退、持久檔語意） |
+| `rulebook_general.md` | GEN-01 英文名唯一、02 領域中立、03 設定分段與驗證、04 只放新格式、06 模組邊界、07 hook 錨點全集、09 測試以檔案位置定根、15 評比總表在套件根、16 評分命令列與角色小件各一份 |
+| `rulebook_upstream.md` | GEN-10 抓取之知識取自抓取套件、11 只依賴抓取套件且領域中立、24 抓取依賴為 npm 套件 |
+| `rulebook_general_params.md` | GEN-18 自有套件匯入指定詞（含測試件發布面、模組私有標記之單例）、19 共用件之歸屬、25 傳給 wsemi 計算類函數之字數值先判定再取值、26 決定範圍、停止條件與寫入目標之選項給了而無效即拋（含空陣列之意義、不認得之鍵）、27 domain 之組提示詞成員可回傳 Promise、28 啟動期以生效值檢核（詞彙只有一份；功能與容量計入 `stageOpts`） |
+| `rulebook_shared.md` | GEN-20 泛用開源套件與語言設定、21 跨套件收斂之共用件、22 測試件之共用與守門 |
+| `rulebook_summarize.md` | SUM-01～10、14（預篩、一次呼叫兩件事、失敗分帳與重開、驗證與落地同一規則、既有筆記不覆寫、筆記記錄欄位契約、prompt 逐字保真、素材問題回報抓取、長文打包與截斷、類別落點、預篩與摘要扣保留給後段之時間 SUM-14） |
+| `rulebook_summarize_ops.md` | SUM-11 分類法版本與重標、12 重標之讀者（`tagChangedAt`）、13 筆記內容變更之偵測與同步、23 同步、存量處置與重標任一步中止後再執行一次即完成 |
+| `rulebook_summarize_note.md` | SUM-15 筆記之產出鏈（`produced`）與依之選件、16 筆記 md 表格之儲存格、17 寫入 md 之值先壓單行、18 切章與讀清單只經 `core/md/sections`、19 入庫文字之截斷、20 日誌一筆一列、21 屬性區塊讀不到之筆記 md 不寫回與改寫時未改之列逐字保留、22 改寫前核對全文與新建不覆寫 |
+| `rulebook_standards.md` | STD-00、01、02、03、04、05、07（標準框架、正體、數字紮根、文件原文之取用、標準表、納入閘、待判登錄） |
+| `rulebook_standards_panel.md` | STD-10 判定小組與題組、13 預篩攔下之第二席確認 SS5、14 評分逐案化、16 忠實性覆核 SS14、17 預篩與摘要相關性題組、28 判定小組之單頁執行器（`runPanelPage`） |
+| `rulebook_standards_stock.md` | STD-22 存量處置工具、25 存量處置之回退＝撤銷、26 持久檔語意、29 已不再違反之存量待判結案 |
 
 ## 已移出
 
@@ -44,14 +51,16 @@
 12. **預篩、摘要、重標三段皆扣保留給後段之時間**（SUM-14，2026-11-05）：`opt.reserveMs` 明給者優先、未給取 `ctx.deps.reserveMs`、皆未給為 0（取值規則取抓取套件之 `reserveMsOf`，本套件不讀他工作之設定）；保留 > 0 時各段開工前與每輪開工前判「扣保留後剩餘 ≥ 該席位一次呼叫之估計」（抓取套件之 `captureCallMsOf`），每次呼叫以「剩餘−保留」封頂；時間不足是少做幾輪、不縮容量鍵，文件留池，`detail.deferred`；保留為 0 時行為與現版完全相同。**2026-11-11 起六站（預篩、SS5 兩席、摘要、修補、SS14 三席、重標）每次 AI 呼叫一律經抓取套件之 `reservedAiCallOf`**（逐次進門；遞補鏈內以 min(進門門檻, 席位 `minAttemptMs` ?? 60 秒) 判停；守門閘為抓取套件之 `stageReserveGateOf`；本套件之 `summarizeCallMsOf`、`reserveGateOf` 已刪）；覆寫之 `callAI` 收到之 callOpt 鍵不變；包裝不得包成 async。守門：`unit-summarize-reserve`、`unit-summarize-reserve-gate`、`unit-summarize-reserved-call`、`unit-summarize-retag`〈扣保留之 AI 呼叫〉、`unit-summarize-log-contract`。
 13. **筆記之產出鏈**（SUM-15，2026-11-08；規格為跨套件之「知識套件之產出鏈」）：落筆記之站點（摘要新建、人工匯入、分類法重標、同步入口與存量處置之確定性修正）一律經 `stores/noteProduced.noteProducedOf` 組出，記錄加 `produced`／`producedHistory`（上限 50）／`producedHistoryDropped`，md front matter 只加純量鍵 `produced_stamp`／`produced_stage`／`produced_provider`；`provider` 取該次呼叫之 `providerId`（遞補者），成交條目未知者不寫；不呼叫 AI 者 seat／provider 皆 null；寫入記錄經 `patchNoteRecord`（深合併殘留之先清後寫）；依之選件 `ops/notesByProvenance`（純讀）。新增落筆記之站點須經 `noteProducedOf` 並登記於 SUM-15 站點表。守門：`unit-summarize-provenance`、`unit-flow-summarize-provenance`、`unit-summarize-retag`／`-sync`／`-stockfix` 之〈產出鏈〉組。
 14. **解讀時刻字串之入口一律須帶時差**（2026-12-04；配合抓取套件 1.0.72，判準取其 `msOfTimeTZ`／`msOfTimeTZParam`，經抓取埠，不自寫）：只收 `YYYY-MM-DDTHH:mm:ss[.sss]` 加 `Z` 或 `±hh:mm`；給了而不合即拋、**先於任何寫入**（套用類入口在讀寫前驗；同一呼叫既結案又登錄者，期限先算）；已存舊值不合者走「無法解析」之處置，不依主機時區解讀。站點全集——**已套**：`standards/stockFix.applyNoteStockFix`（`opt.at`；未給時依抓取套件 `stockAtOf` 取 `deps.clock.iso8()`，回空值者取現在；期限於讀寫前先算）、`readNoteStockLedger` 之 `since`（經 `stockLedgerRowsOf`）、`ops/notesByProvenance`（`since`／`until`、已存之 `at`）、`ops/syncNotes`（`deps.clock.iso8()`；開 holds 時期限於寫入前先算；`stages/syncStage` 經它）、`stores/noteHolds`（`noteHoldDeadlineOf` 經 `holdDeadlineOf`；`putDocHold`／`syncNoteHolds` 起點只讀一次、於寫入前先算期限；`ops/noteRestoreGate` 之 `hold` 經 `syncNoteHolds`）、`stages/noteStage` 之 SS14 待判期限（`noteHoldDeadlineOf`）、`createKnowledgeSummarize` 之自訂時鐘（`resolveClockCfg`）；**刻意不收**（只寫入、不解讀）：`ops/reviveFailed`、`ops/taxonomyOps`、`stores/taxonomy`、`stores/noteBuild`、`ops/ingestNotes`、`stores/materialPolicy` 之 `nowIso`，`stores/noteHolds` 之只結案函數（`resolveDocHolds`、`resolveNoteHolds`、`settleRetagHolds`）之 `nowIso`，`planNoteStockFix`／`rollbackNoteStockFix` 之 `opt.at`，`bench/` 之 `opt.clock`，各段所寫之時刻欄，`stores/noteProduced` 之 `nowIso`（形狀不合改取機器本地現在，不解讀其值）。各子階段之 `deps.clock` 由總組裝建構期驗（直接組段者不另於段入口驗）。新增解讀時刻字串之入口須套本條，並於 `unit-summarize-time-zone` 之探針（`test/tools/timeZoneProbe.mjs`）加一項。守門：`unit-summarize-stockfix`〈時刻參數須帶時差〉、`unit-summarize-holds`、`unit-summarize-sync`、`unit-summarize-provenance`、`unit-summarize-assembly`、`unit-summarize-time-zone`。
-15. **建置入口只用具名匯出**(對應 w-package-tools R29:`umd`／`iife`／`cjs`／`amd` 之入口同時有 default 與具名匯出即建置失敗):主入口不得有 `export default`(整組以 `import * as` 取用;以套件名經 UMD 取用者得同一組);`composeNamespaces('WKnowledgeSummarize', NAMESPACES)` 仍須於模組頂層呼叫作載入期重名檢查(回傳值不用),`NAMESPACES` 與 `export *` 為同一組模組。守門:`unit-summarize-entry`。
+15. **建置入口只用具名匯出**(對應 w-package-tools R29:`umd`／`iife`／`cjs`／`amd` 之入口同時有 default 與具名匯出即建置失敗):主入口不得有 `export default`(整組以 `import * as` 取用;以套件名經 UMD 取用者得同一組);`composeNamespaces('WKnowledgeSummarize', NAMESPACES)` 仍須於模組頂層呼叫作載入期重名檢查(回傳值不用),`NAMESPACES` 與 `export *` 為同一組模組。其餘模組之預設匯出為成員清單者(39 個),其鍵恰為該模組之全部具名匯出,增刪具名匯出時同改。守門:`unit-summarize-entry`。
 16. **決定範圍、停止條件、批量與寫入目標之選項,給了而無效即拋**（GEN-26，2026-12-26）：一律經 `src/core/strictOpts.mjs`（內部小件，底層為 wsemi `getOptReader` 之嚴格讀取）於任何讀寫與任何 AI 呼叫之前判定；未給（`undefined`、`null`）用預設；設定（含開關與路徑上之各節）與 `opt` 同一判準；空陣列為一項都不選；存量處置、稽核、同步之 `opt` 含不認得之鍵即拋。守門：`unit-summarize-strict-range`。
-17. **屬性區塊讀不到之筆記 md 不寫回,也不以其值覆寫記錄**（SUM-21，2026-12-26）：讀取一律經 `readMd`／`parseFrontmatter`（去除檔首 BOM）；寫回 md 或以 md 改記錄之站點，寫之前先以 `mdFrontProblemOf` 查，有問題者略過並列明。守門：`unit-summarize-md-front`、`unit-summarize-log-contract`。
+17. **屬性區塊讀不到之筆記 md 不寫回,也不以其值覆寫記錄**（SUM-21，2026-12-26）：讀取一律經 `readMd`／`parseFrontmatter`（去除檔首 BOM）；寫回 md 或以 md 改記錄之站點，寫之前先以 `mdFrontProblemOf` 查，有問題者略過並列明。改寫既有 md 之全文一律經 `rewriteMdText`，屬性區塊內未改之列與不認得之鍵逐字保留（2026-12-31）。守門：`unit-summarize-md-front`、`unit-summarize-log-contract`。
 18. **domain 之組提示詞成員可回傳 Promise,每一處皆須等待**（GEN-27，2026-12-26）。守門：`unit-summarize-async-domain`。
 19. **排序不依執行環境之語系**（2026-12-26）：字串比較取抓取套件之 `cmp`（碼元序），非測試檔不得有 `localeCompare`、`Intl.Collator`。守門：`unit-summarize-package`。
-20. **改寫筆記 md 前核對全文、新建不覆寫**（SUM-22，2026-12-26）：改寫一律經 `stores/noteFile.replaceNoteFile`，摘要落地一律經 `writeNewNoteFile`；比對與寫入之間不得有等待。守門：`unit-summarize-note-file`。
+20. **改寫筆記 md 前核對全文、新建不覆寫**（SUM-22，2026-12-26）：改寫一律經 `stores/noteFile.replaceNoteFile`，摘要落地與人工匯入一律經 `writeNewNoteFile`；比對與寫入之間不得有等待。守門：`unit-summarize-note-file`。
 21. **會寫多處之作業須能中斷後重跑**（SUM-23，2026-12-26）：先落地線索再寫資料，完成之依據只有一個；記錄一次寫入。守門：`unit-summarize-interrupt`、`unit-summarize-interrupt-retag`。
 22. **以預設參數收物件之對外函數,該參數為 `null` 者同未給**（2026-12-26 裁定）：預設參數只在 `undefined` 時生效，其後直接取屬性即拋 TypeError。寫法為函數起首 `o = o ?? {}` 或以 `?.` 取用；經 `strictReader` 者本已如此。刻意不套：`notesByProvenance` 之條件（`null` 另有「該欄為 null」之意，整個條件給 `null` 即拋）。守門：`unit-summarize-strict-range` R12。
+23. **啟動期之檢核與各處所用之詞彙、設定,皆以生效值為準**（GEN-28，2026-12-31）：詞彙表只有一份（注入之 domain 所帶者優先，`cfg.data.vocab` 內容不同即拋），`info()`、每輪依賴、同步、存量處置與掃描同用；功能所需之席位與 domain 成員、容量警告，以設定加 `cfg.stageOpts` 覆寫後之值判定。守門：`unit-summarize-assembly`、`unit-settings`。
+24. **使用者之編修不得因維運作業而消失**（STD-22、SUM-21、SUM-22，2026-12-31）：尚未同步之編修留給同步；屬性區塊未改之列逐字保留；同名而無記錄之檔改名保留。守門：`unit-summarize-stockfix`、`unit-summarize-md-front`、`unit-summarize-ops`。
 
 ## 盤點指令與判準
 
@@ -75,6 +84,8 @@
 | 以預設參數收物件者（鐵則 22） | `git grep --untracked -nE "^export (async )?function .*= \{\}\)" -- src` | 每一個以 `null` 代入皆與未給同結果；新增者列入 `unit-summarize-strict-range` R12 |
 | 入口匯出形式（鐵則 15） | `git grep -n "export default" -- src/WKnowledgeSummarize.mjs` | 0 筆 |
 | 下游回歸 | 下游套件全套＋使用端全套 | 0 失敗 |
+
+| 生效之詞彙與設定（GEN-28） | `git grep --untracked -nE "resolveSummarizeVocab\(" -- src`、`git grep --untracked -nE "summarizeFeatureProblems\(\|summarizeCapacityOf\(\|summarizeWarningsOf\(" -- src` | JSDoc 範例以外，前者為 4 個 domain 工廠、`summarizeRuntime.effectiveVocabOf` 2 與 `retagStage` 之後備（直接組段而未給 `deps.vocab` 者）；後者於總組裝（`createKnowledgeSummarize`、`summarizeRuntime`）之呼叫皆計入 `stageOpts`，子階段以自身之 `opt` 判定，設定解析（`resolveSummarizeSettings`）沒有 `stageOpts` 可看 |
 
 ## 測試清單（`test/`）
 

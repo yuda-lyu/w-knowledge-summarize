@@ -407,6 +407,10 @@ describe('unit-ai-batch', function() {
             warns.length = 0
             await runAiBatchStage(cfgOf({ log: spy, callAI: async () => ({ ok: false, error: 'E' }) }))
             assert.equal(warns[0], '批次 AI 失敗（E，試 ? 次）→ ', '無 errors、無 preview 者不附歷程')
+            // 歷程至多 200 字:恰 201 字者截去末字並附刪節號
+            warns.length = 0
+            await runAiBatchStage(cfgOf({ log: spy, callAI: async () => ({ ok: false, error: 'E', attempts: 2, errors: ['甲'.repeat(100), '乙'.repeat(100)] }) }))
+            assert.equal(warns[0], `批次 AI 失敗（E，試 2 次；歷程 ${'甲'.repeat(100)}、${'乙'.repeat(99)}...）→ `)
         })
 
         it('日誌一筆一列:批次失敗之錯誤與預覽、批次異常、異常之落帳失敗——值內之換行與連續空白壓成一個空格,字句完整(逾 200 字亦不截斷)', async () => {

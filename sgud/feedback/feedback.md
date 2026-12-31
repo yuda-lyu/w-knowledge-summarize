@@ -22,3 +22,10 @@
 | 2026-12-26 | 自有套件 | w-knowledge-summarize | 人工匯入中斷於寫 md 與入庫之間者，重跑時因同名檔已存在而略過，該筆記不會入庫，須由使用者刪檔後重匯。建議比照摘要落地：沒有記錄指向者改名保留後重寫 | `src/ops/ingestNotes.mjs` |
 | 2026-12-26 | 自有套件 | w-knowledge-summarize | 主入口之 `NOTE_ARRAY_FIELDS`、`NOTE_PRODUCED_FIELDS` 於改為一次寫入後，`src/` 內已無取用；是否移除須先查下游 | `src/stores/notePatch.mjs` |
 | 2026-12-26 | 自有套件 | 下游（讀筆記 md 並寫回者） | 自行寫回筆記 md 前，建議先以本套件之 `mdFrontProblemOf` 查屬性區塊；檔首 BOM 已由 `readMd` 去除，讀不到屬性區塊之保護仍須各自加上 | `src/core/md/md.mjs` |
+| 2026-12-31 | 處置結果 | w-knowledge-summarize | #19 承接 2026-12-26「使用者已改而尚未同步之筆記，存量處置會重算同步雜湊」：完成。套用與回退照改 md 與記錄之非同步欄位，但不寫同步欄位，該次編修仍由下一次同步報為內容變更 | STD-22 ④；`test/unit-summarize-stockfix.test.mjs` |
+| 2026-12-31 | 處置結果 | w-knowledge-summarize | #20 承接 2026-12-26「人工匯入中斷於寫 md 與入庫之間」：完成。同名檔沒有記錄指向者改名保留後重寫並入庫 | SUM-23；`test/unit-summarize-ops.test.mjs` |
+| 2026-12-31 | 處置結果 | w-knowledge-summarize | #21 承接 2026-12-26「`NOTE_ARRAY_FIELDS`、`NOTE_PRODUCED_FIELDS` 已無取用」：完成。兩常數已移除，README〈Breaking changes〉已載 | `src/stores/notePatch.mjs` |
+| 2026-12-31 | 處置結果 | w-knowledge-capture | #22 承接 2026-11-11「`reservedAiCallOf` 另收席位」、2026-12-26「中斷後重跑所需之件」與「注入工具」：抓取套件 1.0.111 皆已提供（`seat`、`onSend`；`openRunOf`、`rowKeyOf`、寫列器接續序號；`test/tools/faultKit`），本套件已改接並刪自有之一份 | `src/core/capturePackage.mjs`；`src/stores/openRun.mjs`；`test/tools/captureForTest.mjs` |
+| 2026-12-31 | 自有套件 | w-knowledge-relate | #23 `openRunOf`、`rowKeyOf` 以子路徑取自本套件，該檔現只轉出抓取套件之同名函數；`nextSeqOf` 仍為自寫，而抓取套件之寫列器已自行接續同一時刻之序號。建議改自抓取套件取用，之後本套件之轉出檔即可移除 | 關聯套件 `src/core/summarizePackage.mjs`、`src/standards/stockFix.mjs` 之 `nextSeqOf`；抓取套件 `src/core/stores/stockLedger.mjs` 檔頭 |
+| 2026-12-31 | 自有套件 | w-knowledge-capture | #24 `byRetryTierFifo` 沒有末位鍵：試滿次數、來源層級、收錄時刻皆同者，次序隨集合之列出順序而變，取前 N 篇之結果因此不定。本套件於外層加 `id` 為末位鍵（`poolOrderOf`），補全文段仍有此情形；建議移入該函數 | 抓取套件 `src/core/stores/docPolicy.mjs` 之 `byRetryTierFifo`、`src/stages/detailFetchStage.mjs`；本套件 `src/stores/docStatus.mjs` |
+| 2026-12-31 | 自有套件 | w-knowledge-extract | #25 本套件測試之領域字樣已改中立詞，唯 `test/tools/quantRule.mjs` 未改：下游測試以子路徑取用並斷言其字樣，須與下游同一輪改 | `test/tools/quantRule.mjs`；提煉套件 `test/tools/summarizeForTest.mjs` |

@@ -35,7 +35,7 @@ import { NOTE_WRITE_STAGE, noteProducedOf, withProducedFront } from '../stores/n
 import { patchNoteRecord } from '../stores/notePatch.mjs'
 import { retagBenchRole } from '../bench/summarizeBench.mjs'
 import { SUMMARIZE_CTX_FLAGS } from '../logContract.mjs'
-import { mdText, readMd, mdFrontProblemOf } from '../core/md/md.mjs'
+import { rewriteMdText, readMd, mdFrontProblemOf } from '../core/md/md.mjs'
 import { NOTE_SECTION_TITLES, sectionItemsOf } from '../core/md/noteContent.mjs'
 import { resolveSummarizeVocab, pickSummarizeVocab } from '../core/vocab/summarizeVocab.mjs'
 import { createRetagDomain } from '../domain/retagDomain.mjs'
@@ -75,8 +75,8 @@ function rewriteMdField(file, f, value, produced, skipSame = false) {
     if (problem) throw new Error(problem)
     // 品質章之行:「- 內容類型：X」「- 證據等級：X（說明）」——整行之值改寫至「（」或行尾(taxonomy.rewriteFieldOf;存量修正同一實作)
     const { front, body } = rewriteFieldOf(md, f, value)
-    const text = mdText(produced ? withProducedFront(front, produced) : front, body)
-    if (skipSame && text === mdText(md.front, md.body)) return false
+    const text = rewriteMdText(raw, produced ? withProducedFront(front, produced) : front, body)
+    if (skipSame && text === rewriteMdText(raw, md.front, md.body)) return false
     if (!replaceNoteFile(file, raw, text)) throw new Error(NOTE_FILE_CHANGED)
     if (readMd(file)?.front?.[f.front] !== value) throw new Error('md 回驗不符')
     return true
@@ -330,12 +330,9 @@ export function stageRetag(opt = {}) {
             let aiLeft = aiCap
             let aiCalls = 0
             // 扣保留之 AI 呼叫(抓取套件之 reservedAiCallOf;檔頭【時間】):進門門檻＝開工門檻、鏈內續派門檻 min(開工門檻, 席位 minAttemptMs ?? 60 秒)、
-            //   budgetMs＝剩餘−保留;callOpt 帶 spec 供包裝取席位之 minAttemptMs,覆寫之 callAI 收到之 callOpt 與改前同(不帶 spec;席位由正式呼叫補)
-            const retagCall = reservedAiCallOf((p, c, o) => {
-                if (!opt.callAI) return ai.callJson(p, c, o)
-                const { spec, ...rest } = o
-                return opt.callAI(p, c, rest)
-            }, sub, { firstMs: MIN_START_MS })
+            //   budgetMs＝剩餘−保留;正式呼叫之 callOpt 帶 spec(席位),覆寫之 callAI 不收
+            const retagSeat = summarizeSeatOf(settings.summarize, 'retag')
+            const retagCall = reservedAiCallOf((p, c, o) => (opt.callAI ? opt.callAI(p, c, o) : ai.callJson(p, c, { spec: retagSeat, ...o })), sub, { firstMs: MIN_START_MS, seat: retagSeat })
             // 產出鏈之席位(設定路徑;未設重標席位即沿用摘要席位)與提示詞指紋(重標角色之內建題組以現行詞彙與批量組出之提示詞;每輪只算一次,首次 AI 改寫時才算;
             //   算不出者省略)
             const seatLabel = settingsSection('stageRetag', settings, 'summarize.retag')?.ai ? 'summarize.retag.ai' : 'summarize.ai'
@@ -355,7 +352,7 @@ export function stageRetag(opt = {}) {
                 return fpMemo.v
             }
             // 陣列輸出:逐次截斷放行(檔頭);本輪 AI 名額用盡(aiLeft)為呼叫端之中止,由包裝併入鏈內判停
-            const callAI = (p, c) => retagCall(p, c, { spec: summarizeSeatOf(settings.summarize, 'retag'), shouldStop: () => aiLeft <= 0, acceptTruncated: true })
+            const callAI = (p, c) => retagCall(p, c, { shouldStop: () => aiLeft <= 0, acceptTruncated: true })
             const done = []
 
             for (const job of [...state.jobs]) {

@@ -60,7 +60,7 @@ export function createRetagDomain(opt = {}) {
     function builtinPrompt(items, o = {}) {
         if (!isarr(items)) items = []
         const f = isobj(o?.focus) ? o.focus : {}
-        const hints = vocab.categoryHints?.[f.category] || []
+        const hints = Object.hasOwn(vocab.categoryHints ?? {}, f.category) ? vocab.categoryHints[f.category] : []
         const focusLine = f.reason === 'add'
             ? `\n本次分類清單新增了「${f.category}」${hints.length ? `（相關關鍵詞：${hints.join('、')}）` : ''}：請判斷各篇是否更適合歸入「${f.category}」。` +
                 `原類別為「${vocab.fallbackCategory}」者，依分類清單擇一最合適之類別；原類別為清單中其他類別者，只在「${f.category}」與原類別之間擇一（更適合「${f.category}」才改，否則寫原類別）。`

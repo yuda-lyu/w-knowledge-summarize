@@ -78,9 +78,9 @@ function env() {
     const dir = `${TMP}/e${++seq}`
     const rows = ['n1', 'n2', 'n3'].map((id, i) => {
         const file = `${dir}/notes/${id}.md`
-        const title = `动量因子${i + 1}`
-        writeMd(file, { slug: id, title, concepts: ['動量', '回測'], claim_type: '實證研究', evidence_level: '中' }, `# ${title}\n\n## 一句話重點\n\n重點${i + 1}\n\n## 核心知識\n\n- 要點\n`)
-        return { id, title, concepts: ['動量', '回測'], summary: `重點${i + 1}`, category: '其他', claimType: '實證研究', evidenceLevel: '中', caveats: [], file, syncHash: syncHashOf(syncFieldsOf(readMd(file))) }
+        const title = `动量要素${i + 1}`
+        writeMd(file, { slug: id, title, concepts: ['動量', '實測'], claim_type: '實證研究', evidence_level: '中' }, `# ${title}\n\n## 一句話重點\n\n重點${i + 1}\n\n## 核心知識\n\n- 要點\n`)
+        return { id, title, concepts: ['動量', '實測'], summary: `重點${i + 1}`, category: '其他', claimType: '實證研究', evidenceLevel: '中', caveats: [], file, syncHash: syncHashOf(syncFieldsOf(readMd(file))) }
     })
     const store = memStore(rows)
     const reads = []
@@ -229,7 +229,7 @@ describe('unit-summarize-strict-range', function() {
         })
 
         it('noteFixOf 之 ctx.stds、checkNote 之 ctx.only:非陣列即拋;空陣列＝一項都不修／不判,未給＝全部', () => {
-            const md = { front: { title: '动量', concepts: ['動量', '回測'] }, body: '# 动量\n\n## 一句話重點\n\n重點\n\n## 核心知識\n\n- 要點' }
+            const md = { front: { title: '动量', concepts: ['動量', '實測'] }, body: '# 动量\n\n## 一句話重點\n\n重點\n\n## 核心知識\n\n- 要點' }
             assert.deepEqual([noteFixOf(md, {}, { stds: ['SS2'] }).changes, noteFixOf(md, {}, { stds: null }).front.title, noteFixOf(md, {}).front.title], [[], '動量', '動量'])
             const none = noteFixOf(md, {}, { stds: [], vocab: VOCAB, material: '重點' })
             assert.deepEqual([none.front, none.body, none.changes, none.skipped, none.titleChanged, none.contentChanged, none.recordPatch], [md.front, md.body, [], [], false, false, {}], '空陣列:原樣')

@@ -17,6 +17,7 @@
 
 import isobj from 'wsemi/src/isobj.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
+import isfun from 'wsemi/src/isfun.mjs'
 import strOneline from 'wsemi/src/strOneline.mjs'
 import { resolveLocale, scriptOf, cutAtBoundary, cutAtChar, strOf } from '../core/capturePackage.mjs'
 import { conceptLabelProblem, CONCEPT_COUNT, conceptCountDetail, standardsVocabOf } from './noteStandards.mjs'
@@ -54,7 +55,7 @@ const scalar = (x) => typeof x === 'string' || typeof x === 'number'
  * // => [ 'a', '1', 'b' ]
  */
 export function cleanStrList(v) {
-    return (Array.isArray(v) ? v : []).filter((x) => typeof x === 'string' || typeof x === 'number').map((x) => String(x).trim()).filter(Boolean)
+    return (isarr(v) ? v : []).filter((x) => typeof x === 'string' || typeof x === 'number').map((x) => String(x).trim()).filter(Boolean)
 }
 
 /** 契約欄位之型別名(domain.contract.fields 之 type) */
@@ -156,7 +157,7 @@ export function flattenEl(x) {
  * // => [ '主序星、赫羅圖' ] [ '主序星', '赫羅圖' ]
  */
 export function normConcepts(raw, fixes, opt = {}) {
-    const canSplit = typeof opt?.canSplit === 'function' ? opt.canSplit : () => false
+    const canSplit = isfun(opt?.canSplit) ? opt.canSplit : () => false
     const locale = resolveLocale(opt?.locale, 'normConcepts 之 opt.locale')
     const script = locale.script
     const list = (isarr(raw) ? raw : (scalar(raw) ? [raw] : [])).map(flattenEl).filter(Boolean)
@@ -271,7 +272,7 @@ export function normalizeNoteItem(it, opt = {}) {
         if (objs) fixes.push(`${f} 之 ${objs} 個物件元素已攤平`)
     }
     if (k.parameters !== undefined) k.parameters = normParams(k.parameters, fixes, fix)
-    const known = typeof opt.knownConcept === 'function' ? opt.knownConcept : null
+    const known = isfun(opt.knownConcept) ? opt.knownConcept : null
     k.concepts = normConcepts(k.concepts, fixes, { ...(known ? { canSplit: (parts) => parts.every(known) } : {}), locale: opt.locale })
     const ct = normEnum(k.claim_type, v.claimTypes, v.claimTypeRenames, fix)
     const ev = normEnum(k.evidence_level, v.evidenceLevels, v.evidenceLevelRenames, fix)

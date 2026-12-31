@@ -84,6 +84,19 @@ describe('unit-summarize-entry', function() {
         assert.deepEqual(missing, [], '未掛入入口(或同名而不同實體)之具名匯出')
     })
 
+    it('各模組之預設匯出為成員清單者:其鍵恰為該模組之全部具名匯出,且為同一實體(具名匯入與取預設匯出得同一組件)', async () => {
+        const bad = []
+        let count = 0
+        for (const f of walk(path.join(PKG, 'src')).filter((x) => x.endsWith('.mjs'))) {
+            const { default: def, ...named } = await import(pathToFileURL(path.join(PKG, 'src', f)).href)
+            if (def === null || typeof def !== 'object') continue
+            count++
+            for (const k of new Set([...Object.keys(def), ...Object.keys(named)])) if (!(k in def) || !(k in named) || def[k] !== named[k]) bad.push(`${f}:${k}`)
+        }
+        assert.ok(count >= 30, `以成員清單為預設匯出之模組過少(掃描失效):${count}`)
+        assert.deepEqual(bad, [])
+    })
+
     it('名稱無衝突:不同公開模組匯出同名時須為同一實體(獨立走訪重驗,不依賴載入期之檢查);入口之成員恰為各公開模組具名匯出之聯集', async () => {
         const owner = new Map()
         const conflicts = []
@@ -123,7 +136,7 @@ describe('unit-summarize-entry', function() {
         ]
         for (const k of FUNCS) assert.equal(typeof WKnowledgeSummarize[k], 'function', k)
         const ARRAYS = ['CFG_KEYS', 'DATA_KEYS', 'PROMPT_KEYS', 'COLLECTION_KEYS', 'SUMMARIZE_STAGE_KEYS', 'SUMMARIZE_TAP_STAGE_KEYS', 'SUMMARIZE_SHARED_KEYS', 'SUMMARIZE_STORE_KEYS', 'SUMMARIZE_DATA_KEYS', 'SUMMARIZE_LOG_KNOWN', 'SUMMARIZE_LOG_MUST_SEE', 'NOTE_STANDARDS', 'SUMMARIZE_VOCAB_KEYS', 'NOTE_FIX_STDS',
-            'SUMMARIZE_STANDARDS', 'SUMMARIZE_AUDITED_STANDARD_IDS', 'SUMMARIZE_AI_PENDING_STANDARD_IDS', 'NOTE_ARRAY_FIELDS', 'SUMMARIZE_BENCH_ROLES', 'SUMMARIZE_BENCH_MODELS', 'PANEL_STAGES',
+            'SUMMARIZE_STANDARDS', 'SUMMARIZE_AUDITED_STANDARD_IDS', 'SUMMARIZE_AI_PENDING_STANDARD_IDS', 'SUMMARIZE_BENCH_ROLES', 'SUMMARIZE_BENCH_MODELS', 'PANEL_STAGES',
             'SUMMARIZE_FEATURES']
         for (const k of ARRAYS) assert.ok(Array.isArray(WKnowledgeSummarize[k]) && WKnowledgeSummarize[k].length > 0, k)
         const OBJECTS = ['SUMMARIZE_REPORT_KEYS', 'SUMMARIZE_LOG_PARSE', 'SUMMARIZE_PROMPT_SIGS', 'SUMMARIZE_DIRS', 'SUMMARIZE_DEFAULT', 'SUMMARIZE_SCHEMA', 'SUMMARIZE_AI_DEFAULT', 'SUMMARIZE_AI_SCHEMA', 'SUMMARIZE_VOCAB_DEFAULT', 'SUMMARIZE_GUIDE_FIELDS', 'SUMMARIZE_DOC_STATUS', 'TRIAGE_STATE', 'DOC_HOLD_NEXT', 'SUMMARIZE_SEAT_LABELS',

@@ -14,7 +14,7 @@
 //   中之多概念鍵:拆開後已無標籤用之,改詞彙表屬安裝方)。
 // 【處置帳】抓取套件之帳協定(opt.ledgerFile;未給為 deps.dirs.state 下之 STOCK_LEDGER_FILE——四工作與宿主同一本帳,本模組只讀寫自己之列):
 //   筆記列 { at, object:'note', id, stds, changes, titleChanged, contentChanged(同套用之回傳;他工作驗連鎖、回退時讀之,不必解讀 changes 之字樣),
-//   body:'parts'|'whole'(本文逐段或整份為單位), split:'sections'(逐段之切法), before:{ kca(處置前之 knowledgeChangedAt), consumed, units, record }, after:{ units, record }, file }——
+//   body:'parts'|'whole'(本文逐段或整份為單位), split:'sections'(逐段之切法), syncPending?:true(檔頭【尚未同步之編修】), before:{ kca(處置前之 knowledgeChangedAt), consumed, units, record }, after:{ units, record }, file }——
 //   只記該次處置實際修改之單位:md 之 front 各鍵(`front:<鍵>`)與本文之段(首段 `head`、各章 `section:<章名>#<同名序>`、來源章或投影章之後由一級標題起之
 //   段落 `tail#<序>`——鍵不含其標題文字,標題轉正體不致使段序不同;修法不增刪段,處置前後之段序不同時本文為單一單位 `body`),記錄之非同步欄位(證據等級、限制、樣本期間、stdFixes…;同步欄位 title／concepts／summary／syncHash 由 md 重算)。
 //   處置前不存在之單位不列於 before(回退時刪除)。待判列 { at, object:'hold', id:登錄鍵, stds, before:{ hold }, hold:登錄鍵 };回退列 { at, rollbackOf, object, id }。
@@ -25,7 +25,7 @@
 //   先記帳、再寫 md、回讀驗、寫記錄:記帳失敗者 md 與記錄皆未動;其後之步驟失敗亦可依帳回退。讀帳(readNoteStockLedger)遇無法解析之列即拋(allowBad 才略過)。
 // 【寫入前核對】(stores/noteFile)寫回 md 之前重讀全文,與本次讀到者不同即不寫(套用、回退皆列 errors),留待下次;比對、記帳與寫入為一段同步程式,其間沒有等待。
 // 【中斷後重跑】任一步失敗或行程中止後,以同一計畫(回退則以同一批帳列)再執行一次即完成。線索為標記檔 <處置帳>.note-apply.json、<處置帳>.note-rollback.json
-//   (stores/openRun:第一次寫入前建立、正常結束而沒有未完之列即刪除)與帳列本身:
+//   (抓取套件之 openRunOf:第一次寫入前建立、正常結束而沒有未完之列即刪除)與帳列本身:
 //   套用 —— 前次執行未完之帳列先續作:md 未寫者附作廢列後照計畫重做;md 已寫者補寫記錄(非同步欄位仍為處置前之值者才寫;使用者已改標題、概念或重點者不寫同步
 //     欄位,留給筆記同步偵測),並列入 applied(呼叫端之連鎖沒有收過)。續作失敗者列 errors,本次不再處置該篇,帳列留待下次。
 //   回退 —— 逐單位比現值,已還原之單位略過;記錄只寫一次,沒有「先清空」之中間狀態。前次已還原而通知未交付者,其 notes 於完成之那一次列出。
@@ -33,7 +33,10 @@
 //   已＝before 者已完成、皆不是者(其後被改動——使用者手改、下游之章)不動並報衝突;單位彼此獨立(未衝突者照回)。未修改之單位(下游投影之章、
 //   使用者新增之章與鍵)一律不動。組回之 md 原子寫並回驗;同步欄位以組回之 md 同一讀法重算(原有 syncHash 者重算之)。有衝突之列不記回退列
 //   (仍列於帳),opt.acceptCurrent 記取代列。記錄或 md 已不在、或屬性區塊讀不到者為衝突,該列不寫任何東西;md 暫時讀不到者列 errors。記錄之還原與刪鍵為一次寫入
-//   (集合之 replace;集合之 patch 刪不了鍵)。
+//   (集合之 replace;集合之 patch 刪不了鍵)。先讀帳:帳上已回退、已作廢、已接受現值之列與重複給者不再處置,列於回傳之 skipped(抓取套件之 rollbackRowsOf)。
+// 【尚未同步之編修】(stores/noteSync 之 syncPendingOf)改寫前之 md 與記錄之同步雜湊不符者,使用者已改標題、概念或重點而筆記同步尚未讀到:套用與回退照改 md 與記錄之
+//   非同步欄位,但不寫同步欄位——照寫即以新雜湊蓋掉該次編修,下次同步不再報內容變更,下游不重判。套用之帳列記 syncPending:true,連鎖斷言不以雜湊不符為問題。
+// 【屬性區塊之未改各列逐字保留】改寫一律經 core/md/md 之 rewriteMdText:使用者或他工具所加之屬性、清單與註解不因處置或回退而遺失。
 // 【屬性區塊讀不到者不寫】(core/md/md 之 mdFrontProblemOf)md 讀得到而屬性區塊讀不到、沒有標題、概念或限制讀不成陣列,或本文起首另有一段屬性區塊者,照寫即以空值覆寫
 //   記錄之標題與概念:預演逐篇查,一律列修不了(掃描沒有報任何違反者亦列;套用時入待判)、套用列 errors、連鎖斷言列 problems、回退列為衝突,md 與記錄皆不動。
 //   套用之 errors 只收預演時正常而套用時才讀不到者;預演時即讀不到者已在計畫之 unfixable,登錄待判。
@@ -45,22 +48,21 @@ import isarr from 'wsemi/src/isarr.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import {
-    STATUS, strOf, docTextOf, cutAtChar, holdKey, noteConsumedOf, readJsonlRows, stockLedgerFileOf, stockAtOf, stockLedgerRowsOf, stockLedgerWriter, appendRollbackRow, rollbackPlanOf, rollbackWriteOf,
-    sameValue, stockErrorOf, holdStockUnfixable, rollbackStockHold, stockHoldProblems, msOfTimeTZParam
+    STATUS, strOf, docTextOf, cutAtChar, holdKey, noteConsumedOf, readJsonlRows, stockLedgerFileOf, stockAtOf, stockLedgerRowsOf, stockLedgerWriter, appendRollbackRow, rollbackPlanOf, rollbackRowsOf, rollbackWriteOf,
+    rowKeyOf, openRunOf, sameValue, stockErrorOf, holdStockUnfixable, rollbackStockHold, stockHoldProblems, msOfTimeTZParam
 } from '../core/capturePackage.mjs'
 import { strictReader, countOf, boolOf, strListOf } from '../core/strictOpts.mjs'
-import { readMd, mdText, parseFrontmatter, mdFrontProblemOf } from '../core/md/md.mjs'
+import { readMd, rewriteMdText, parseFrontmatter, mdFrontProblemOf } from '../core/md/md.mjs'
 import { checkNote, conceptLabelProblem, noteMaterialOf, standardsVocabOf } from './noteStandards.mjs'
 import { auditSummarizeStandards } from './audit.mjs'
 import { noteFixOf, NOTE_FIX_STDS } from '../ops/noteStockFix.mjs'
-import { syncFieldsOf, syncHashOf, recordPatchOf } from '../stores/noteSync.mjs'
+import { syncPendingOf, syncPatchOf } from '../stores/noteSync.mjs'
 import { knownConceptOf } from '../stores/knownConcepts.mjs'
 import { noteHoldDeadlineOf, NOTE_HOLD_NEXT } from '../stores/noteHolds.mjs'
 import { NOTE_FILE_CHANGED, readNoteFile, replaceNoteFile } from '../stores/noteFile.mjs'
 import { patchNoteRecord } from '../stores/notePatch.mjs'
 import { NOTE_WRITE_STAGE, noteProducedOf, withProducedFront } from '../stores/noteProduced.mjs'
 import { BODY_SPLIT, noteUnitsOf, changedUnitsOf, composeNoteMd, unitsWrittenOf, conceptKeysOf } from '../stores/noteUnits.mjs'
-import { rowKeyOf, openRunOf } from '../stores/openRun.mjs'
 
 /** 修不了者之待判物件(與筆記同步入口之筆記待判同一物件:同步重驗合格即結案) */
 const HOLD_OBJECT = 'note'
@@ -106,22 +108,6 @@ async function noteMaterialFor(stores, rec, md) {
     const src = rec?.docId ? await docTextOf(stores, rec.docId) : null
     const m = noteMaterialOf(src, rec, md?.body)
     return typeof m === 'string' ? m : undefined
-}
-
-/**
- * 處置時刻:opt.at 給了者用之;未給取 deps.clock.iso8(),其回空值(undefined、null、空字串)者或無時鐘者取現在
- *
- * @param {Object} deps 輸入依賴物件(取 clock)
- * @param {*} optAt 輸入 opt.at
- * @returns {String} 回傳時刻
- * @throws {Error} 時鐘回空值以外而非帶時差之時刻字串者時拋出(invalid deps.clock.iso8(): …)——當成沒有時鐘即以另一時刻記帳而無人知道
- */
-function nowOf(deps, optAt) {
-    if (isestr(optAt)) return optAt
-    const v = deps?.clock?.iso8?.()
-    if (v === undefined || v === null || v === '') return stockAtOf({}, {})
-    msOfTimeTZParam(v, 'deps.clock.iso8()', { required: true })
-    return v
 }
 
 /**
@@ -183,8 +169,9 @@ function isNoteRow(r) {
  *   items:[{ object:'note', id, stds, changes:[{ std, what }], skipped:[{ std, what }], titleChanged, contentChanged, conceptKeys:{ removed, added }, consumed }],
  *   unfixable:[{ id, std, detail }](未修之標準,與有修正而仍有殘留者——擠標籤未拆之段、SS3 轉正體會改分群鍵而不改之概念;後者之 detail 為不改之理由;
  *   屬性區塊讀不到或不完整而沒有違反任何標準者亦列一筆,std 為 SS2〔不在 stds 者取 stds 之第一個〕、detail 為原因),
+ *   unread:[{ id, detail }](範圍內而 md 讀不到之筆記:未能判定,不在 items 與 unfixable;detail 為「md 不存在」或「md 暫時讀不到（原因）」),
  *   renameKeysObsolete:Array, counts:{ violations:{ 標準: 掃描之違反數 }, items, unfixable, fixes:{ 標準: 篇數 } } };stds 或 ids 為空陣列者為空計畫
- *   (items、unfixable 皆空,counts.violations 為 {}),不讀任何集合與 md
+ *   (items、unfixable、unread 皆空,counts.violations 為 {}),不讀任何集合與 md
  * @throws {Error} deps.stores.notes 缺 select／get 方法、deps.vocab 給了而非本套件解析後之詞彙表,或 opt 非一般物件、含不認得之鍵(訊息列可用鍵)、決定處置範圍之鍵
  *   (stds、ids、limit、material)給了而無效時拋出(invalid opt.<鍵>: …;先於讀任何集合——靜默改用預設即處置全部);未給 opt.at 而 deps.clock.iso8() 回空值以外之無效時刻時拋出
  * @example
@@ -210,9 +197,10 @@ export async function planNoteStockFix(deps, opt = {}) {
 
     const stds = [...new Set(wantStds.filter((s) => NOTE_FIX_STDS.includes(s)))]
     const ids = wantIds ? new Set(wantIds) : null
-    const at = nowOf(deps, opt?.at)
+    const at = stockAtOf(deps, opt)
     const items = []
     const unfixable = []
+    const unread = []
     const violations = {}
     const fixes = {}
     const done = () => ({
@@ -220,6 +208,7 @@ export async function planNoteStockFix(deps, opt = {}) {
         stds,
         items,
         unfixable,
+        unread,
         renameKeysObsolete: stds.includes('SS6') ? renameKeysObsoleteOf(vocab) : [],
         counts: { violations, items: items.length, unfixable: unfixable.length, fixes },
     })
@@ -228,11 +217,19 @@ export async function planNoteStockFix(deps, opt = {}) {
     // 掃描(與每輪掃描同一判定;SS4 須以原文判)→ 依筆記彙整各標準之違反(依標準之序、各標準內依掃描之序)
     //   稽核只列違反標準者:屬性區塊讀不到或不完整而未違反任何標準者(標題取自記錄、另一段區塊落在本文)亦須由使用者處理,於此一併收下
     const lost = new Map()
+    const seen = new Set()
     const onNote = (n, md) => {
+        seen.add(n.id)
         const p = !ids || ids.has(n.id) ? mdFrontProblemOf(md) : ''
         if (p) lost.set(n.id, p)
     }
     const audit = await auditSummarizeStandards({ stores, vocab, locale: deps.locale }, { only: stds, material: useMaterial, onNote })
+    // md 讀不到之筆記:稽核於範圍內各標準皆記未能判定(不受豁免)而不列違反,於此列明(不列即與「沒有問題」無從分辨)
+    for (const id of new Set(stds.flatMap((s) => audit.standards[s].undetermineds).map((x) => x.id))) {
+        if (seen.has(id) || (ids && !ids.has(id))) continue
+        const { error } = readNoteFile((await stores.notes.get(id))?.file)
+        unread.push({ id, detail: error ? `md 暫時讀不到（${error.code}）` : 'md 不存在' })
+    }
     const byNote = new Map()
     for (const s of stds) {
         const b = audit.standards[s]
@@ -281,24 +278,6 @@ export async function planNoteStockFix(deps, opt = {}) {
 }
 
 /**
- * 帳上某時刻之列之下一個序號:寫列器之序號每次自 0 起,同一時刻再次處置者接續編號(回退列以時刻＋序號對應,重號即連帶排除另一列)
- *
- * @param {String} ledgerFile 輸入處置帳路徑
- * @param {String} at 輸入處置時刻
- * @returns {Integer} 回傳序號(帳上無該時刻之列、或帳讀不到者回 0:讀不到者其後之附寫亦會失敗並列錯)
- */
-function nextSeqOf(ledgerFile, at) {
-    let n = 0
-    try {
-        for (const r of readJsonlRows(ledgerFile)) if (r.at === at && Number.isInteger(r.seq) && r.seq >= n) n = r.seq + 1
-    }
-    catch {
-        return 0
-    }
-    return n
-}
-
-/**
  * 續作一筆中斷之筆記列(檔頭【中斷後重跑】)
  *
  * @param {Object} stores 輸入集合
@@ -319,9 +298,8 @@ async function resumeNoteRow(stores, r) {
     const todo = rollbackPlanOf(cur, { before: r.before.record, after: r.after.record }).done
     const patch = Object.fromEntries(todo.map((k) => [k, r.after.record[k]]))
     // 同步欄位:去掉本次處置後之 md 與記錄之雜湊相同(標題、概念、重點沒有其他變更)才一併寫;不同者為使用者之編修,留給筆記同步偵測
-    const f = syncFieldsOf(md)
     const undone = parseFrontmatter(composeNoteMd(md, r.body, u.before, w.units, r.split))
-    if (!cur.syncHash || cur.syncHash === syncHashOf(syncFieldsOf(undone))) Object.assign(patch, recordPatchOf(f), cur.syncHash ? { syncHash: syncHashOf(f) } : {})
+    if (!syncPendingOf(cur, undone)) Object.assign(patch, syncPatchOf(cur, md))
     if (Object.keys(patch).length) await patchNoteRecord(stores.notes, cur, patch, { label: '存量處置' })
     return 'done'
 }
@@ -399,20 +377,17 @@ export async function applyNoteStockFix(deps, plan, opt = {}) {
     opt = opt ?? {}
 
     // 處置時刻(帳列之 at、待判之登錄時刻與期限起點)須帶時差:於任何讀寫之前驗,期限亦先算——到登錄待判處才拒收時,改寫與帳列已落地。
-    //   opt.at 給了而不合即拋;未給取 deps.clock.iso8()(nowOf)。opt.at 只取一次:驗的值即用的值
+    //   opt.at 給了而不合即拋;未給取 deps.clock.iso8()(抓取套件之 stockAtOf)。opt.at 只取一次:驗的值即用的值
     const optAt = opt.at
     msOfTimeTZParam(optAt, 'opt.at')
-    const at = nowOf(deps, optAt)
+    const at = stockAtOf(deps, { at: optAt })
     const deadline = noteHoldDeadlineOf(at)
     // 未完之前次執行(檔頭【中斷後重跑】):其帳列於計畫之前先續作
     const run = openRunOf(`${ledgerFile}.note-apply.json`, at)
     const openRows = run.ats.length || run.rows.length
         ? readNoteStockLedger(ledgerFile, { allowBad: true }).filter((r) => run.ats.includes(r.at) || run.rows.includes(rowKeyOf(r)))
         : []
-    const writer = stockLedgerWriter(ledgerFile, at, { seq: true })
-    const ledger = writer.rows
-    let seq = nextSeqOf(ledgerFile, at)
-    const log = (row) => writer.log({ seq: seq++, ...row })
+    const { log, rows: ledger } = stockLedgerWriter(ledgerFile, at, { seq: true })
     const applied = []
     const counts = {}
     const held = []
@@ -491,13 +466,13 @@ export async function applyNoteStockFix(deps, plan, opt = {}) {
             const prod = noteProducedOf(rec, { stage: NOTE_WRITE_STAGE.stockFix, stamp: opt.stamp ?? null, nowIso: at })
             const frontNew = prod ? withProducedFront(fix.front, prod.produced) : fix.front
             // 新 md 之全文與同步欄位寫前即定(帳列須先於 md 之寫入)
-            const text = mdText(frontNew, fix.body)
+            const text = rewriteMdText(raw, frontNew, fix.body)
             const md1 = parseFrontmatter(text)
-            const f = syncFieldsOf(md1)
+            // 使用者已改而尚未同步者不寫同步欄位:照寫即使該次編修不再被視為內容變更(檔頭【尚未同步之編修】)
+            const pending = syncPendingOf(rec, md)
             const patch = {
                 ...fix.recordPatch,
-                ...recordPatchOf(f),
-                ...(rec.syncHash ? { syncHash: syncHashOf(f) } : {}),
+                ...(pending ? {} : syncPatchOf(rec, md1)),
                 stdFixes: [...(isarr(rec.stdFixes) ? rec.stdFixes : []), ...fix.changes.map((c) => cutAtChar(`存量 ${c.std}：${c.what}`, 120))].slice(-20),
                 ...(prod ? prod.patch : {}),
             }
@@ -519,6 +494,7 @@ export async function applyNoteStockFix(deps, plan, opt = {}) {
                     contentChanged: fix.contentChanged,
                     body: u.body,
                     split: BODY_SPLIT,
+                    ...(pending ? { syncPending: true } : {}),
                     before: { kca: rec.knowledgeChangedAt ?? null, consumed: noteConsumedOf(rec), units: u.before, record: recBefore },
                     after: { units: u.after, record: recAfter },
                     file: rec.file,
@@ -615,7 +591,7 @@ export async function verifyNoteStockChain(deps, rows) {
                 problems.push(`筆記 ${r.id}：${problem}`)
                 continue
             }
-            if (rec.syncHash && rec.syncHash !== syncHashOf(syncFieldsOf(md))) problems.push(`筆記 ${r.id}：syncHash 與現行 md 不符（下輪同步會報內容變更）`)
+            if (r.syncPending !== true && syncPendingOf(rec, md)) problems.push(`筆記 ${r.id}：syncHash 與現行 md 不符（下輪同步會報內容變更）`)
             if ((rec.knowledgeChangedAt ?? null) !== (r.before?.kca ?? null)) problems.push(`筆記 ${r.id}：knowledgeChangedAt 被寫（${r.before?.kca ?? '無'} → ${rec.knowledgeChangedAt}）`)
         }
         else problems.push(...(await stockHoldProblems(stores.holds, r)))
@@ -638,6 +614,7 @@ export async function verifyNoteStockChain(deps, rows) {
  * @example
  * need test in nodejs.
  *
+ * // STOCK_LEDGER_FILE 為 w-knowledge-capture 之匯出(預設之處置帳檔名)
  * const rows = readNoteStockLedger(path.join(dirs.state, STOCK_LEDGER_FILE), { at: r.at })
  */
 export function readNoteStockLedger(file, opt = {}) {
@@ -653,10 +630,11 @@ export function readNoteStockLedger(file, opt = {}) {
  * @param {Object} stores 輸入集合(notes:get／patch／replace)
  * @param {Object} r 輸入筆記列
  * @param {Function} begin 輸入第一次寫入前呼叫之函數(標記檔)
+ * @param {Boolean} again 輸入是否接續未完之前次回退(已為處置前之值之單位可能為前次所還原,而記錄尚未寫)
  * @returns {Promise} 回傳 Promise，resolve 回傳 { conflict:Array(衝突之單位;記錄或 md 不在者為單一說明), restoredUnits:Array(本次寫回之單位), doneUnits:Array(寫入前已為處置前之值之單位) }
  * @throws {Error} 帳列缺 before／after 之單位、md 暫時讀不到或於讀取後被改動、或寫後回驗不符時拋出
  */
-async function rollbackNoteRow(stores, r, begin) {
+async function rollbackNoteRow(stores, r, begin, again) {
     if (!isobj(r.before?.units) || !isobj(r.after?.units) || !isobj(r.before?.record) || !isobj(r.after?.record)) {
         throw new Error('帳列缺 before／after 之單位（units、record），無從判定其後是否被改動')
     }
@@ -675,14 +653,16 @@ async function rollbackNoteRow(stores, r, begin) {
     let text = raw
     begin()
     if (pm.restore.length) {
-        text = composeNoteMd(md, mode, r.before.units, pm.restore, r.split)
+        text = composeNoteMd(md, mode, r.before.units, pm.restore, r.split, raw)
         if (!replaceNoteFile(file, raw, text)) throw new Error(NOTE_FILE_CHANGED)
         if (readNoteFile(file).raw !== text) throw new Error('md 還原後回驗不符')
     }
-    // 記錄:非同步欄位逐鍵寫回(處置前不存在者刪除)、同步欄位以組回之 md 重算(原有 syncHash 者重算之),一次寫入
-    const f = syncFieldsOf(parseFrontmatter(text))
+    // 記錄:非同步欄位逐鍵寫回(處置前不存在者刪除)、同步欄位以組回之 md 重算(原有 syncHash 者重算之),一次寫入。
+    //   回退前之 md 有尚未同步之編修者不寫同步欄位(檔頭【尚未同步之編修】);接續前次者,md 可能已還原而記錄未寫,另以各單位皆為處置後之值之 md 判
+    const redone = again && pm.done.length ? parseFrontmatter(composeNoteMd(md, mode, r.after.units, pm.done, r.split)) : md
+    const pending = syncPendingOf(cur, md) && syncPendingOf(cur, redone)
     const w = rollbackWriteOf({ before: r.before.record }, pr.restore)
-    const patch = { ...w.patch, ...recordPatchOf(f), ...(cur.syncHash ? { syncHash: syncHashOf(f) } : {}) }
+    const patch = { ...w.patch, ...(pending ? {} : syncPatchOf(cur, parseFrontmatter(text))) }
     await patchNoteRecord(stores.notes, cur, patch, { label: '存量回退', unset: w.unset })
     const units = (k) => [...pm[k], ...pr[k].map((x) => `record:${x}`)]
     return { conflict: units('conflict'), restoredUnits: units('restore'), doneUnits: units('done') }
@@ -701,14 +681,15 @@ async function rollbackNoteRow(stores, r, begin) {
  * @param {String} [opt.ledgerFile] 輸入處置帳(JSONL)絕對路徑(未給為 deps.dirs.state 下之 STOCK_LEDGER_FILE;非非空字串即拋)
  * @param {Boolean} [opt.acceptCurrent=false] 輸入有衝突之列是否接受現值(記取代列 { accepted:'current', units };未衝突之單位照回)
  * @returns {Promise} 回傳 Promise,resolve 回傳 { at, restored:Integer, accepted:Integer, conflicts:[{ id, object:'note', units }], errors:[{ id, object, error }],
- *   notes:[{ id, titleChanged, consumed }] }
- * @throws {Error} deps.stores.notes 缺 get／patch 方法、處置帳之路徑皆未給,或 opt 非一般物件、含不認得之鍵(訊息列可用鍵)、opt.ledgerFile 給了而非非空字串時拋出(先於任何讀寫);
- *   未給 opt.at 而 deps.clock.iso8() 回空值以外之無效時刻、未完之前次執行之標記檔讀不到或無法解析時拋出(先於任何寫入)
+ *   notes:[{ id, titleChanged, consumed }], skipped:[{ id, object, at, seq?, kind:'rolledBack'|'voided'|'accepted'|'duplicate' }](帳上已回退、已作廢、已接受現值之列與重複給者;不再處置) }
+ * @throws {Error} deps.stores.notes 缺 get／patch 方法、處置帳之路徑皆未給,或 opt 非一般物件、含不認得之鍵(訊息列可用鍵)、opt.ledgerFile、opt.at 給了而非非空字串時拋出(先於任何讀寫);
+ *   未給 opt.at 而 deps.clock.iso8() 回空值以外之無效時刻、處置帳讀不到(不存在者視為空帳)、未完之前次執行之標記檔讀不到或無法解析時拋出(先於任何寫入)
  * @example
  * need test in nodejs.
  *
+ * // STOCK_LEDGER_FILE 為 w-knowledge-capture 之匯出(預設之處置帳檔名)
  * const rb = await rollbackNoteStockFix({ stores, dirs, clock }, readNoteStockLedger(path.join(dirs.state, STOCK_LEDGER_FILE)))
- * console.log(rb.restored, rb.conflicts, rb.errors)
+ * console.log(rb.restored, rb.skipped, rb.conflicts, rb.errors)
  */
 export async function rollbackNoteStockFix(deps, rows, opt = {}) {
 
@@ -720,7 +701,10 @@ export async function rollbackNoteStockFix(deps, rows, opt = {}) {
     const ledgerFile = ledgerFileOf(deps, opt, 'rollbackNoteStockFix', ROLLBACK_OPT_KEYS)
     opt = opt ?? {}
 
-    const at = nowOf(deps, opt.at)
+    const at = stockAtOf(deps, opt)
+    // 先讀帳:已回退、已作廢、已接受現值之列與重複給者不再處置,列於 skipped(再處置一次即以處置前之值覆寫其後之處置或編修)
+    const given = (isarr(rows) ? rows : []).filter(isNoteRow).reverse()
+    const { rows: list, skipped } = rollbackRowsOf(ledgerFile, given)
     // 未完之前次執行(檔頭【中斷後重跑】):已還原而未附回退列者、已附回退列而結果未交付者,其通知於本次補交
     const run = openRunOf(`${ledgerFile}.note-rollback.json`, at)
     let restored = 0
@@ -736,14 +720,14 @@ export async function rollbackNoteStockFix(deps, rows, opt = {}) {
         noted.add(key)
         notes.push({ id: strOf(r.id), titleChanged: r.titleChanged === true, consumed: !!r.before?.consumed })
     }
-    const list = [...(isarr(rows) ? rows : [])].filter(isNoteRow).reverse()
     for (const r of run.ats.length ? deliveredRowsOf(ledgerFile, run.ats) : []) note(r)
     for (const r of list) {
         const key = rowKeyOf(r)
         try {
             if (r.object === 'note') {
-                const x = await rollbackNoteRow(stores, r, run.begin)
-                if (x.restoredUnits.length || (x.doneUnits.length && (run.ats.length || run.rows.includes(key)))) note(r)
+                const again = run.ats.length > 0 || run.rows.includes(key)
+                const x = await rollbackNoteRow(stores, r, run.begin, again)
+                if (x.restoredUnits.length || (x.doneUnits.length && again)) note(r)
                 if (x.conflict.length) {
                     if (opt.acceptCurrent === true) {
                         run.begin()
@@ -767,7 +751,7 @@ export async function rollbackNoteStockFix(deps, rows, opt = {}) {
         }
     }
     // 前次未完而本次未傳入之列:仍列於帳者留著(其後回退時補交通知),已回退者不留
-    const seen = new Set(list.map(rowKeyOf))
+    const seen = new Set(given.map(rowKeyOf))
     let rest = run.rows.filter((k) => !seen.has(k))
     if (rest.length) {
         try {
@@ -779,7 +763,7 @@ export async function rollbackNoteStockFix(deps, rows, opt = {}) {
         }
     }
     run.end([...rest, ...left])
-    return { at, restored, accepted, conflicts, errors, notes }
+    return { at, restored, accepted, conflicts, errors, notes, skipped }
 }
 
 /**

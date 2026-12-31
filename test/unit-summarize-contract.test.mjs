@@ -174,7 +174,7 @@ async function viaRestore(vocab) {
 
 /** 存量:預演(目標取自掃描)→ 套用(修法 noteFixOf;處置帳落 dirs.state) */
 async function viaStock(vocab) {
-    const dir = dirOf('stock')
+    const dir = dirOf('stored')
     const domain = createSummarizeDomain({ vocab })
     const recs = Object.fromEntries(IDS.map((v) => [v, landed(dir, v, domain)]))
     const notes = memStore(Object.values(recs))

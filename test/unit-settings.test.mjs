@@ -19,10 +19,10 @@ import providers from 'w-dispatch-ai/src/providers.mjs'
 import {
     SUMMARIZE_AI_DEFAULT, SUMMARIZE_AI_SCHEMA, SUMMARIZE_DEFAULT, SUMMARIZE_SCHEMA,
     resolveSummarizeSettings, triageEnabledOf, summarizeCapacityOf, summarizePanelsOf, SUMMARIZE_SEAT_LABELS, summarizeSeatsOf, summarizeSeatOf,
-    SUMMARIZE_CAPACITY_DESC, summarizeWarningsOf, SUMMARIZE_FEATURES, summarizeFeatureProblems, notesInflowOf, notesInflowProblem
+    SUMMARIZE_CAPACITY_DESC, summarizeWarningsOf, SUMMARIZE_FEATURES, summarizeFeatureProblems, summarizeFeaturesOnOf, notesInflowOf, notesInflowProblem
 } from '../src/core/summarizeSettings.mjs'
 import { AI_SCHEMA, AI_DEFAULT, resolveCaptureSettings, captureCapacityOf } from '../src/core/capturePackage.mjs'
-import { showSettingValue, SETTING_TYPES, msgOf } from './tools/captureForTest.mjs'
+import { showSettingValue, SETTING_TYPES, SETTING_SAMPLES, msgOf } from './tools/captureForTest.mjs'
 import { createSummarizeDomain } from '../src/domain/noteDomain.mjs'
 import { createTriageDomain } from '../src/domain/triageDomain.mjs'
 
@@ -80,32 +80,8 @@ const getAt = (obj, p) => p.reduce((o, k) => o?.[k], obj)
 /** 設定值之顯示字串:合併規則之錯誤訊息所用之同一函數(抓取套件之 showSettingValue,經測試專用之橋接) */
 const show = showSettingValue
 
-// 各型別之邊界樣本(合格樣本須通過型別判準、不合格樣本須不通過——判準取抓取套件,樣本先經其篩過再用;各型別須至少各留一個)
-const SAMPLES = {
-    pint: { valid: [7, 8], invalid: [0, -1, 1.5, '5', NaN, null, Infinity] },
-    ptimer: { valid: [7, 8, 2147483647], invalid: [0, -1, 1.5, '5', NaN, null, Infinity, 2147483648] },
-    p0int: { valid: [7, 8], invalid: [-1, 1.5, '5', NaN, null] },
-    p0num: { valid: [0.5, 2.5], invalid: [-0.1, '1', NaN, Infinity, null] },
-    ratio: { valid: [0.3, 0.7], invalid: [1.5, -0.1, '0.5', NaN, null] },
-    growth: { valid: [1.5, 4], invalid: [0.5, 0, -1, '2', NaN, Infinity, null] },
-    bool: { valid: [true, false], invalid: ['true', 1, 0, null] },
-    str: { valid: ['custom', 'custom2'], invalid: [1, null, ['x']] },
-    strArr: { valid: [['a'], ['b', 'c']], invalid: ['a', [1], [null], null, {}] },
-    objArr: { valid: [[{ id: 'x' }], [{ a: 1 }, { b: 2 }]], invalid: [{}, [1], ['x'], 'x', null] },
-    obj: { valid: [{ a: 1 }, { b: 2 }], invalid: ['x', [], null, 1] },
-    patterns: { valid: [[/custom/i], [{ p: 'custom', f: 'i' }]], invalid: [['x'], [{ f: 'i' }], [{ p: 'x', f: 1 }], [null], 'x', null] },
-    timeouts: { valid: [{ 'x:y': 1000 }], invalid: [{ a: 0 }, { a: 1.5 }, { a: '5' }, [], 'x', null] },
-    pools: { valid: [{ oc: { log: 'auto' } }, { oc: { log: 'auto', resetUtcHour: 0 } }], invalid: ['x', [], null, 1, { xx: {} }, { oc: { resetUtcHour: 24 } }] },
-    limits: { valid: [{ 'x:y': 30000 }, { a: 1 }], invalid: [{ a: 0 }, { a: 1.5 }, { a: '5' }, [], 'x', null] },
-    seat: {
-        valid: [{ use: 'x:y' }, { use: 'x:y', fallback: ['a:b'], timeoutMs: 1 }],
-        invalid: ['x', {}, { use: '' }, { use: 'a', typo: 1 }, { use: 'a', fallback: 'b' }, { use: 'a', fallback: [1] }, { use: 'a', timeoutMs: 0 }, null],
-    },
-    seatOrNull: {
-        valid: [{ use: 'x:y' }, null, { use: 'x:y', fallback: ['a:b'], budgetMs: 1 }],
-        invalid: ['x', {}, { use: '' }, { use: 'a', typo: 1 }, { use: 'a', fallback: 'b' }, { use: 'a', timeoutMs: 0 }, 0, false],
-    },
-}
+// 各型別之邊界樣本(抓取套件之共用件;判準亦取抓取套件,樣本先經其篩過再用)
+const SAMPLES = SETTING_SAMPLES
 
 /**
  * 某型別之樣本(經型別判準篩過)
@@ -117,7 +93,7 @@ function samplesOf(type) {
     const t = SETTING_TYPES[type]
     const s = SAMPLES[type]
     assert.ok(t, `型別「${type}」須在 SETTING_TYPES`)
-    assert.ok(s, `型別「${type}」缺邊界樣本(新增型別須補 SAMPLES)`)
+    assert.ok(s, `型別「${type}」缺邊界樣本(抓取套件之 SETTING_SAMPLES)`)
     return { valid: s.valid.filter((v) => t.test(v)), invalid: s.invalid.filter((v) => !t.test(v)) }
 }
 
@@ -285,6 +261,21 @@ describe('unit-settings', function() {
             assert.equal(RS({ summarize: { yieldRate: 0.25, rounds: 2 } }).capacity.notesOut, Math.round(18 * 0.25))
         })
 
+        it('以子階段選項覆寫名額者(o.stageOpts):給了者優先於設定(rounds、parallel、docsPerBatch、triage.enabled),未給者依設定;抓取之子階段選項原樣交抓取套件', () => {
+            const s = RS({})
+            const of = (stageOpts) => summarizeCapacityOf(s, { stageOpts })
+            assert.deepEqual(of({}), s.capacity, '空物件同未給')
+            assert.deepEqual(summarizeCapacityOf(s, undefined), s.capacity)
+            assert.deepEqual([of({ summarize: { rounds: 2 } }).summarize, of({ summarize: { rounds: 2 } }).notesOut], [18, 9])
+            assert.equal(of({ summarize: { parallel: 1, docsPerBatch: 5 } }).summarize, 6 * 1 * 5)
+            assert.equal(of({ summarize: { rounds: '2' } }).summarize, 18, '子階段收數字字串者同')
+            assert.deepEqual([of({ triage: { rounds: 1 } }).triage, of({ triage: { parallel: 1 } }).triage, of({ triage: { docsPerBatch: 7 } }).triage], [60, 40, 42])
+            assert.deepEqual([of({ triage: { enabled: false } }).triage, of({ triage: { enabled: false } }).summarize], [0, 54])
+            const off = RS({ summarize: { triage: { enabled: false } } })
+            assert.deepEqual([summarizeCapacityOf(off).triage, summarizeCapacityOf(off, { stageOpts: { triage: { enabled: true } } }).triage], [0, 120])
+            assert.deepEqual([of({ detailFetch: { articlesPerRun: 1 } }).rawInflowMax, of({ listFetch: { itemsPerSource: 0 } }).rawInflowMax], [CC0.rawInflowMax - s.capture.articles.perRun + 1, Infinity])
+        })
+
         it('notesInflowOf:下游關卡(關聯、提煉)之筆記進料上界＝notesOut＋推導式說明(唯一一份;組裝者交 *WarningsOf 之 opt.inflow);notesInflowProblem:其形狀之判準(關聯、提煉同讀)', () => {
             assert.deepEqual(notesInflowOf(RS({})), { max: 27, desc: '摘要容量 54×產出率 0.5' })
             const s = RS({ ai: { parallel: 2 }, summarize: { rounds: 5, docsPerCall: 4, yieldRate: 0.33 } })
@@ -299,6 +290,8 @@ describe('unit-settings', function() {
     })
 
     describe('④ 容量自洽警告(只警告進料 > 容量;訊息逐字)', function() {
+        /** 進料不設上限之抓取設定 */
+        const UNLIMITED = { sources: { itemsPerSource: 0 } }
         const inflow = CC0.rawInflowMax
         const desc = CC0.rawInflowDesc
         const W1 = (cap) => `預篩容量 ${cap}（summarize.triage.rounds×ai.parallel×summarize.triage.docsPerCall）小於 raw 進料 ${inflow}（${desc}）：raw 會在預篩關堆積；調高預篩容量或降名額`
@@ -330,6 +323,29 @@ describe('unit-settings', function() {
             assert.deepEqual(off({ rounds: inflow - 1, triage: { enabled: false } }).warnings, [W3(inflow - 1)])
             assert.deepEqual(off({ rounds: inflow, triage: { enabled: false } }).warnings, [])
             assert.deepEqual(off({ rounds: inflow - 1, triage: { rounds: 0 } }).warnings, [W3(inflow - 1)], '啟用而容量 0 同未啟用(raw 全數進摘要關)')
+        })
+
+        it('raw 進料不設上限(每來源取回之筆數為 0)者:容量為 Infinity、警告寫「不限」,摘要端之容量與產出上界仍為有限數', () => {
+            const s = RS({ capture: UNLIMITED })
+            assert.equal(s.capacity.rawInflowMax, Infinity, '前提')
+            assert.deepEqual([s.capacity.triage, s.capacity.summarize, s.capacity.notesOut], [120, 54, 27])
+            assert.equal(notesInflowProblem(notesInflowOf(s)), '')
+            assert.equal(s.warnings[0], `預篩容量 120（summarize.triage.rounds×ai.parallel×summarize.triage.docsPerCall）小於 raw 進料 不限（${s.capacity.rawInflowDesc}）：raw 會在預篩關堆積；調高預篩容量或降名額`)
+            assert.match(s.warnings[1], /^預篩放行上界約 60 篇（每輪進料 不限×放行率 0\.5）大於摘要容量 54（/)
+            const off = RS({ capture: UNLIMITED, summarize: { triage: { enabled: false } } })
+            assert.equal(off.warnings.length, 1)
+            assert.match(off.warnings[0], /^raw 進料 不限（.+大於摘要容量 54（/)
+            assert.ok([...s.warnings, ...off.warnings].every((w) => !/Infinity|NaN/.test(w)))
+        })
+
+        it('警告依子階段選項覆寫後之名額(summarizeWarningsOf 之 o.stageOpts)', () => {
+            const s = RS({})
+            assert.deepEqual([summarizeWarningsOf(s), summarizeWarningsOf(s, { stageOpts: {} })], [[], []])
+            const w = summarizeWarningsOf(s, { stageOpts: { summarize: { rounds: 1 } } })
+            assert.equal(w.length, 1)
+            assert.match(w[0], /^預篩放行上界約 .+大於摘要容量 9（/)
+            const low = RS({ summarize: { rounds: 1 } })
+            assert.deepEqual([low.warnings.length, summarizeWarningsOf(low, { stageOpts: { summarize: { rounds: 100 } } })], [1, []])
         })
 
         it('只警告「進料 > 容量」:容量遠大於進料不警告', () => {
@@ -435,6 +451,30 @@ describe('unit-settings', function() {
             const on = summarizePanelsOf(RS({ summarize: { triage: { ai: seat('t') }, standards: { triageConfirm: { enabled: true, ai: { first: seat('c1'), third: seat('c3') } }, faithCheck: { enabled: true, ai: { first: seat('f1'), second: seat('f2') } } } } }))
             assert.deepEqual(on.map((g) => [g.on, g.members.map((m) => m.seat?.use ?? null)]), [[true, ['x:t', 'x:c1', 'x:c3']], [true, ['x:f1', 'x:f2', null]]])
             assert.deepEqual(summarizePanelsOf({}), [], '無 summarize 段 → 空')
+        })
+
+        it('summarizeFeaturesOnOf:設定加子階段選項之覆寫——選項給了開關者以其為準;該子階段停用者其功能不生效;選項非布林者依設定;未給選項(自組子階段)只看設定', () => {
+            const all = RS({ summarize: { standards: { repair: { enabled: true }, faithCheck: { enabled: true }, triageConfirm: { enabled: true } } } })
+            const none = RS({})
+            const KEYS = ['repair', 'faithCheck', 'triageConfirm']
+            assert.deepEqual([summarizeFeaturesOnOf(all), summarizeFeaturesOnOf(all, {}), summarizeFeaturesOnOf(none), summarizeFeaturesOnOf(none, {})], [KEYS, KEYS, [], []])
+            assert.deepEqual(summarizeFeaturesOnOf(none, { summarize: { repair: true, faithCheck: true }, triage: { confirm: true } }), KEYS)
+            assert.deepEqual(summarizeFeaturesOnOf(all, { summarize: { repair: false }, triage: { confirm: false } }), ['faithCheck'])
+            assert.deepEqual(summarizeFeaturesOnOf(all, { summarize: { enabled: false } }), ['triageConfirm'])
+            assert.deepEqual(summarizeFeaturesOnOf(all, { triage: { enabled: false } }), ['repair', 'faithCheck'])
+            assert.deepEqual(summarizeFeaturesOnOf(none, { triage: { enabled: false, confirm: true } }), [], '停用之子階段之選項不生效')
+            for (const bad of ['no', 0, null]) assert.deepEqual(summarizeFeaturesOnOf(all, { summarize: { repair: bad } }), KEYS, String(bad))
+            for (const bad of ['x', null, 5]) assert.deepEqual(summarizeFeaturesOnOf(all, { summarize: bad }), KEYS, String(bad))
+            const off = RS({ summarize: { triage: { enabled: false }, standards: { triageConfirm: { enabled: true } } } })
+            assert.deepEqual([summarizeFeaturesOnOf(off, {}), summarizeFeaturesOnOf(off, { triage: { enabled: true } }), summarizeFeaturesOnOf(off)], [[], ['triageConfirm'], ['triageConfirm']])
+        })
+
+        it('summarizeSeatsOf:席位給了而不合格者拋錯並指出設定路徑(不當成未設而略過)', () => {
+            const s = RS({})
+            const of = (patch) => msgOf(() => summarizeSeatsOf({ ...s, summarize: { ...s.summarize, ...patch } }))
+            assert.match(of({ ai: 'x:y' }), /^settings\.summarize\.ai 不是合格之席位：/)
+            assert.match(of({ ai: { use: '' } }), /^settings\.summarize\.ai 不是合格之席位：/)
+            assert.match(of({ triage: { ...s.summarize.triage, ai: { use: 'x:y', typo: 1 } } }), /^settings\.summarize\.triage\.ai 不是合格之席位：/)
         })
 
         it('SUMMARIZE_FEATURES:功能表(修補、忠實性覆核、預篩確認;凍結);summarizeFeatureProblems 為其單一判定(席位在前、成員在後;未開之功能不檢;o.enabled 覆寫設定之開關;o.domainLabel 為訊息中 domain 之稱呼)', () => {
