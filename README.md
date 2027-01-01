@@ -68,8 +68,9 @@ A general-purpose pipeline for summarizing knowledge: triage, note-taking, relab
 | panelSameProviderWarnings | groups | 判定小組之同家警告(啟動期;各工作之設定解析同用):已開啟之小組,其任一投票組合之首兩票同家而無首選不同之第三席 → 兩票恆為同一供應者, |
 | panelSeatRowsOf | base, seats, of | 判定小組之各席之席位表列(設定路徑、顯示名、取席位之函數;各工作之席位表同用) |
 | runPanelPage | o | 判定小組之單頁執行器(見檔頭) |
+| verdictFieldsOf | raw | 一項裁決之裁決值與理由:裁決值去頭尾空白並轉小寫,理由壓成單行並去頭尾空白;非字串者為空字串(檔頭④) |
+| votesByIndexOf | items, o, o.voteOf, [o.seen], [o.same] | 判定小組一席回覆之各項 → 逐項票:編號只收整數之數字,只收本席所見之項,同編號而兩票不同者作廢為缺票(檔頭①～③) |
 | runAiBatchStage | cfg, cfg.pickPool, cfg.batchSize, cfg.parallel, cfg.rounds, cfg.buildPrompt, cfg.checkResult, cfg.isValidItem, cfg.indexOf, cfg.callAI, cfg.applyItem, cfg.onMissed, [cfg.onBatchFailed], [cfg.packBatches], [cfg.reviewItems], [cfg.onReviewRejected], [cfg.shouldStop], cfg.log | 執行一個「批次 AI 處理」階段。 |
-| reserveFnOf | opt, stageName | 子階段之保留時間取值器:opt.reserveMs 明給者優先(含 0;建構即檢核,不合法拋出)、未給(undefined／null)則每輪取 ctx.deps.reserveMs |
 | renderFrontmatter | front | 組出 frontmatter 區塊字串(--- 包夾之 key: value 清單);陣列值以雙引號逗號分隔清單呈現,數字／布林原樣,其餘字串加雙引號 |
 | parseFrontmatter | text | 解析 md 檔頭之 frontmatter 區塊(--- 包夾),還原純量與一維字串陣列;無 frontmatter 區塊時回空 front、原文全文為 body |
 | mdFrontProblemOf | md | 筆記 md 之屬性區塊(frontmatter)是否可信:寫回 md 或以 md 之標題、概念覆寫記錄之前先查,有問題者該篇略過並列明—— |
@@ -140,7 +141,7 @@ A general-purpose pipeline for summarizing knowledge: triage, note-taking, relab
 | taxonomyFixOf | record, cur | 管線外寫入入口(如還原筆記)之分類欄位確定性對應(純函數;檢定標準 SS9):依現行分類法—— |
 | retagTargetOf | job, note, category, cur | 重標回覆之可採類別(見檔頭【可採類別】):新增類別之工作,非落點之筆記(原類別在清單且非落點類別)回覆平移至另一既有類別者 → 維持原類別 |
 | createMaterialPolicy | [opt], [opt.patterns], [opt.max] | 建立素材問題判定器 |
-| poolOrderOf | triesField | 取件之序(檔頭【取件之序】):抓取套件之 byRetryTierFifo(試過次數升冪 → 來源層級 → 收錄時刻)加 id 末位鍵 |
+| poolOrderOf | triesField | 取件之序(檔頭【取件之序】;抓取套件之 byRetryTierFifo):試過次數升冪 → 來源層級 → 收錄時刻 → id |
 | triageReadyOf | doc | 預篩放行(摘要只取此類;預篩停用時摘要不看此欄) |
 | triagePendingOf | doc | 待預篩(含攔下待第二席確認):未放行亦未攔下 |
 | rawPoolSplitOf | rawDocs | raw 池依預篩之分法(兩關容量不同,合計會誤判塞在哪一關):已放行待摘要 ready、待預篩 untriaged(含待確認)——與摘要選池同一判準 |
@@ -171,7 +172,7 @@ A general-purpose pipeline for summarizing knowledge: triage, note-taking, relab
 | checkRepairReply | d | 修補回覆之形狀驗證(callJson 之 check:物件且 repairs 為陣列) |
 | applyRepairs | k, problems, reply | 套用修補回覆(只改被指出之處;不修改輸入) |
 | faithNoteText | it | 筆記之受檢文字(摘要項目之內容欄;概念、分類、線索不在其中——那是標注,不是對原文之陳述) |
-| checkFaithVerdictOf | raw | 單票驗證 |
+| checkFaithVerdictOf | raw | 單票驗證(裁決值與理由之讀法為 verdictFieldsOf:非字串者視為沒有) |
 | seatFaithVotesOf | data, [indices] | 一席之回覆({ checks:[{ index, verdict, reason }] })→ 逐項票;同編號矛盾者作廢為缺票 |
 | checkFaithChecks | d | 覆核席回覆之形狀檢查(作為 AI 呼叫之 check):回覆須為物件且 checks 為陣列 |
 | runFaithCheck | o | 判定小組之執行(一批為一頁,交 runPanelPage:第一、二席並行,第二席項序打亂、編號不變;未成立而可成立者叫第三席,只送該些項; |
@@ -622,6 +623,7 @@ createKnowledgeSummarize({
 | 換掉動作鏈或子階段序列 | `stageTriage`、`stageSummarize` 之 `chain`;`createSummarizeObject` 之 `stages`。給了之後不起作用之選項見 §11 |
 | 他總組裝共用摘要件 | `createSummarizeRuntime(cfg, settings, { vocab, prompts, domains })`:資料、詞彙、折疊、素材樣式、domain 與其檢核、去重身分、網路判斷——與本套件之總組裝同一份;集合鍵 `SUMMARIZE_STORE_KEYS`、目錄 `SUMMARIZE_DIRS` |
 | 他工作以判定小組判定 AI 標準 | `runPanelPage({ local, buildPrompt, shufflePrefix, call, seats, votesOf, stages?, same?, secondOf?, ballotOf?, decideOf?, needThirdOf?, thirdStop? })`(`core/standards/panelRun.mjs`):提示詞先組後叫、第一、二席並行(第二席項序依前綴與鍵之雜湊打亂、編號不變)、前兩席任一中止即整頁中止、未成立而可成立者只送第三席、逐項 `decidePanel`;回 `{ decisions, byIndex, calls, stopped, undecided }`。opt-in(皆未給即預設骨架):`secondOf(local)` 第二席所見之子集(回空即不叫)、`ballotOf(x, a, b)` 該項之前兩票、`decideOf(x, votes)`／`needThirdOf(x, votes)` 以項為參數之裁定與是否叫第三席、`thirdStop`(`PANEL_THIRD_STOP.PAGE` 預設:第三席中止整頁丟棄;`ITEMS`:只使送第三席之項不判、其餘照回,`undecided` 列其編號)。呼叫結果之正規化(`{ ok, data, providerId, stop }`)、分頁、跨頁合成與裁定後之衍生欄位由呼叫端;本套件之忠實性覆核 `runFaithCheck` 即以之執行;下游以 opt-in 給自己的票組與裁定 |
+| 他工作讀判定小組一席之回覆 | `votesByIndexOf(items, { voteOf, seen?, same? })`(`core/standards/panelVotes.mjs`):一席回覆之各項(各帶 `index`)→ `Map(編號 → 票)`,供 `runPanelPage` 之 `votesOf` 取用。編號只收整數之數字(字串、布林、陣列、小數之項不採);`seen`(編號之 `Set` 或 `(編號) => Boolean`)限本席所見之項;`voteOf(項, 編號)` 回明確之票、`PANEL_UNSURE` 或 `null`(不合格＝缺票);同編號而兩票不同者作廢為缺票,`same(a, b)` 自定兩票(皆為物件時)是否相同,未給者內容相同即相同。單票之裁決值與理由以 `verdictFieldsOf(項)` 取得:只收字串,裁決值去頭尾空白並轉小寫、理由壓成單行,非字串者為空字串;須附理由之裁決其最少字數為 `VERDICT_MIN_REASON`(10)。本套件之預篩確認與忠實性覆核皆以之讀票 |
 | 保留時間給後段 | `cfg.stageOpts.<triage｜summarize｜retag>.reserveMs`(毫秒數或 `(ctx) => 毫秒數`)。預篩(含第二席確認)、摘要(含修補、忠實性覆核)、重標三段皆扣保留:保留 > 0 時開工前與每輪(wave)開工前須「扣保留後剩餘 ≥ 該席位一次呼叫之估計」(鏈首家之單次逾時:席位 `timeoutMs` → `ai.providerTimeouts[use]` → `ai.extraProviders` 該條目自帶 `timeoutMs` → `ai.timeoutMs` → 300000),不足則少做幾輪(不縮 `rounds`／`docsPerCall`)、文件原樣留池待下輪,report `detail.deferred:true`,日誌寫明;每次 AI 呼叫以「剩餘−保留」封頂;修補與覆核不足時本批不套用、不記次。重標之開工門檻仍為 5 分。他總組裝亦可於每輪依賴給 `deps.reserveMs`(同形;`opt.reserveMs` 未給時三段同取),自組之管線與預設管線一體適用;保留未給則預篩與摘要行為不變 |
 | 換儲存 | `cfg.lmdb.WOrm` 給相容之 ORM 建構函數 |
 | 收尾通知／巡檢 | `cfg.afterRun({ report, summaryFile, log, deps })`(管線之外、摘要之後;失敗只記 WARN) |
@@ -654,7 +656,7 @@ createKnowledgeSummarize({
 
 成交條目未知者(覆寫之 `callAI` 未回 `providerId`)不寫產出鏈,筆記照寫;舊記錄不回填。依之選件見〈維運 API〉之 `notesByProvenance`。
 
-段之摘要為固定格式(對外契約;`summarizeSummaryOf`):`處理 N、新知識 N、略過 N、線索 N（AI N 次）`,其後依序附(>0 才附)預篩、素材退回、長文截斷、重標、內容變更、標準修正、忠實性覆核、修補、入待判、同步標準修正、確認席關閉、預篩確認(SS5 開啟時:`預篩確認 N 篇（兩席攔下 N、推翻放行 N、不一致放行 N、留待下輪 N）`;預篩段之「放行」只計預篩席放行者)等段;有子階段失敗時改為通用摘要並列出失敗者。
+段之摘要為固定格式(對外契約;`summarizeSummaryOf`):`處理 N、新知識 N、略過 N、線索 N（AI N 次）`,其後依序附(>0 才附)預篩、素材退回、長文截斷、重標、內容變更、標準修正、忠實性覆核、修補、入待判、同步標準修正、確認席關閉、預篩確認(SS5 開啟時:`預篩確認 N 篇（兩席攔下 N、推翻放行 N、不一致放行 N、留待下輪 N）`;預篩段之「放行」只計預篩席放行者)等段;有子階段失敗時改為通用摘要並列出失敗者;摘要子階段停用而沒有處理篇數者亦為通用摘要。
 
 ---
 
@@ -797,12 +799,12 @@ node <mocha 路徑>/bin/mocha.js --timeout 180000 test/<檔名>      # 單檔
 | 層 | 檔案 | 內容 |
 |---|---|---|
 | 核心與設定 | `unit-core`、`unit-settings`、`unit-vocab`、`unit-evidence`、`unit-ai-batch`、`unit-summarize-numbers` | 本套件之核心件、設定與詞彙之逐鍵檢核、證據規則、批次 AI 機制、數字紮根之量級與數字寫法 |
-| 模組 | `unit-summarize-{standards,domain,stores,holds,faith,repair,stages,retag,sync,ops}` | 筆記標準與納入閘、提示詞與 domain、筆記組裝與分類法、待判、忠實性覆核、修補、各子階段、維運 |
+| 模組 | `unit-summarize-{standards,panel-votes,domain,stores,holds,faith,repair,stages,round-notes,round-notes-list,retag,sync,ops}` | 筆記標準與納入閘、判定小組一席回覆之讀法、提示詞與 domain、筆記組裝與分類法、待判、忠實性覆核、修補、各子階段、一輪內筆記集合之讀取次數與提示詞不變、維運 |
 | 時間(保留) | `unit-summarize-{reserve,reserve-gate,reserved-call}` | 預篩、第二席確認、摘要、修補、忠實性覆核扣保留給後段之時間(開工前與每輪開工前守門、呼叫以「剩餘−保留」封頂、不足時文件留池、保留未給行為不變;以注入之虛擬時鐘同步)；取值器,與所依之抓取套件一次呼叫之估計、守門閘;六站經抓取套件 `reservedAiCallOf` 之接線(逐次進門、遞補鏈內之續派門檻、覆寫之 `callAI` 之鍵、覆核第一席同步拋出不呼叫第二席;接縫一案以真調度層與本機假端點驗遞補是否派出;重標之接線案在 `unit-summarize-retag`) |
 | 中斷與改檔 | `unit-summarize-{interrupt,interrupt-retag}`、`unit-summarize-note-file` | 存量套用、回退、筆記同步、重標:逐一使每個磁碟或集合動作拋錯、或行程於該處中止,再執行一次之結果與一次做完者相同,其間使用者之改動不被覆寫(注入工具取自抓取套件之 `test/tools/faultKit.mjs`、情境 `test/tools/faultScenes.mjs`);寫回前之全文核對、同名檔之改名保留 |
 | 檢定標準 | `unit-summarize-{registry,audit,stockfix}` | 標準之登記(執行處之檔與函數存在、版本單一來源)、存量掃描(與新進閘同一判定、豁免、AI 標準只計待判、真 LMDB)、存量處置(預演／套用／回驗／回退、處置帳) |
 | 物件與組裝 | `unit-summarize-object`、`unit-summarize-assembly`、`unit-summarize-entry`、`unit-summarize-package` | 物件之子階段序列與固定格式摘要;總組裝之逐鍵檢核、domain 與提示詞、核心集合、網路判斷、去重身分、席位與調度層事件、保留時間;入口匯出;**套件邊界、依賴、發布面(不設 `exports` 與 `files`、`.npmignore`、`LICENSE`)、範例 `g.mjs` 離線可執行且 README 含其全文、發布內容不帶宿主之痕跡、預設領域中立、舊名、沿革與面向使用者之字樣**(判準取抓取套件之 `test/tools/historyMarks`,四套件同一份;不以名指下游之工作) |
-| 時刻 | `unit-summarize-time-zone` | 同一組輸入於 UTC、台北、紐約之子行程(`env.TZ`,斷言偏移已生效)結果相同:時刻判定不依主機時區(探針 `test/tools/timeZoneProbe.mjs`);各入口不帶時差即拋、不改寫資料之案在所屬模組之測試 |
+| 時刻 | `unit-summarize-time-zone`、`unit-summarize-time-order` | 同一組輸入於 UTC、台北、紐約之子行程(`env.TZ`,斷言偏移已生效)結果相同:時刻判定不依主機時區(探針 `test/tools/timeZoneProbe.mjs`);各入口不帶時差即拋、不改寫資料之案在所屬模組之測試。取件與預篩確認依所指之時刻排先後,並掃描原始碼確認沒有以字面比時刻者 |
 | 契約與流程 | `unit-summarize-log-contract`、`unit-flow-summarize`、`unit-summarize-contract`、`unit-summarize-material` | 日誌字樣、正則與 report 鍵對實際產出;真 LMDB 上兩輪之完整流程;筆記標準於各寫入入口之處置一致與還原閘之對外契約;素材退回抓取之往返 |
 | 評分 | `unit-summarize-bench`、`api-summarize-bench-ai` | 評分角色與題組;真 AI(`WK_LIVE_AI=1` 才跑) |
 
@@ -866,6 +868,17 @@ await flow.run()   //文件 noted 並回鏈 record.id;未達契約(欄位逾上�
 
 ## Breaking changes
 
+- **移除 `reserveFnOf`**(1.0.102 之後之版本):改用 w-knowledge-capture 之 `stageReserveFnOf(opt, 子階段名)`,參數、取值與錯誤相同。原始碼路徑 `src/core/stages/stageReserve.mjs` 一併移除。
+- **`stageOpts.triage.enabled` 給了布林者,摘要是否只取已預篩放行者亦從之**(1.0.102 之後之版本):設定關閉預篩而由選項開啟者,摘要改為只取已放行者(修前連未經預篩者一併摘要);反之照舊不要求放行。`requireTriage` 給 `null` 視為未給。明給 `requireTriage` 之布林者從其給。
+- **摘要子階段停用時,該輪之摘要句為通用摘要**(1.0.102 之後之版本):`summarizeSummaryOf` 於摘要之 `detail` 沒有處理篇數時回空字串(修前以 `undefined` 填入各數)。
+- **存量處置之時刻**(1.0.102 之後之版本;§11):`planNoteStockFix`、`rollbackNoteStockFix` 之 `opt.at` 與 `applyNoteStockFix` 同一判準——須為帶時差之時刻字串,不合即拋、先於任何讀寫。`readNoteStockLedger` 給了 `since` 而帳內有時刻無法解析之列者改為拋並指名該列(修前略過該列);要略過者給 `allowBad: true`。
+- **`syncNoteHolds` 只結案而不登錄時亦驗 `nowIso`**(1.0.102 之後之版本):須為帶時差之時刻字串,不合即拋、先於任何寫入。
+- **取件與預篩確認之先後依時刻比較**(1.0.102 之後之版本):收錄時刻、預篩時刻以所指之時刻比先後,不依字面;時差寫法不一者之次序可能改變。收錄時刻缺或無法解析者排在同層之最後,預篩時刻缺或無法解析者最先確認。
+- **摘要每輪只列出一次筆記集合**(1.0.102 之後之版本):概念詞彙表與既有概念以本輪首次需要時之全部筆記加上本段其後之寫入為準;同一輪內他處(人工同步、匯入、另一行程)新增或改寫者,下一輪才見於詞彙表(修前每批各讀一次)。
+  - `tap`、`chain`、`sink` 另行增、改、刪筆記者,以 `ctx.deps.stores.notes` 之 `insertNew`、`patch`、`replace`、`del` 為之,其後各批之詞彙表即反映;經 `raw` 或自持之集合者,同他處之寫入。落地本篇之筆記不在此限:本輪之列表沒有該篇者,隨即重讀。
+  - 文件是否已有筆記:本輪之列表、同 id 之記錄、該文件之 `noteSlug` 任一指得到而屬該文件者即是,皆取當下之記錄。他處於同一輪內為文件新增筆記而尚未寫回其 `noteSlug`,或把既有筆記改屬該文件者,下一輪才認得。
+- **判定小組之回覆**(1.0.102 之後之版本;忠實性覆核、預篩確認與其評分):項編號只收整數之數字(修前亦收整數字串),理由只收字串。不採之項視為缺票,依既有之缺票處置。新增匯出 `votesByIndexOf`、`verdictFieldsOf`、`VERDICT_MIN_REASON`(§9)。
+- **須搭配 w-knowledge-capture 1.0.112 以上**(1.0.102 之後之版本)。
 - **生效之詞彙表只有一份**(1.0.101 之後之版本;§6):注入 `cfg.domains` 者,同步、存量處置、符合度掃描與 `info().vocab` 改用該 domain 之 `vocab`(修前用 `cfg.data.vocab`,未給即內建預設,納入閘收下之筆記會被同步與掃描判為不合格)。
   - `cfg.data.vocab` 與注入之 domain 之 `vocab` 內容不同,或注入之各 domain 之間不同者,建構時拋錯並列出不同之鍵(修前不報錯)。
   - 使用端:兩處交同一份詞彙表,或只由 domain 給、不給 `cfg.data.vocab`。內容相同者不受影響(鍵序不計)。

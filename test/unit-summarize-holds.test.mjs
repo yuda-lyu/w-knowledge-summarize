@@ -239,7 +239,7 @@ describe('unit-summarize-holds', function() {
             assert.equal((await holds.get('doc:d1:SS2')).deadline, new Date(Date.parse(NOW) + 30 * 86400_000).toISOString())
         })
 
-        it('syncNoteHolds:合格者之結案先於不合格(或未能判定)者之登錄 → 起點不合時全部不寫;只有結案之呼叫不解讀起點', async () => {
+        it('syncNoteHolds:合格者之結案先於不合格(或未能判定)者之登錄 → 起點不合時全部不寫;只有結案之呼叫亦驗其時刻', async () => {
             const holds = memStore()
             const note = { id: 'n1', title: '甲', file: 'n1.md' }
             await syncNoteHolds(holds, note, [{ std: 'SS2', status: 'violation', detail: 'a' }], { nowIso: NOW })
@@ -260,8 +260,12 @@ describe('unit-summarize-holds', function() {
             const copy = memStore(await holds.select())
             assert.deepEqual(await syncNoteHolds(copy, note, [{ std: 'SS2', status: 'pass' }, { std: 'SS6', status: 'violation', detail: 'b' }], once), { held: ['SS6'], resolved: ['SS2'] })
             assert.deepEqual([reads, (await copy.get('note:n1:SS2')).resolvedAt, (await copy.get('note:n1:SS6')).at], [1, NOW, NOW])
-            // 非閘門標準之不合格不登錄 → 不需起點
-            assert.deepEqual(await syncNoteHolds(holds, note, [{ std: 'SS9', status: 'violation' }, { std: 'SS2', status: 'pass' }], { nowIso: 'T0' }), { held: [], resolved: ['SS2'] })
+            // 非閘門標準之不合格不登錄,只結案:結案時刻同判準——不合者拋出而待判不改寫
+            const closeOnly = [{ std: 'SS9', status: 'violation' }, { std: 'SS2', status: 'pass' }]
+            await assert.rejects(() => syncNoteHolds(holds, note, closeOnly, { nowIso: 'T0' }), /must be a time string with timezone/)
+            assert.equal(await dump(holds), before)
+            assert.deepEqual(await syncNoteHolds(holds, note, closeOnly, { nowIso: NOW }), { held: [], resolved: ['SS2'] })
+            assert.equal((await holds.get('note:n1:SS2')).resolvedAt, NOW)
         })
     })
 })

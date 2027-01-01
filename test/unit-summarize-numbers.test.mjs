@@ -51,6 +51,17 @@ describe('數字紮根(SS4)', () => {
         assert.equal(N.outputNumbers('1.5 萬億')[0].abs, 1.5e12)
     })
 
+    // STD-02:單位之後界只對英文字母單位有效
+    it('英文字母單位之後緊接字母者不是該單位(12 months 不是 12 m);中文與符號單位之後緊接字母者照算', () => {
+        const raws = (t) => N.outputNumbers(t).map((o) => o.raw)
+        for (const [text, want] of [
+            ['工期 12 months', ['12']], ['重 20 kg', ['20']], ['共 12 bits', ['12']], ['工期 5 months', []],
+            ['共 12 m', ['12 m']], ['共 20 k,', ['20 k']], ['營收 3 billion', ['3 billion']],
+            ['售價 3 萬USD', ['3 萬']], ['成長 5%YoY', ['5%']], ['為期 3 年Q1', ['3 年']],
+        ]) assert.deepEqual(raws(text), want, text)
+        assert.deepEqual([...N.numberSet('工期 12 months,售價 3 萬USD')], ['12', '30000'])
+    })
+
     // STD-02:百分比、基點同一原則
     it('百分比與基點不得只憑尾數:原文只有「30 家」「3000 家」者「30%」未紮根;「50 家」不支持「50 個基點」', () => {
         run([

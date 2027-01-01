@@ -338,6 +338,67 @@ describe('unit-summarize-object', function() {
         })
     })
 
+    // ══════════════════════════ 預篩之開關:設定 × 選項 ══════════════════════════
+    describe('預篩之開關以有效值判(opt.triage.enabled 給了布林者從其給,否則依設定;同 summarizeFeaturesOnOf):預篩執行時摘要只取已放行者', function() {
+
+        /**
+         * 兩篇待處理文件跑一輪:預篩只答第一篇(放行),第二篇未答而仍無預篩結果;摘要對收到之每篇判非知識(轉 skip)
+         *
+         * @param {Boolean} setting 輸入設定之開關(summarize.triage.enabled)
+         * @param {Object} opt 輸入物件之 opt(triage、summarize)
+         * @returns {Promise} 回傳 Promise,resolve 回傳 { triaged:預篩是否執行, taken:摘要處理之文件 id }
+         */
+        const runOnce = async (setting, opt) => {
+            let triaged = false
+            const mkDoc = (id, at) => ({ id, status: 'raw', title: id, text: 'x'.repeat(50), url: `https://e.com/${id}`, sourceName: 's', sourceTier: 1, collectedAt: at })
+            const deps = mkDeps({
+                settings: resolveSummarizeSettings({ summarize: { triage: { enabled: setting, rounds: 1 } } }), // 一輪:未答者不因試滿次數而放行
+                stores: { docs: memStore([mkDoc('d1', '2026-01-01T00:00:00Z'), mkDoc('d2', '2026-01-02T00:00:00Z')]), notes: memStore(), frontier: memStore(), holds: memStore() },
+            })
+            const callAI = async (p) => {
+                const isTriage = /的預篩器。以下 \d+ 篇/.test(p)
+                triaged ||= isTriage
+                const n = (p.match(/^--- 第\d+篇 ---$/gm) || []).length
+                const d1 = /^(\d+)\. 【d1】/m.exec(p)
+                return { ok: true, data: isTriage ? (d1 ? [{ index: Number(d1[1]), relevant: true }] : []) : Array.from({ length: n }, (_, i) => ({ index: i + 1, relevant: false, reason: '與主題無關' })), error: '', skipped: false, attempts: 1 }
+            }
+            const r = await createSummarizeObject({ callAI, ...opt }).run(bagCtx(deps))
+            const taken = (await deps.stores.docs.select()).filter((d) => d.status === 'skip').map((d) => d.id)
+            assert.equal(r.detail.summarize.detail.processed, taken.length)
+            return { triaged, taken }
+        }
+
+        it('設定開、選項開 → 預篩執行;未有預篩結果者不摘要', async () => {
+            assert.deepEqual(await runOnce(true, { triage: { enabled: true } }), { triaged: true, taken: ['d1'] })
+        })
+
+        it('設定開、選項關 → 預篩不執行;摘要不要求已放行', async () => {
+            assert.deepEqual(await runOnce(true, { triage: { enabled: false } }), { triaged: false, taken: ['d1', 'd2'] })
+        })
+
+        it('設定關、選項開 → 預篩執行;未有預篩結果者不摘要', async () => {
+            assert.deepEqual(await runOnce(false, { triage: { enabled: true } }), { triaged: true, taken: ['d1'] })
+        })
+
+        it('設定關、選項關 → 預篩不執行;摘要不要求已放行', async () => {
+            assert.deepEqual(await runOnce(false, { triage: { enabled: false } }), { triaged: false, taken: ['d1', 'd2'] })
+        })
+
+        it('選項未給(opt.triage 未給、或其 enabled 為 undefined、null)→ 依設定;摘要明給 requireTriage(布林)者從其給,為 undefined、null 者視為未給', async () => {
+            for (const opt of [{}, { triage: {} }, { triage: { enabled: undefined } }, { triage: { enabled: null } }]) {
+                assert.deepEqual(await runOnce(true, opt), { triaged: true, taken: ['d1'] }, JSON.stringify(opt))
+                assert.deepEqual(await runOnce(false, opt), { triaged: false, taken: ['d1', 'd2'] }, JSON.stringify(opt))
+            }
+            assert.deepEqual(await runOnce(false, { triage: { enabled: true }, summarize: { requireTriage: false } }), { triaged: true, taken: ['d1', 'd2'] })
+            assert.deepEqual(await runOnce(true, { triage: { enabled: false }, summarize: { requireTriage: true } }), { triaged: false, taken: [] })
+            assert.deepEqual(await runOnce(false, { triage: { enabled: true }, requireTriage: false }), { triaged: true, taken: ['d1', 'd2'] }, '平鋪之 requireTriage 同')
+            for (const none of [undefined, null]) {
+                assert.deepEqual(await runOnce(false, { triage: { enabled: true }, summarize: { requireTriage: none } }), { triaged: true, taken: ['d1'] }, String(none))
+                assert.deepEqual(await runOnce(true, { triage: { enabled: false }, summarize: { requireTriage: none } }), { triaged: false, taken: ['d1', 'd2'] }, String(none))
+            }
+        })
+    })
+
     // ══════════════════════════ 固定格式摘要 ══════════════════════════
     describe('固定格式摘要(summarizeSummaryOf)與通用摘要', function() {
 
@@ -361,6 +422,26 @@ describe('unit-summarize-object', function() {
 
         it('缺 summarize 之 detail(或 reports 非物件)→ 回空字串,由 summaryOf 退用通用摘要', () => {
             for (const bad of [undefined, null, 'x', 5, {}, { triage: { detail: { processed: 1 } } }, { summarize: { stats: {} } }]) assert.equal(summarizeSummaryOf(bad), '', JSON.stringify(bad))
+        })
+
+        it('摘要子階段之 detail 沒有處理篇數(停用、中止而未開工、自寫子階段不給)→ 回空字串;有處理篇數者照固定格式(0 篇亦是)', () => {
+            const stats = { in: 0, out: 0, skip: 0, fail: 0, aiCalls: 0 }
+            for (const detail of [{ disabled: true }, { aborted: true }, {}, { processed: undefined }, { processed: null }, { processed: NaN }, { processed: '3' }]) {
+                assert.equal(summarizeSummaryOf({ summarize: { stats, detail } }), '', JSON.stringify(detail))
+            }
+            assert.equal(summarizeSummaryOf({ summarize: { stats, detail: { processed: 0, notes: 0, skipped: 0, explore: 0, aborted: true } } }), '處理 0、新知識 0、略過 0、線索 0（AI 0 次）')
+        })
+
+        it('停用摘要子階段(opt.summarize.enabled:false,或平鋪之 enabled:false)→ 物件之摘要列為通用摘要,列出各子階段之合計', async () => {
+            const row = { ...doc('s1'), collectedAt: '2026-09-01T00:00:00Z' }
+            for (const off of [{ summarize: { enabled: false } }, { enabled: false }]) {
+                const docs = memStore([row])
+                const callAI = async () => ({ ok: true, data: [{ index: 1, relevant: true }], providerId: 'p1' })
+                const d = { ...deps(docs, memStore(), `${TMP}/obj-off`), settings: resolveSummarizeSettings({}), dirs: { notes: `${TMP}/obj-off`, state: `${TMP}/obj-off-state` } }
+                const rep = await createSummarizeObject({ callAI, ...off }).run(bagCtx({ ...d, domains: { ...d.domains, triage: createTriageDomain({}), retag: createRetagDomain({}) } }))
+                assert.equal((await docs.get('s1')).triage, 'relevant', '其餘子階段照跑')
+                assert.equal(rep.summary, '4/4 段完成（in 1、out 1、fail 0）', JSON.stringify(off))
+            }
         })
 
         it('第一段「處理 N、新知識 N、略過 N、線索 N（AI N 次）」恆在;各附加段只在其計數 >0 時附上,依序附於句尾(全開之全文逐字)', () => {

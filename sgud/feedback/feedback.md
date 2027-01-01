@@ -29,3 +29,10 @@
 | 2026-12-31 | 自有套件 | w-knowledge-relate | #23 `openRunOf`、`rowKeyOf` 以子路徑取自本套件，該檔現只轉出抓取套件之同名函數；`nextSeqOf` 仍為自寫，而抓取套件之寫列器已自行接續同一時刻之序號。建議改自抓取套件取用，之後本套件之轉出檔即可移除 | 關聯套件 `src/core/summarizePackage.mjs`、`src/standards/stockFix.mjs` 之 `nextSeqOf`；抓取套件 `src/core/stores/stockLedger.mjs` 檔頭 |
 | 2026-12-31 | 自有套件 | w-knowledge-capture | #24 `byRetryTierFifo` 沒有末位鍵：試滿次數、來源層級、收錄時刻皆同者，次序隨集合之列出順序而變，取前 N 篇之結果因此不定。本套件於外層加 `id` 為末位鍵（`poolOrderOf`），補全文段仍有此情形；建議移入該函數 | 抓取套件 `src/core/stores/docPolicy.mjs` 之 `byRetryTierFifo`、`src/stages/detailFetchStage.mjs`；本套件 `src/stores/docStatus.mjs` |
 | 2026-12-31 | 自有套件 | w-knowledge-extract | #25 本套件測試之領域字樣已改中立詞，唯 `test/tools/quantRule.mjs` 未改：下游測試以子路徑取用並斷言其字樣，須與下游同一輪改 | `test/tools/quantRule.mjs`；提煉套件 `test/tools/summarizeForTest.mjs` |
+| 2027-01-02 | 處置結果 | w-knowledge-summarize | #26 承接 2026-11-11「`reserveFnOf` 與抓取套件之 `stageReserveFnOf` 語意相同」：完成。三段改取抓取套件之同一份，`reserveFnOf` 與其檔已刪，README〈Breaking changes〉已載 | SUM-14；`test/unit-summarize-reserve-gate.test.mjs` |
+| 2027-01-02 | 處置結果 | w-knowledge-capture | #27 承接 2026-12-04「處置時刻取得並驗，各下游各寫一段」：抓取套件 1.0.112 之 `stockAtOf` 已驗 `opt.at` 與時鐘值，本套件之套用、預演、回退改取同一份並刪自寫之檢核 | `src/standards/stockFix.mjs`；`test/unit-summarize-stockfix.test.mjs` |
+| 2027-01-02 | 處置結果 | w-knowledge-capture | #28 承接 #24「`byRetryTierFifo` 沒有末位鍵」：抓取套件已以 id 為末位鍵，本套件外層所加者已刪 | `src/stores/docStatus.mjs`；`test/unit-summarize-time-order.test.mjs` |
+| 2027-01-02 | 處置結果 | w-knowledge-extract | #29 承接 #25「`test/tools/quantRule.mjs` 未改」：本套件一側完成（改中立詞，與 `neutralRule.mjs` 同一份）；提煉套件之測試斷言舊字樣者須於其改版時同改 | `test/tools/quantRule.mjs` |
+| 2027-01-02 | 自有套件 | w-knowledge-relate、w-knowledge-extract | #30 判定小組一席回覆之讀法已為公開之一份（`votesByIndexOf`、`verdictFieldsOf`、`VERDICT_MIN_REASON`）；建議關聯之 `seatVotesOf`、提煉之 `votesByIndexOf` 改取本套件者並刪自寫。提煉之理由另經其進料清洗者，於 `voteOf` 內自行再套 | `src/core/standards/panelVotes.mjs`；README §9 |
+| 2027-01-02 | 處置結果 | w-knowledge-relate、w-knowledge-extract | #31 承接 #30:採納。提煉套件於下一輪改取本套件之讀法;關聯套件之 `seatVotesOf` 於其下一輪改取 | 主控裁定 |
+| 2027-01-02 | 處置結果 | w-knowledge-summarize | #32 SUM-24 之已知限制(他處於同一輪內新增筆記而尚未回鏈者另建一篇)接受:本段以外只有 `ingestNotes` 新增筆記,且寫入後立即回鏈 | 主控裁定;`src/ops/ingestNotes.mjs` |

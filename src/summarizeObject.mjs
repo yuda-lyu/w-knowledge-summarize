@@ -18,6 +18,7 @@
 // 【平鋪 tap 與子階段 tap 合併而非覆蓋】呼叫端可能同時給平鋪之 tap 與 opt.summarize.tap(兩方各自組 opt 時);二擇一會使其一靜默失效,
 //   故以 mergeTaps 合併(同錨點 before／after 串接,雙方皆 replace 即拋錯)。
 
+import isbol from 'wsemi/src/isbol.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
 import { subOpt, stageFields, runSubStages, summaryOf, objectReport, checkStageConfig } from './core/capturePackage.mjs'
 import { strictReader } from './core/strictOpts.mjs'
@@ -64,7 +65,8 @@ export const SUMMARIZE_SHARED_KEYS = Object.freeze(['callAI', 'parallel', 'statu
  *   被第二席推翻或兩席不一致而放行者見此段)
  *
  * @param {Object} reports 輸入子階段名 → report 之對照物件
- * @returns {String} 回傳摘要字串；缺 summarize 之 detail(或 reports 非物件)時回 ''(由 summaryOf 退用通用摘要)
+ * @returns {String} 回傳摘要字串；reports 非物件、缺 summarize 之 detail,或其 detail 沒有處理篇數(摘要子階段停用、整組中止而未開工、自寫者不給)時回 ''
+ *   (由 summaryOf 退用通用摘要)
  * @example
  * let reports = {
  *     triage: { stats: { aiCalls: 1 }, detail: { processed: 4, relevant: 2, materialRefetch: 0 } },
@@ -84,7 +86,7 @@ export function summarizeSummaryOf(reports) {
     const t = reports.triage?.detail
     const g = reports.retag?.detail
     const sy = reports.sync?.detail
-    if (!e) return ''
+    if (!Number.isFinite(e?.processed)) return ''
     const tm = (t?.materialRefetch || 0) + (e.materialRefetch || 0)
     // 預篩攔下之第二席確認(SS5):本輪經確認之篇數(四種去處之和)
     const cn = (t?.confirmed || 0) + (t?.overturned || 0) + (t?.confirmUndetermined || 0) + (t?.confirmRetry || 0)
@@ -114,8 +116,8 @@ export function summarizeSummaryOf(reports) {
  *
  * @param {Object} [opt={}] 輸入設定物件；摘要子階段之 opts 亦可直接平鋪於 opt(見檔頭)
  * @param {Array} [opt.stages] 輸入整組重排之子階段陣列(非空，元素 { name, run(ctx) }，名稱不重複；判準同 cfg.stages)，給了即取代 triage／summarize／retag／sync 四個內建子階段(四者之 opt 與平鋪之子階段選項即不起作用,仍於建構時驗)
- * @param {Object} [opt.triage] 輸入透傳給 stageTriage 之 opt(與平鋪之 SUMMARIZE_SHARED_KEYS 合併，triage 優先)；enabled:false 時摘要自動
- *   requireTriage:false(摘要明給 requireTriage 者從其給)；reserveMs 為保留給後段之時間(扣保留後剩餘不足一次呼叫即不開工),未給取每輪依賴之 deps.reserveMs
+ * @param {Object} [opt.triage] 輸入透傳給 stageTriage 之 opt(與平鋪之 SUMMARIZE_SHARED_KEYS 合併，triage 優先)；enabled 給了布林者,摘要是否只取
+ *   已放行者亦從之(未給者兩段皆依設定 summarize.triage.enabled;摘要明給 requireTriage 者從其給)；reserveMs 為保留給後段之時間(扣保留後剩餘不足一次呼叫即不開工),未給取每輪依賴之 deps.reserveMs
  * @param {Object} [opt.summarize] 輸入透傳給 stageSummarize 之 opt(與平鋪 opts 合併，opt.summarize 優先；tap 則與平鋪之 tap 合併)；reserveMs 同預篩
  * @param {Object} [opt.retag] 輸入透傳給 stageRetag 之 opt(enabled:false 即停用重標;reserveMs 為保留給後段之時間,未給取每輪依賴之 deps.reserveMs)
  * @param {Object} [opt.sync] 輸入透傳給 stageSync 之 opt(enabled:false 即停用內容變更偵測)
@@ -146,8 +148,9 @@ export function createSummarizeObject(opt = {}) {
         if (opt[k] !== undefined) shared[k] = opt[k]
     }
     const summarizeOpt = subOpt(opt, ownOpt, 'summarize.summarize')
-    // 以 opt.triage.enabled:false 停用預篩者,摘要自動不要求「已放行」(設定之預篩開關仍為開時,否則永遠取不到件);摘要明給 requireTriage 者從其給
-    if (triageOpt?.enabled === false && summarizeOpt.requireTriage === undefined) summarizeOpt.requireTriage = false
+    // 摘要是否只取已放行者,依預篩之有效開關(同 summarizeFeaturesOnOf):opt.triage.enabled 給了布林者以其為準,未給者由摘要段依設定判——
+    //   兩處不一致時,停用預篩而仍要求已放行者永遠取不到件,啟用預篩而不要求者連未經預篩之文件也摘要;摘要明給 requireTriage 者從其給
+    if (isbol(triageOpt?.enabled) && (summarizeOpt.requireTriage ?? null) === null) summarizeOpt.requireTriage = triageOpt.enabled
     //   opt.stages 給了者,內建子階段與其 opt 不起作用而仍照建:給錯者一樣於建構時拋
     const builtin = [
         stageTriage({ ...shared, ...(triageOpt || {}) }),

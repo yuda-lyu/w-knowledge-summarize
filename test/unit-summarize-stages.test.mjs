@@ -319,8 +319,9 @@ describe('unit-summarize-stages', function() {
 
         it('poolOrderOf:試過次數 → 來源層級 → 收錄時刻 → id;任何輸入順序得同一結果', () => {
             const rows = [
-                ...ids.map((id) => ({ id, sourceTier: 1, collectedAt: '2026-06-02' })),
-                { id: 'a-late', sourceTier: 1, collectedAt: '2026-06-03' }, { id: 'a-tier2', sourceTier: 2, collectedAt: '2026-06-01' }, { id: 'a-tried', triageTries: 1, sourceTier: 1, collectedAt: '2026-06-01' },
+                ...ids.map((id) => ({ id, sourceTier: 1, collectedAt: '2026-06-02T00:00:00+08:00' })),
+                { id: 'a-late', sourceTier: 1, collectedAt: '2026-06-03T00:00:00+08:00' }, { id: 'a-tier2', sourceTier: 2, collectedAt: '2026-06-01T00:00:00+08:00' },
+                { id: 'a-tried', triageTries: 1, sourceTier: 1, collectedAt: '2026-06-01T00:00:00+08:00' },
             ]
             const want = [...ids, 'a-late', 'a-tier2', 'a-tried']
             for (let seed = 1; seed <= 30; seed++) assert.deepEqual(shuffled(rows, seed).sort(poolOrderOf('triageTries')).map((x) => x.id), want, `seed ${seed}`)
@@ -330,7 +331,7 @@ describe('unit-summarize-stages', function() {
             for (let seed = 1; seed <= 6; seed++) {
                 const picked = { triage: [], summarize: [], confirm: [] }
                 const settings = resolveSummarizeSettings({ summarize: { triage: { enabled: true }, standards: { triageConfirm: { enabled: false } } } })
-                const depsOf = (extra) => ({ stores: { docs: memStore(shuffled(ids.map((id) => ({ id, status: 'raw', title: id, text: 'x', collectedAt: '2026-06-01', ...extra })), seed)), notes: memStore(), frontier: memStore() }, clock, settings })
+                const depsOf = (extra) => ({ stores: { docs: memStore(shuffled(ids.map((id) => ({ id, status: 'raw', title: id, text: 'x', collectedAt: '2026-06-01T00:00:00+08:00', ...extra })), seed)), notes: memStore(), frontier: memStore() }, clock, settings })
                 const buildPrompt = (k) => async (batch) => {
                     picked[k].push(...batch.map((d) => d.id))
                     return 'p'
@@ -338,7 +339,7 @@ describe('unit-summarize-stages', function() {
                 await stageTriage({ domain: { buildPrompt: buildPrompt('triage'), isValidItem, reasonOf: () => '' }, docsPerBatch: 3, parallel: 1, rounds: 1, callAI: async () => ({ ok: true, data: [1, 2, 3].map((index) => ({ index, relevant: true })) }) }).run({ deps: depsOf({}), log })
                 await stageSummarize({ domain: { buildPrompt: buildPrompt('summarize'), isValidItem: () => true }, docsPerBatch: 3, parallel: 1, rounds: 1, callAI: async () => ({ ok: true, data: [1, 2, 3].map((index) => ({ index, relevant: false, reason: 'x' })) }) }).run({ deps: depsOf({ triage: 'relevant' }), log })
                 const confirmSettings = resolveSummarizeSettings({ summarize: { triage: { enabled: true }, standards: { triageConfirm: { enabled: true, ai: { first: { use: 'cf' } } } } } })
-                const deps = { ...depsOf({ triage: 'reject-pending', triagedAt: '2026-10-01', triageRejectBy: 'p0', triageRejectReason: '無關' }), settings: confirmSettings }
+                const deps = { ...depsOf({ triage: 'reject-pending', triagedAt: '2026-10-01T00:00:00+08:00', triageRejectBy: 'p0', triageRejectReason: '無關' }), settings: confirmSettings }
                 await stageTriage({ domain: { buildPrompt: async () => 'p', isValidItem, reasonOf: () => '無關' }, docsPerBatch: 3, parallel: 1, rounds: 1, callAI: async (p, c, o) => (o?.segment === 'triageConfirm' ? { ok: true, providerId: 'p-cf', data: [1, 2, 3].map((index) => ({ index, relevant: false })) } : assert.fail('不應預篩')) }).run({ deps, log })
                 picked.confirm = (await deps.stores.docs.select()).filter((d) => d.status === 'skip').map((d) => d.id).sort()
                 const want = ids.slice(0, 3)
@@ -346,11 +347,11 @@ describe('unit-summarize-stages', function() {
             }
         })
 
-        it('試過次數少者先取,即使收錄較晚;預篩確認:沒有判定時刻者先取,其餘依判定時刻', async () => {
+        it('試過次數少者先取,即使收錄較晚;預篩確認:沒有判定時刻者先取,其餘依判定時刻(以時刻比較,時區表示可不同)', async () => {
             const confirmCfg = { enabled: true, ai: { first: { use: 'cf' } } }
             for (const flip of [false, true]) {
                 const depsOf = (rows, triageConfirm = { enabled: false }) => ({
-                    stores: { docs: memStore((flip ? [...rows].reverse() : rows).map((d) => ({ status: 'raw', title: d.id, text: 'x', collectedAt: '2026-06-01', ...d }))), notes: memStore(), frontier: memStore() },
+                    stores: { docs: memStore((flip ? [...rows].reverse() : rows).map((d) => ({ status: 'raw', title: d.id, text: 'x', collectedAt: '2026-06-01T00:00:00+08:00', ...d }))), notes: memStore(), frontier: memStore() },
                     clock,
                     settings: resolveSummarizeSettings({ summarize: { triage: { enabled: true }, standards: { triageConfirm } } }),
                 })
@@ -360,10 +361,16 @@ describe('unit-summarize-stages', function() {
                     return 'p'
                 }
                 const one = { docsPerBatch: 1, parallel: 1, rounds: 1 }
-                await stageTriage({ domain: { buildPrompt, isValidItem, reasonOf: () => '' }, ...one, callAI: async () => ({ ok: true, data: [{ index: 1, relevant: true }] }) }).run({ deps: depsOf([{ id: 'a', triageTries: 1 }, { id: 'b', collectedAt: '2026-06-09' }]), log })
-                await stageSummarize({ domain: { buildPrompt, isValidItem: () => true }, ...one, callAI: async () => ({ ok: true, data: [{ index: 1, relevant: false, reason: 'x' }] }) }).run({ deps: depsOf([{ id: 'a', triage: 'relevant', summarizeTries: 1 }, { id: 'b', triage: 'relevant', collectedAt: '2026-06-09' }]), log })
+                await stageTriage({ domain: { buildPrompt, isValidItem, reasonOf: () => '' }, ...one, callAI: async () => ({ ok: true, data: [{ index: 1, relevant: true }] }) }).run({ deps: depsOf([{ id: 'a', triageTries: 1 }, { id: 'b', collectedAt: '2026-06-09T00:00:00+08:00' }]), log })
+                await stageSummarize({ domain: { buildPrompt, isValidItem: () => true }, ...one, callAI: async () => ({ ok: true, data: [{ index: 1, relevant: false, reason: 'x' }] }) }).run({ deps: depsOf([{ id: 'a', triage: 'relevant', summarizeTries: 1 }, { id: 'b', triage: 'relevant', collectedAt: '2026-06-09T00:00:00+08:00' }]), log })
                 assert.deepEqual(picked, ['b', 'b'], `flip ${flip}`)
-                for (const [first, second, want] of [[undefined, '2026-10-01', 'z'], ['2026-10-02', '2026-10-01', 'a']]) {
+                // 末兩列:00:30Z(+08:00 之 08:30)早於 01:00Z,字面之序相反
+                for (const [first, second, want] of [
+                    [undefined, '2026-10-01T00:00:00+08:00', 'z'],
+                    ['2026-10-02T00:00:00+08:00', '2026-10-01T00:00:00+08:00', 'a'],
+                    ['2026-10-01T08:30:00+08:00', '2026-10-01T01:00:00Z', 'z'],
+                    ['2026-10-01T01:00:00Z', '2026-10-01T08:30:00+08:00', 'a'],
+                ]) {
                     const pend = { triage: 'reject-pending', triageRejectBy: 'p0', triageRejectReason: '無關' }
                     const deps = depsOf([{ id: 'z', ...pend, ...(first ? { triagedAt: first } : {}) }, { id: 'a', ...pend, triagedAt: second }], confirmCfg)
                     await stageTriage({ domain: { buildPrompt: async () => 'p', isValidItem, reasonOf: () => '無關' }, ...one, callAI: async (p, c, o) => (o?.segment === 'triageConfirm' ? { ok: true, providerId: 'p-cf', data: [{ index: 1, relevant: false }] } : assert.fail('不應預篩')) }).run({ deps, log })
@@ -565,6 +572,20 @@ describe('unit-summarize-stages', function() {
                 assert.ok(logger.lines.some((l) => /^WARN 摘要：\[A\] 逐項鏈異常：.*ENOSPC（第 \d+ 次；程式或寫入問題，不標終態，修復後重做）/.test(l)), logger.lines.join('\n'))
                 assert.equal(r.stats.aiCalls, 1, '零進度守門:第 2 輪不開工')
             }
+        })
+
+        it('摘要之逐項鏈有環寫法不合(重複呼叫 next)→ 落帳之原因指名鏈與該環', async () => {
+            const docs = memStore([{ id: 'a', status: 'raw', title: 'A', collectedAt: '2026-06-01' }])
+            const deps = { stores: { docs, notes: memStore(), frontier: memStore() }, clock, settings: resolveSummarizeSettings({ summarize: { triage: { enabled: false } } }) }
+            const twice = defineMw({
+                name: 'twice',
+                handle: async (msg, ctx, next) => {
+                    await next(msg)
+                    return next(msg)
+                },
+            })
+            await stageSummarize({ domain: { buildPrompt: async () => 'p', isValidItem: () => true }, chain: [twice], docsPerBatch: 1, parallel: 1, rounds: 1, callAI: async () => ({ ok: true, data: [{ index: 1, relevant: true, title: 'A', summary: 's', key_points: ['k'], concepts: ['c', 'd'] }] }) }).run({ deps, log: recLog() })
+            assert.match((await docs.get('a')).lastError, /^逐項鏈異常：.*鏈\[summarize\.summarize\] 之 mw\[twice\] 重複呼叫 next/)
         })
 
         it('摘要：只取已預篩者而 raw 池無任何預篩結果 → WARN 指出預篩段停用或未執行(此前無聲、巡檢歸因容量不足)', async () => {

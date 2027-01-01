@@ -268,6 +268,7 @@ export const SUMMARIZE_STANDARDS = Object.freeze([
         enforcedAt: [
             'standards/faithCheck.mjs:runFaithCheck',
             'standards/faithCheck.mjs:checkFaithVerdictOf',
+            'core/standards/panelVotes.mjs:votesByIndexOf',
             'core/standards/panelRun.mjs:runPanelPage',
             'core/standards/panel.mjs:decidePanel',
             'domain/noteDomain.mjs:createSummarizeDomain',

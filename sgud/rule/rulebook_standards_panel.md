@@ -24,7 +24,11 @@
 - **STD-16 筆記忠實性覆核(SS14)**(`src/standards/faithCheck.mjs`、`src/stages/noteStage.mjs`;`src/core/stages/aiBatchStage.mjs` 選填 `reviewItems`／`onReviewRejected`;越界例由詞彙表 `guide.faith` 給回;`summarize.standards.faithCheck.enabled`,套件預設 false):
   - 時機:摘要批次回來、項目過確定性納入閘(`gateNoteItem`)之後、寫筆記之前,同一批合格項一次交判定小組(席位 `summarize.standards.faithCheck.ai`;first、second 必填);材料＝送給摘要 AI 之材料(與 SS4 同一 `sourceOf`);受檢文字＝`faithNoteText`(內容欄;概念、分類、線索不受檢)。
   - 裁決:faithful｜unfaithful(理由 ≥10 字,指出哪一欄與原文何處不符)｜unsure;判準:無據之結論、否定與方向、條件遺失而寫成普遍、證據等級誇大(數字紮根由 SS4)。
-  - 項編號:先判型別再轉數字——`seatFaithVotesOf` 收整數與整數字串(`iseint` 通過才 `Number`);逕以 `Number` 轉者,`true`、`[1]`、`'0x1'` 皆成 1,會與正確之票併成同編號矛盾而作廢。評分之缺票原因(`bench/summarizeBench` 之 `faithMissingOf`)同一收受。盤點:`git grep -nE "Number\([a-z]+\??\.index\)" -- src` → 2 處(`standards/faithCheck`、`bench/summarizeBench`),皆於同一行或前一行先經 `iseint`。測試:`unit-summarize-standards`〈seatFaithVotesOf:編號收整數與整數字串〉、`unit-summarize-bench`〈忠實性〉。
+  - **一席回覆之讀法(各判定小組共用之一份;2027-01-02)**:一律經 `core/standards/panelVotes`(公開)之 `votesByIndexOf(items, { voteOf, seen?, same? })`:①項編號只收整數之數字,字串、布林、陣列、小數之項不採(寬鬆轉為數字者會與正確之票併成同編號矛盾而作廢);②只收本席所見之項;③同編號而兩票不同者作廢為缺票,其後再有相同之票亦不恢復;不合格之票與有效之票亦算不同;④裁決值與理由以 `verdictFieldsOf` 讀,只收字串。標準各自之差異(合法之裁決值、理由要件、兩票何時算相同)由呼叫端給。
+    - 站點全集:`standards/faithCheck.seatFaithVotesOf`(SS14)、`stages/triageStage` 之預篩確認(SS5;不合形狀之項先濾掉,同預篩席)——已套。評分之缺票原因(`bench/summarizeBench` 之 `faithMissingOf`)以同一收受判定。欄位修補之回覆(`standards/noteRepair.applyRepairs`)不是票,仍收整數字串。
+    - 下游(關聯、提煉)之讀票以此件取代自寫者。
+    - 盤點:`git grep --untracked -nE "votesByIndexOf\(" -- src` → JSDoc 與定義以外 2 處(`standards/faithCheck`、`stages/triageStage`);`git grep --untracked -nE "Number\([a-z]+\??\.index\)" -- src` → 0。
+    - 測試:`unit-summarize-panel-votes`(V1～V7)、`unit-summarize-standards`〈seatFaithVotesOf〉、`unit-summarize-bench`〈忠實性〉、`unit-summarize-stages`〈預篩確認〉。
   - 處置:忠實 → 照寫(其既有 SS14 待判結案);不忠實 → 不寫、`summarizeTries`＋1、`stdFeedback`「筆記不忠實於原文：…」、記產出者供應者(同 SS4 路徑,逾 maxTries → summarize-failed、原文已另存);判不了 → 不寫、待判(物件 doc,首次 pipeline:文件留 raw 下輪重摘重判;同鍵仍未結再判不了 → user＋文件 `faithHold`,選池排除);使用者 `requestRetry` → 解除排除再判;`waiveHold` → `faithWaived`,下輪不經覆核照寫;缺票／同一供應者 → `faithTries`＋1(不動 summarizeTries),逾 `summarize.standards.faithCheck.maxTries`(3)同判不了。覆核中止(預算／額度)→ 本批不寫、不記 tries(`aiBatchStage` 檔頭⑨)。
   - 計數(detail,開啟時):faithChecked／Rejected／Held／Retry／Calls／Resolved／Waived;摘要句「｜忠實性覆核 N 篇（不忠實 a、待判 b、重試 c）」。
   - 不忠實之終態:逾 maxTries 轉 summarize-failed 者另登錄 SS14 待判(user;`reviveFailedDocs` 重開或 `waiveHold`)——每次不忠實不登錄(否則下一次判不了會被當成「再判不了」直接轉使用者)。

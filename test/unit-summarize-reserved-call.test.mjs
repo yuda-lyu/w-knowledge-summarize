@@ -10,7 +10,7 @@
 //   W5 忠實性覆核之執行器:第一席同步拋出 → 第二席不被呼叫(包裝不得為 async)
 //   W6 接縫(不用替身:真調度層＝抓取套件 createAiAdapter＋w-dispatch-ai,AI 為本機假 OpenAI 相容伺服器):主席失敗後,扣保留後剩餘 ≥ 續派門檻即派遞補
 //     (伺服器收到第二家之請求)、< 即不派(本批略過,文件留 raw、不記 tries)
-//   W7 舊件已刪(不留相容層):主入口不再匯出 summarizeCallMsOf、reserveGateOf;保留時間取值器 reserveFnOf 照舊
+//   W7 舊件已刪(不留相容層):保留時間之取值、一次呼叫之估計與守門閘只在抓取套件,主入口不匯出 summarizeCallMsOf、reserveGateOf、reserveFnOf
 //   W8 內建調度層之路徑(未覆寫 callAI):callJson 收到 spec(該席位)、budgetMs(扣保留後剩餘,有限值)、以續派門檻判之 shouldStop;不帶 segment
 // 時間以可控之 ctx 時鐘同步(先以足夠時間進門,再於呼叫中推進時鐘後呼叫 callOpt.shouldStop()),不用真實等待。各席之估計與續派門檻取兩組設定:
 //   一組「估計 > 續派門檻」(改回舊寫法即可分辨)、一組「估計 < 60 秒」(改用他席之估計即可分辨),並含席位 minAttemptMs 高於 60 秒者
@@ -440,10 +440,8 @@ describe('unit-summarize-reserved-call', function() {
 
     // ══════════════════════════ 舊件已刪 ══════════════════════════
     describe('W7 舊件已刪(不留相容層)', () => {
-        it('主入口不再匯出 summarizeCallMsOf、reserveGateOf;保留時間取值器 reserveFnOf 照舊', () => {
-            assert.equal('summarizeCallMsOf' in WKS, false)
-            assert.equal('reserveGateOf' in WKS, false)
-            assert.equal(typeof WKS.reserveFnOf, 'function')
+        it('保留時間之取值、一次呼叫之估計與守門閘只在抓取套件:主入口不匯出 summarizeCallMsOf、reserveGateOf、reserveFnOf', () => {
+            for (const name of ['summarizeCallMsOf', 'reserveGateOf', 'reserveFnOf']) assert.equal(name in WKS, false, name)
         })
     })
 })

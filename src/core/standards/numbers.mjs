@@ -23,6 +23,7 @@
 //   (與正體判定同一份):緊接於網址之後之中文為本文,不隨網址去除;DOI、arXiv 遇中文或全形標點即止。呼叫端另有識別碼(如下游之批內代號
 //   N12)以 opt.stripPatterns(RegExp 陣列,須帶 g 旗標)傳入,不寫進本檔(本檔不認得下游之代號)。
 
+import escapeRegExp from 'lodash-es/escapeRegExp.js'
 import isarr from 'wsemi/src/isarr.mjs'
 import { withoutForeignSpans } from '../capturePackage.mjs'
 
@@ -47,9 +48,8 @@ const UNIT_ALTS = [
     'thousand', 'million', 'billion', 'trillion', 'lakhs', 'lakh', 'lac', 'crores', 'crore', 'cr', 'mn', 'mil', 'bn', 'tn', 'k', 'K', 'm', 'M', 'b', 'B', 't', 'T',
     '倍', 'x', '×', '個月', '小時', '分鐘', '年', '月', '週', '周', '天', '日', '秒', '美元', '美分', '港元', '日圓', '歐元', '元',
 ]
-const esc = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 // 英文字母單位之後不得緊接字母(5 months 不是 5m)
-const UNIT_RE = UNIT_ALTS.map((u) => (/^[A-Za-z]/.test(u) ? `${esc(u)}(?![A-Za-z])` : esc(u))).join('|')
+const UNIT_RE = UNIT_ALTS.map((u) => (/^[A-Za-z]/.test(u) ? `${escapeRegExp(u)}(?![A-Za-z])` : escapeRegExp(u))).join('|')
 // 數字:可小數點開頭(p < .001、.041%)。受檢側:緊接拉丁字母之後者為名稱(H100、GPT4、COVID19)不抽;
 //   材料側照抽(原文之 COVID19 須能支持受檢文字之「COVID 19」——寬以待材料,只會少判、不會誤殺)
 const NUM_RE = new RegExp(`(?<![\\d.A-Za-z_])(\\d*\\.\\d+|\\d+(?:\\.\\d+)?)(?:\\s*(${UNIT_RE}))?`, 'g')

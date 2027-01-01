@@ -36,7 +36,7 @@
 //   使用者之重試要求以抓取套件之 retryRequestedOf 判定(要求晚於登錄之最後更新,以時刻比較)。
 //   未開 holds 集合 → 每輪 WARN 一次、略過登錄。
 // 【擠標籤之拆分條件(SS6)】各段皆為既有概念才拆:本輪開工前以 stores/knownConcepts 讀一次(或 opt.knownConcept 注入)。
-// 【時間:扣保留給後段之時間(core/stages/stageReserve)】opt.reserveMs 明給者優先、未給取每輪依賴 ctx.deps.reserveMs、皆未給為 0(由組裝者注入,本段不讀他工作
+// 【時間:扣保留給後段之時間】opt.reserveMs 明給者優先、未給取每輪依賴 ctx.deps.reserveMs、皆未給為 0(取值為抓取套件之 stageReserveFnOf;由組裝者注入,本段不讀他工作
 //   之設定)。保留 > 0 時:開工前與批次調度每輪(wave)開工前判「扣保留後剩餘 ≥ 摘要席一次呼叫之估計(鏈首家之單次逾時)」,不成立 → 不開工／不再開輪
 //   (未取件者原樣留 raw 池待下輪;日誌寫明,detail.deferred:true);每次 AI 呼叫以「剩餘−保留」封頂。修補與忠實性覆核之每次送出前同判(各席各用自己之估計):
 //   不成立 → 同「額度／時間用盡」——本批不套用、不記 tries、文件留 raw(未核對之結果不落地、不當成已核對)。容量(rounds、docsPerCall、parallel)不縮——
@@ -54,12 +54,11 @@ import isestr from 'wsemi/src/isestr.mjs'
 import getErrorMessage from 'wsemi/src/getErrorMessage.mjs'
 import {
     defineMw, applyTaps, makeMsg, count, runChainOverMsgs, stdReport, stageFields, saveClues, oneline, queueAge, cutAtChar,
-    listHolds, putHold, resolveHold, holdKey, retryRequestedOf, createPromptFpCache, stageReserveGateOf, captureCallMsOf, reservedAiCallOf
+    listHolds, putHold, resolveHold, holdKey, retryRequestedOf, createPromptFpCache, stageReserveFnOf, stageReserveGateOf, captureCallMsOf, reservedAiCallOf
 } from '../core/capturePackage.mjs'
 import { PANEL_WHY, PANEL_WHY_LABELS } from '../core/standards/panel.mjs'
 import { conceptVocabulary, tagSuspects } from '../core/vocab/conceptGroups.mjs'
 import { runAiBatchStage } from '../core/stages/aiBatchStage.mjs'
-import { reserveFnOf } from '../core/stages/stageReserve.mjs'
 import { SS14_OBJECT, runFaithCheck, checkFaithChecks } from '../standards/faithCheck.mjs'
 import { gateNoteItem } from '../standards/noteGate.mjs'
 import { normalizeNoteItem } from '../standards/noteNormalize.mjs'
@@ -72,6 +71,7 @@ import { writeNewNoteFile } from '../stores/noteFile.mjs'
 import { NOTE_WRITE_STAGE, noteProducedOf, withProducedFront } from '../stores/noteProduced.mjs'
 import { summarizeBenchRole } from '../bench/summarizeBench.mjs'
 import { knownConceptOf } from '../stores/knownConcepts.mjs'
+import { roundNotesOf, viewOf } from '../stores/roundNotes.mjs'
 import { putDocHold, escalateDocHolds, resolveDocHolds, noteHoldDeadlineOf } from '../stores/noteHolds.mjs'
 import { SUMMARIZE_DOC_STATUS, SUMMARIZE_SKIP_KIND, triageReadyOf, poolOrderOf } from '../stores/docStatus.mjs'
 import { strictReader, settingsSection, settingsReader, enabledOf, countOf, boolOf, funOf, strListOf, statusesOf } from '../core/strictOpts.mjs'
@@ -471,8 +471,8 @@ export function stageSummarize(opt = {}) {
         opt.tap, { chainName: 'summarize.summarize' },
     )
     const chain = rd.strict('chain', null, isarr, 'an array') ?? builtin
-    // 保留時間:opt 明給者優先(建構即檢核);未給者每輪取 ctx.deps.reserveMs(組裝者之依賴);取值規則同重標(core/stages/stageReserve)
-    const reserveFn = reserveFnOf(opt, 'stageSummarize')
+    // 保留時間:opt 明給者優先(建構即檢核);未給者每輪取 ctx.deps.reserveMs(組裝者之依賴);取值規則取抓取套件之 stageReserveFnOf(各段同一份)
+    const reserveFn = stageReserveFnOf(opt, 'stageSummarize')
 
     return {
         ...stageFields(opt, { name: 'summarize' }),
@@ -672,8 +672,13 @@ export function stageSummarize(opt = {}) {
             //   驗證時記下各篇不合格之原因,未涵蓋落帳時寫入 lastError 與下次提示詞之回饋
             const sourceOf = (doc) => `${doc.title || ''}\n${String(doc.text || doc.feedText || '').slice(0, budgetById.has(doc.id) ? budgetById.get(doc.id) : charsPerDoc)}`
             let stdInvalid = 0 // 驗證即不合格(未進逐項鏈)而落帳之篇數
-            // 擠標籤之拆分條件(SS6;檔頭):本輪有待摘要者才讀既有概念(全表讀筆記與核心一次)
-            const knownConcept = isfun(opt.knownConcept) ? opt.knownConcept : (readyCount > 0 && !startDeferred ? await knownConceptOf(stores) : () => false)
+            // 本輪之筆記(stores/roundNotes):整個筆記集合每輪只列出一次,既有概念、概念詞彙表與既有筆記之判定共用;本段之寫入隨即增補,
+            //   他處於本輪中之寫入下一輪才見
+            const round = roundNotesOf(stores)
+            // 動作鏈之 ctx.deps.stores.notes 為本輪之筆記;deps、stores 之其餘讀寫皆對原物件(宿主跨篇存放之狀態照常保留)
+            const chainDeps = viewOf(ctx.deps, { stores: viewOf(stores, { notes: round.notes }) })
+            // 擠標籤之拆分條件(SS6;檔頭):本輪有待摘要者才讀既有概念(筆記取本輪之列表,核心全表讀一次)
+            const knownConcept = isfun(opt.knownConcept) ? opt.knownConcept : (readyCount > 0 && !startDeferred ? await knownConceptOf(viewOf(stores, { notes: round.list })) : () => false)
             // 產物契約(stores/noteBuild 檔頭):納入閘之欄位判定、組裝與落地前之標準皆依之;形狀不合即於開工前拋
             const contract = contractOf(domain)
             // 語言設定(每輪依賴 deps.locale;抓取套件之 core/locale):納入閘之轉正體與修補之正規化依之
@@ -924,7 +929,7 @@ export function stageSummarize(opt = {}) {
                 pickPool: async (limit) => (await stores.docs.select({ status: st.pending })).filter(ready).filter((d) => !d.faithHold).sort(poolOrderOf(triesField)).slice(0, limit),
                 // opt.packByChars:false 回到每批固定 batchSize 篇、每篇截 summarizeCharsPerDoc(此時 budgets 未給)
                 packBatches: own.packByChars ? packByChars : null,
-                buildPrompt: async (batch) => domain.buildPrompt(batch, await conceptVocabulary(stores.notes), own.packByChars ? { budgets: batch.map((d) => budgetById.get(d.id)) } : {}),
+                buildPrompt: async (batch) => domain.buildPrompt(batch, await conceptVocabulary(round.list), own.packByChars ? { budgets: batch.map((d) => budgetById.get(d.id)) } : {}),
                 // 整批無任何合格項 → 判此家輸出不合格(調度層據以遞補下一家);合格與否含納入閘(正規化後之硬性欄位與數字紮根)。
                 //   修補開啟時,形狀合格而未過閘者亦算合格(交套用前之修補呼叫,不以遞補整批重摘;itemOk)
                 checkResult: (data, batch) => isarr(data) && data.length > 0 && data.some((it) => itemOk(it, batch)),
@@ -941,7 +946,9 @@ export function stageSummarize(opt = {}) {
                     const providerId = String(meta.providerId || '')
                     const provenance = { stamp: ctx.stamp ?? null, seat: 'summarize.ai', provider: providerId, ...(providerId ? { promptFp: promptFpOnce() } : {}) }
                     const msg = makeMsg('doc', { doc, _aiItem: g.item, _fixes: g.fixes, _source: sourceOf(doc), _domain: domain, _material: material, _chars: chars, _provenance: provenance }, { stage: 'summarize' })
-                    const r = await runChainOverMsgs({ chain, ctx, msgs: [msg], chainName: 'summarize.summarize' })
+                    const r = await runChainOverMsgs({ chain, ctx: { ...ctx, deps: chainDeps }, msgs: [msg], chainName: 'summarize.summarize' })
+                    // 已組裝而未被擋下、亦非既有者＝已落地(成敗皆然):宿主以自持之集合落地者,列表沒有它而須重讀
+                    if (isobj(msg.data._note) && !msg.data._note.existing && !isarr(msg.data._stdReject)) await round.landed(doc.id)
                     if (r.fails) {
                         await bumpChainTries(doc, `逐項鏈異常：${oneline(r.errors.join('；'), 150)}`)
                         return { ...r.stats, _chainFailed: true } // harness:不算進度、計 chainFailed
@@ -978,7 +985,7 @@ export function stageSummarize(opt = {}) {
                     }
                 },
                 ...(reviewItems ? { reviewItems, onReviewRejected } : {}),
-            })
+            }).finally(round.end)
 
             // 提前結束(保留 > 0 且整輪未逾期、此刻扣保留後剩餘仍不足一次呼叫):批次調度不再開輪(stopped),或呼叫中途用盡預算而被略過(aborted;
             //   修補／覆核之拒絕已另記 reviewCut)——未取件者與未落帳者原樣留 raw 池待下輪(皆不記 tries)

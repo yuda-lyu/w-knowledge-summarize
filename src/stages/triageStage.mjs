@@ -21,7 +21,7 @@
 //   【稽核列】確認小組做成決定者(兩席攔下、被推翻放行、不一致放行)於文件記錄寫 triageVotes:[{ seat, provider, verdict }](產出鏈規格 §3 之 votes 同形;
 //   seat 為 triage／confirm／third,provider 為該席實際成交之條目);預篩席單獨之判定(未走確認)仍只記 triageRejectBy(攔下待確認時)。
 // 【退路之 domain】未給 opt.domain 且 deps.domains.triage 缺者,以已解析之 deps.vocab(無則取 deps.data.vocab 中本套件所讀之鍵)現建。
-// 【時間:扣保留給後段之時間(core/stages/stageReserve)】opt.reserveMs 明給者優先、未給取每輪依賴 ctx.deps.reserveMs、皆未給為 0(由組裝者注入,本段不讀他工作
+// 【時間:扣保留給後段之時間】opt.reserveMs 明給者優先、未給取每輪依賴 ctx.deps.reserveMs、皆未給為 0(取值為抓取套件之 stageReserveFnOf;由組裝者注入,本段不讀他工作
 //   之設定)。保留 > 0 時:開工前、批次調度每輪(wave)開工前、第二席確認之每批開工前,皆判「扣保留後剩餘 ≥ 該席位一次呼叫之估計(鏈首家之單次逾時)」,
 //   不成立 → 不開工(未預篩／待確認者原樣留池待下輪、不記次;日誌寫明,detail.deferred:true);每次 AI 呼叫以「剩餘−保留」封頂。容量(rounds、docsPerCall、
 //   parallel)不縮——時間不足是少做幾輪。保留為 0 時不加一次呼叫之門檻(只看整輪是否逾期;已逾期者每次送出前即不送出,同調度層之略過)。
@@ -32,12 +32,12 @@
 import isobj from 'wsemi/src/isobj.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import { decidePanel, needThird, PANEL_WHY, PANEL_WHY_LABELS } from '../core/standards/panel.mjs'
-import { defineMw, applyTaps, makeMsg, count, runChainOverMsgs, stdReport, stageFields, oneline, stageReserveGateOf, captureCallMsOf, reservedAiCallOf, cmp } from '../core/capturePackage.mjs'
+import { votesByIndexOf } from '../core/standards/panelVotes.mjs'
+import { defineMw, applyTaps, makeMsg, count, runChainOverMsgs, stdReport, stageFields, oneline, stageReserveGateOf, captureCallMsOf, reservedAiCallOf, stageReserveFnOf, timeOrderOf, cmp } from '../core/capturePackage.mjs'
 import { strictReader, settingsSection, settingsReader, enabledOf, countOf, boolOf, funOf, statusesOf } from '../core/strictOpts.mjs'
 import { SUMMARIZE_DEFAULT, triageEnabledOf, summarizeFeatureProblems, summarizeSeatOf } from '../core/summarizeSettings.mjs'
 import { pickSummarizeVocab } from '../core/vocab/summarizeVocab.mjs'
 import { runAiBatchStage } from '../core/stages/aiBatchStage.mjs'
-import { reserveFnOf } from '../core/stages/stageReserve.mjs'
 import { createTriageDomain } from '../domain/triageDomain.mjs'
 import { createMaterialPolicy } from '../stores/materialPolicy.mjs'
 import { SUMMARIZE_DOC_STATUS, SUMMARIZE_SKIP_KIND, TRIAGE_STATE, TRIAGE_SKIP_PREFIX, poolOrderOf } from '../stores/docStatus.mjs'
@@ -158,8 +158,8 @@ export function stageTriage(opt = {}) {
     // 自組鏈給了者,內建鏈與 tap 不起作用而仍照建:其餘選項給錯者一樣於建構時拋
     const builtin = applyTaps([mwSettleTriage(opt)], opt.tap, { chainName: 'summarize.triage' })
     const chain = rd.strict('chain', null, isarr, 'an array') ?? builtin
-    // 保留時間:opt 明給者優先(建構即檢核);未給者每輪取 ctx.deps.reserveMs(組裝者之依賴);取值規則同重標(core/stages/stageReserve)
-    const reserveFn = reserveFnOf(opt, 'stageTriage')
+    // 保留時間:opt 明給者優先(建構即檢核);未給者每輪取 ctx.deps.reserveMs(組裝者之依賴);取值規則取抓取套件之 stageReserveFnOf(各段同一份)
+    const reserveFn = stageReserveFnOf(opt, 'stageTriage')
 
     return {
         ...stageFields(opt, { name: 'triage' }),
@@ -304,7 +304,9 @@ export function stageTriage(opt = {}) {
             const confirmFirstMs = callMsOf(confirmSeats.first)
             let confirmCut = false // 確認段曾因扣保留後時間不足而拒絕送出／開批
             if (confirmOn && !gate.shouldStop(confirmFirstMs)) {
-                const queue = (await pendingConfirm()).sort((a, b) => cmp(String(a.triagedAt || ''), String(b.triagedAt || '')) || cmp(String(a.id), String(b.id))).slice(0, rounds * parallel * batchSize)
+                // 先預篩者先確認(以時刻比較,時區表示可不同;未記時刻者最先)
+                const byTriagedAt = timeOrderOf('triagedAt')
+                const queue = (await pendingConfirm()).sort((a, b) => byTriagedAt(a, b) || cmp(String(a.id), String(b.id))).slice(0, rounds * parallel * batchSize)
                 // 回覆驗證與預篩同一判定(至少一項過 domain.isValidItem):調度層取回覆中最後一段過驗證之 JSON,只驗「是陣列」會被尾隨說明之小片段騙過
                 const callSeat = (spec, p, n) => {
                     const ms = callMsOf(spec)
@@ -325,16 +327,8 @@ export function stageTriage(opt = {}) {
                         return x
                     })
                 }
-                const votesOf = (res, n) => {
-                    const m = new Map()
-                    for (const it of isarr(res?.data) ? res.data : []) {
-                        if (!domain.isValidItem(it, n)) continue
-                        const v = it.relevant ? 'relevant' : 'irrelevant'
-                        if (m.has(it.index) && m.get(it.index) !== v) m.set(it.index, null)
-                        else if (!m.has(it.index)) m.set(it.index, v)
-                    }
-                    return m
-                }
+                // 回覆之讀法同各判定小組(core/standards/panelVotes);不合形狀之項先濾掉(不與合格之票併成矛盾)
+                const votesOf = (res, n) => votesByIndexOf((isarr(res?.data) ? res.data : []).filter((it) => domain.isValidItem(it, n)), { voteOf: (it) => (it.relevant ? 'relevant' : 'irrelevant') })
                 for (let i = 0; i < queue.length; i += batchSize) {
                     if (gate.shouldStop(confirmFirstMs)) {
                         if (!gate.expired()) confirmCut = true

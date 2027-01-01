@@ -1,6 +1,6 @@
 // unit-summarize-reserve.test.mjs — 預篩(含第二席確認)、摘要(含修補、忠實性覆核)扣保留給後段之時間(opt.reserveMs／ctx.deps.reserveMs),與重標同法
 //   (重標之保留案見 unit-summarize-retag;取值器與守門件另見 unit-summarize-reserve-gate)
-// 規則(出自 stages/triageStage、stages/noteStage 檔頭與 core/stages/stageReserve):
+// 規則(出自 stages/triageStage、stages/noteStage 檔頭與規則帳本 SUM-14):
 //   R1 保留生效(>0)時,開工前判「扣保留後剩餘 ≥ 一次呼叫之估計」,不成立 → 本段不開工:文件原樣留池、AI 0 次、日誌寫明、detail.deferred:true
 //   R2 批次調度每輪(wave)開工前同判:時間不夠就少做幾輪,容量鍵(rounds、docsPerCall、parallel)不縮;已處理篇數＝已開工各輪之容量
 //   R3 每次呼叫之 budgetMs＝剩餘−保留;一次呼叫之估計取該席位鏈首家之單次逾時(席位 timeoutMs → ai.providerTimeouts[use] → ai.timeoutMs → 300000),不另設新鍵

@@ -49,7 +49,7 @@ import isfun from 'wsemi/src/isfun.mjs'
 import isestr from 'wsemi/src/isestr.mjs'
 import {
     STATUS, strOf, docTextOf, cutAtChar, holdKey, noteConsumedOf, readJsonlRows, stockLedgerFileOf, stockAtOf, stockLedgerRowsOf, stockLedgerWriter, appendRollbackRow, rollbackPlanOf, rollbackRowsOf, rollbackWriteOf,
-    rowKeyOf, openRunOf, sameValue, stockErrorOf, holdStockUnfixable, rollbackStockHold, stockHoldProblems, msOfTimeTZParam
+    rowKeyOf, openRunOf, sameValue, stockErrorOf, holdStockUnfixable, rollbackStockHold, stockHoldProblems
 } from '../core/capturePackage.mjs'
 import { strictReader, countOf, boolOf, strListOf } from '../core/strictOpts.mjs'
 import { readMd, rewriteMdText, parseFrontmatter, mdFrontProblemOf } from '../core/md/md.mjs'
@@ -164,7 +164,8 @@ function isNoteRow(r) {
  * @param {Integer} [opt.limit] 輸入每種「修正之標準組合」至多幾篇(正整數或其十進位數字字串,未給＝不限;其他即拋;依掃描之序,同一組合之第 limit＋1 篇起不列;
  *   修不了者照列)
  * @param {Boolean} [opt.material=true] 輸入 SS4 是否讀原文判定與修正;false 時 SS4 不處置;非布林即拋
- * @param {String} [opt.at] 輸入預演時刻 ISO(未給取 deps.clock.iso8()——回空值者取現在,回其他非帶時差之時刻字串即拋——無時鐘取現在)
+ * @param {String} [opt.at] 輸入預演時刻(帶時差:YYYY-MM-DDTHH:mm:ss[.sss] 加 Z 或 ±hh:mm;未給〔undefined、null、空字串〕取 deps.clock.iso8()——回空值者取現在,
+ *   其餘同判準——無時鐘亦取現在)
  * @returns {Promise} 回傳 Promise,resolve 回傳 { at, stds,
  *   items:[{ object:'note', id, stds, changes:[{ std, what }], skipped:[{ std, what }], titleChanged, contentChanged, conceptKeys:{ removed, added }, consumed }],
  *   unfixable:[{ id, std, detail }](未修之標準,與有修正而仍有殘留者——擠標籤未拆之段、SS3 轉正體會改分群鍵而不改之概念;後者之 detail 為不改之理由;
@@ -173,7 +174,8 @@ function isNoteRow(r) {
  *   renameKeysObsolete:Array, counts:{ violations:{ 標準: 掃描之違反數 }, items, unfixable, fixes:{ 標準: 篇數 } } };stds 或 ids 為空陣列者為空計畫
  *   (items、unfixable、unread 皆空,counts.violations 為 {}),不讀任何集合與 md
  * @throws {Error} deps.stores.notes 缺 select／get 方法、deps.vocab 給了而非本套件解析後之詞彙表,或 opt 非一般物件、含不認得之鍵(訊息列可用鍵)、決定處置範圍之鍵
- *   (stds、ids、limit、material)給了而無效時拋出(invalid opt.<鍵>: …;先於讀任何集合——靜默改用預設即處置全部);未給 opt.at 而 deps.clock.iso8() 回空值以外之無效時刻時拋出
+ *   (stds、ids、limit、material)給了而無效時拋出(invalid opt.<鍵>: …;先於讀任何集合——靜默改用預設即處置全部);opt.at(或未給時 deps.clock.iso8())非帶時差之
+ *   時刻字串時拋出(invalid opt.at: …／invalid deps.clock.iso8(): …;亦先於讀任何集合)
  * @example
  * need test in nodejs.
  *
@@ -377,10 +379,8 @@ export async function applyNoteStockFix(deps, plan, opt = {}) {
     opt = opt ?? {}
 
     // 處置時刻(帳列之 at、待判之登錄時刻與期限起點)須帶時差:於任何讀寫之前驗,期限亦先算——到登錄待判處才拒收時,改寫與帳列已落地。
-    //   opt.at 給了而不合即拋;未給取 deps.clock.iso8()(抓取套件之 stockAtOf)。opt.at 只取一次:驗的值即用的值
-    const optAt = opt.at
-    msOfTimeTZParam(optAt, 'opt.at')
-    const at = stockAtOf(deps, { at: optAt })
+    //   opt.at 給了而不合即拋;未給取 deps.clock.iso8()(抓取套件之 stockAtOf)
+    const at = stockAtOf(deps, opt)
     const deadline = noteHoldDeadlineOf(at)
     // 未完之前次執行(檔頭【中斷後重跑】):其帳列於計畫之前先續作
     const run = openRunOf(`${ledgerFile}.note-apply.json`, at)
@@ -604,13 +604,13 @@ export async function verifyNoteStockChain(deps, rows) {
  *
  * @param {String} file 輸入處置帳絕對路徑
  * @param {Object} [opt={}] 輸入設定物件
- * @param {String} [opt.since] 輸入只取此時刻起之列(帶時差之時刻字串:YYYY-MM-DDTHH:mm:ss[.sss] 加 Z 或 ±hh:mm;以時刻比較,列之 at 非帶時差者依字面;
- *   未給〔undefined、null、空字串〕不篩)
+ * @param {String} [opt.since] 輸入只取此時刻起之列(帶時差之時刻字串:YYYY-MM-DDTHH:mm:ss[.sss] 加 Z 或 ±hh:mm;以時刻比較,列之 at 非帶時差者
+ *   無從比先後:即拋並指名該列,allowBad 者略過該列;未給〔undefined、null、空字串〕不篩)
  * @param {String} [opt.at] 輸入只取此時刻之列(某次套用之列;字面相等;連鎖斷言用;未給〔undefined、null〕不篩,非非空字串即拋——
  *   靜默不篩會回全部之列,交回退即撤銷每一次處置)
- * @param {Boolean} [opt.allowBad=false] 輸入有無法解析之列時是否略過(預設即拋)
+ * @param {Boolean} [opt.allowBad=false] 輸入有無法解析之列,或給了 since 而有時刻無法解析之列時是否略過(預設即拋)
  * @returns {Array} 回傳列陣列(依檔內順序)
- * @throws {Error} opt 給了而非一般物件、含不認得之鍵(訊息列可用鍵)、opt.at 給了而非非空字串(invalid opt.at: …)、opt.since 給了而非帶時差之時刻字串時拋出(invalid opt.since: …);帳有無法解析之列而未給 allowBad 時拋出(訊息列行號)
+ * @throws {Error} opt 給了而非一般物件、含不認得之鍵(訊息列可用鍵)、opt.at 給了而非非空字串(invalid opt.at: …)、opt.since 給了而非帶時差之時刻字串時拋出(invalid opt.since: …);帳有無法解析之列、或給了 since 而有時刻無法解析之列,未給 allowBad 時拋出(訊息指名該列)
  * @example
  * need test in nodejs.
  *
@@ -677,13 +677,14 @@ async function rollbackNoteRow(stores, r, begin, again) {
  * @param {Object} deps 輸入 { stores:{ notes(get／patch／replace), holds? }, dirs?:{ state }(處置帳之預設位置), clock? }
  * @param {Array} rows 輸入帳列(readNoteStockLedger 之產物,或 applyNoteStockFix 之 ledger;他模組之列略過)
  * @param {Object} [opt={}] 輸入設定物件
- * @param {String} [opt.at] 輸入回退時刻 ISO(回退列之 at、待判結案時刻;未給取 deps.clock.iso8()——回空值者取現在,回其他非帶時差之時刻字串即拋——無時鐘取現在)
+ * @param {String} [opt.at] 輸入回退時刻(帶時差,判準同 applyNoteStockFix 之 opt.at;回退列之 at、待判結案時刻;未給〔undefined、null、空字串〕取 deps.clock.iso8()
+ *   ——回空值者取現在,其餘同判準——無時鐘亦取現在)
  * @param {String} [opt.ledgerFile] 輸入處置帳(JSONL)絕對路徑(未給為 deps.dirs.state 下之 STOCK_LEDGER_FILE;非非空字串即拋)
  * @param {Boolean} [opt.acceptCurrent=false] 輸入有衝突之列是否接受現值(記取代列 { accepted:'current', units };未衝突之單位照回)
  * @returns {Promise} 回傳 Promise,resolve 回傳 { at, restored:Integer, accepted:Integer, conflicts:[{ id, object:'note', units }], errors:[{ id, object, error }],
  *   notes:[{ id, titleChanged, consumed }], skipped:[{ id, object, at, seq?, kind:'rolledBack'|'voided'|'accepted'|'duplicate' }](帳上已回退、已作廢、已接受現值之列與重複給者;不再處置) }
- * @throws {Error} deps.stores.notes 缺 get／patch 方法、處置帳之路徑皆未給,或 opt 非一般物件、含不認得之鍵(訊息列可用鍵)、opt.ledgerFile、opt.at 給了而非非空字串時拋出(先於任何讀寫);
- *   未給 opt.at 而 deps.clock.iso8() 回空值以外之無效時刻、處置帳讀不到(不存在者視為空帳)、未完之前次執行之標記檔讀不到或無法解析時拋出(先於任何寫入)
+ * @throws {Error} deps.stores.notes 缺 get／patch 方法、處置帳之路徑皆未給,或 opt 非一般物件、含不認得之鍵(訊息列可用鍵)、opt.ledgerFile 給了而非非空字串時拋出(先於任何讀寫);
+ *   opt.at(或未給時 deps.clock.iso8())非帶時差之時刻字串(invalid opt.at: …／invalid deps.clock.iso8(): …)、處置帳讀不到(不存在者視為空帳)、未完之前次執行之標記檔讀不到或無法解析時拋出(先於任何寫入)
  * @example
  * need test in nodejs.
  *

@@ -21,7 +21,7 @@ describe('unit-summarize-time-zone', function() {
     before(() => fs.mkdirSync(TMP, { recursive: true }))
     after(() => fs.rmSync(TMP, { recursive: true, force: true }))
 
-    it('UTC、台北、紐約三個行程時區下結果逐項相同:帶時差之時刻以時刻比較,省略偏移之參數一律拒,不帶時差之舊值不符', function() {
+    it('UTC、台北、紐約三個行程時區下結果逐項相同:帶時差之時刻以時刻比較,省略偏移之參數一律拒,不帶時差之舊值不依時區猜', function() {
         const got = {}
         for (const [tz, offset] of Object.entries(ZONES)) {
             const r = spawnSync(process.execPath, [PROBE, TMP], { env: { ...process.env, TZ: tz }, encoding: 'utf8', windowsHide: true, timeout: 60000 })
@@ -40,8 +40,9 @@ describe('unit-summarize-time-zone', function() {
             deadline: '2026-11-30T16:01:00.000Z',
             deadlineNoOffset: 'throw:RangeError:invalid nowIso: must be a time string with timezone',
             applyNoOffset: 'throw:Error:invalid opt.at: must be a time string with timezone',
-            // 處置帳:起點 16:45Z;a＝16:30Z 在前、b＝17:00Z 在後;不帶時差之舊列依字面(「2026-11-01…」大於「2026-10-31…」)
-            ledgerSince: ['b', 'c-no-offset'],
+            // 處置帳:起點 16:45Z;a＝16:30Z 在前、b＝17:00Z 在後;不帶時差之舊列無從判定先後——即拋並指名該列,明給 allowBad 者略過該列
+            ledgerSince: 'throw:Error:處置帳 stock-fix.jsonl 有 1 列之時刻無法解析',
+            ledgerSinceAllowBad: ['b'],
             ledgerSinceNoOffset: 'throw:Error:invalid opt.since: must be a time string with timezone',
             syncNoOffset: 'throw:Error:invalid deps.clock.iso8(): must be a time string with timezone',
         }

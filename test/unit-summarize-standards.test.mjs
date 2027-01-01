@@ -530,13 +530,13 @@ describe('unit-summarize-standards', function() {
             assert.deepEqual([m.get(1), m.get(2), m.get(3)?.verdict, m.has(9)], [null, null, 'faithful', false])
         })
 
-        it('seatFaithVotesOf:編號收整數與整數字串;布林、陣列、小數、十六進位字串、空字串、null 等之項不採,也不與正確之票併成同編號矛盾(給不給 indices 皆然)', async () => {
+        it('seatFaithVotesOf:編號只收整數之數字;整數字串、布林、陣列、小數、十六進位字串、空字串、null 等之項不採,也不與正確之票併成同編號矛盾(給不給 indices 皆然)', async () => {
             for (const set of [new Set([0, 1]), undefined]) {
                 const keysOf = (index) => [...seatFaithVotesOf({ checks: [{ index, ...FAITH }] }, set).keys()]
-                for (const v of [1, '1', ' 1 ', '01']) assert.deepEqual(keysOf(v), [1], JSON.stringify(v))
-                for (const v of [true, false, [1], ['1'], [], {}, null, undefined, 1.5, '1.5', '0x1', '', ' ', '一', new Date(1)]) assert.deepEqual(keysOf(v), [], String(JSON.stringify(v)))
+                assert.deepEqual(keysOf(1), [1])
+                for (const v of ['1', ' 1 ', '01', true, false, [1], ['1'], [], {}, null, undefined, 1.5, '1.5', '0x1', '', ' ', '一', new Date(1)]) assert.deepEqual(keysOf(v), [], String(JSON.stringify(v)))
             }
-            const mixed = { checks: [{ index: 1, ...FAITH }, { index: true, ...UNF }, { index: [1], ...UNF }] }
+            const mixed = { checks: [{ index: 1, ...FAITH }, { index: true, ...UNF }, { index: [1], ...UNF }, { index: '1', ...UNF }] }
             assert.equal(seatFaithVotesOf(mixed, new Set([1])).get(1)?.verdict, 'faithful')
             // 經正式流程:兩席各夾一項編號不合之裁決,仍依其正確之票成立
             const r = await runFaithCheck({ items: [{ key: 'a', title: '甲', material: '原文甲', note: { ...NOTE, title: '甲' } }], buildPrompt: domain.buildFaithCheckPrompt, call: async (k, seat) => ({ ok: true, providerId: `p-${seat.use}`, data: mixed }), seats: SEATS })

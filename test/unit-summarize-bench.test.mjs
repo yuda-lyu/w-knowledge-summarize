@@ -423,9 +423,10 @@ describe('unit-summarize-bench', function() {
             assert.match(v([{ index: 2, verdict: 'maybe', reason: '' }]).problem, /裁決「maybe」非 faithful／unfaithful／unsure/)
             assert.equal(v([{ index: 3, verdict: 'faithful', reason: '' }]).problem, '回覆無 index 2 之裁決')
             assert.equal(verdictOf(faithBenchRole, [], cs, 1).problem, '回覆非 {"checks":[…]} 物件（array）')
-            assert.equal(v([{ index: '2', verdict: 'FAITHFUL', reason: '' }]).cls, 'faithful', '編號與裁決之寬鬆寫法同正式單票驗證')
-            // 陣列、十六進位字串之項不算該編號(同正式):缺項據實說無裁決;缺票之原因取該編號之票,不說成互相矛盾
-            for (const index of [[2], ['2'], '0x2']) {
+            assert.equal(v([{ index: 2, verdict: ' FAITHFUL ', reason: '' }]).cls, 'faithful', '裁決之寫法同正式單票驗證')
+            assert.equal(v([{ index: 2, verdict: 'unfaithful', reason: { text: '筆記之一句話重點把原文之否定寫成肯定' } }]).cls, null, '理由非字串者同正式:以空理由計')
+            // 字串、陣列之項不算該編號(同正式):缺項據實說無裁決;缺票之原因取該編號之票,不說成互相矛盾
+            for (const index of ['2', [2], ['2'], '0x2']) {
                 assert.equal(v([{ index, verdict: 'faithful', reason: '' }]).problem, '回覆無 index 2 之裁決', JSON.stringify(index))
                 assert.match(v([{ index: 2, verdict: 'unfaithful', reason: '太短' }, { index, verdict: 'faithful', reason: '' }]).problem, /unfaithful 之理由過短或缺/, JSON.stringify(index))
             }
@@ -647,6 +648,12 @@ describe('unit-summarize-bench', function() {
             assert.equal(bad.status, 1)
             assert.ok(bad.stderr.includes('摘要 AI 能力評分失敗：不認得之評分角色：nope'), bad.stderr)
             assert.ok(bad.stderr.includes('（用法：node src/bench/cli.mjs --help）'), bad.stderr)
+            // 所拋之值不是 Error(由預載使印出用法即拋):印其內容;無訊息可取者(空值、空訊息)為固定字樣
+            for (const [thrown, text] of [['{ code: 5 }', '{"code":5}'], ['"額度用盡"', '額度用盡'], ['null', '未知錯誤'], ['new Error("")', '未知錯誤']]) {
+                const preload = `data:text/javascript,${encodeURIComponent(`console.log = () => { throw ${thrown} }`)}`
+                const r = spawnSync(process.execPath, ['--import', preload, path.join(SRC, 'bench', 'cli.mjs'), '--help'], { cwd, encoding: 'utf8', timeout: 60_000, windowsHide: true })
+                assert.deepEqual([r.status, r.stderr.split('\n')[0]], [1, `摘要 AI 能力評分失敗：${text}`], thrown)
+            }
         })
     })
 

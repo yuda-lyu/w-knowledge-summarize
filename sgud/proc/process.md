@@ -20,7 +20,7 @@
 
 - **邊界**：只 import 自己的檔案、`package.json` 所列套件，以及抓取套件（`w-knowledge-capture`；**只經單一匯入點 `src/core/capturePackage.mjs`**，名單明列、每一名須有非測試取用）；測試另經 `test/tools/captureForTest.mjs`。下游套件經各自之埠，以 `w-knowledge-summarize/src/…` 與 `w-knowledge-summarize/test/tools/…` 深層路徑取本套件之件。
 - **領域中立、只放新格式新工作流**（同抓取）。抓取缺能力者於抓取以 opt-in 擴充（預設不變、附測試），不在本套件另寫。
-- **本套件為家之共用件**：判定小組之設定面與未成立原因字樣（`core/standards/panelConfig`、`panel.mjs` 之 `PANEL_WHY_LABELS`、單頁執行器 `runPanelPage`）、數字紮根（`core/standards/numbers`）、批次 AI 字樣（`aiBatchStage`）、筆記進料上界（`notesInflowOf`）、測試件 `noteKit`／`quantRule`／`stageKit.bagCtx`。
+- **本套件為家之共用件**：判定小組之設定面與未成立原因字樣（`core/standards/panelConfig`、`panel.mjs` 之 `PANEL_WHY_LABELS`、單頁執行器 `runPanelPage`、一席回覆之讀法 `core/standards/panelVotes`）、數字紮根（`core/standards/numbers`）、批次 AI 字樣（`aiBatchStage`）、筆記進料上界（`notesInflowOf`）、測試件 `noteKit`／`quantRule`／`stageKit.bagCtx`。
 - **改本套件後**：跑本套件全套（`npm test`），再跑下游套件與使用端之全套；`src/` 內之檔路徑一改，下游埠與使用端轉接檔之指定詞同步。
 
 ## 結構與工具

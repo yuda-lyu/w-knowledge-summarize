@@ -1,8 +1,8 @@
-// unit-summarize-reserve-gate.test.mjs — 預篩、摘要扣保留時間之共用件:保留時間取值器(core/stages/stageReserve),以及本套件依之之抓取套件共用件
-//   (經 core/capturePackage:一次呼叫之估計 captureCallMsOf、守門閘 stageReserveGateOf;本套件不另寫一份——規則帳本 SUM-14 依其語意,
+// unit-summarize-reserve-gate.test.mjs — 預篩、摘要、重標扣保留時間所依之抓取套件共用件
+//   (經 core/capturePackage:保留時間取值器 stageReserveFnOf、一次呼叫之估計 captureCallMsOf、守門閘 stageReserveGateOf;本套件不另寫一份——規則帳本 SUM-14 依其語意,
 //   故於此釘住所依之契約)(子階段接線另見 unit-summarize-reserve、unit-summarize-reserved-call;
 //   重標之保留案見 unit-summarize-retag)
-// 規則(出自 core/stages/stageReserve 檔頭與 JSDoc、規則帳本 SUM-14):
+// 規則(出自規則帳本 SUM-14、抓取套件各該函數之 JSDoc):
 //   G1 一次呼叫之估計＝席位 timeoutMs → ai.providerTimeouts[席位 use] → ai.extraProviders 該條目自帶 timeoutMs → ai.timeoutMs → 300000;
 //     非正數／非數值／缺設定者略過、落到下一層
 //   G2 取值器:opt.reserveMs 明給者優先(含 0)、未給(或 null)每輪取 ctx.deps.reserveMs、皆未給為 0;數字或 (ctx) => 毫秒數;不合法 → opt 建構即拋、deps／函數回傳於呼叫時拋
@@ -12,9 +12,8 @@
 // 執行:自套件根 node <mocha> test/unit-summarize-reserve-gate.test.mjs(純函數,無暫存、不連網)
 
 import assert from 'node:assert/strict'
-import { captureCallMsOf, stageReserveGateOf } from '../src/core/capturePackage.mjs'
+import { captureCallMsOf, stageReserveFnOf, stageReserveGateOf } from '../src/core/capturePackage.mjs'
 import { budgetOf } from './tools/captureForTest.mjs'
-import { reserveFnOf } from '../src/core/stages/stageReserve.mjs'
 
 const MIN = 60_000
 const ctxOf = (remaining, expired = false) => ({ remainingMs: () => remaining, expired: () => expired })
@@ -58,15 +57,15 @@ describe('unit-summarize-reserve-gate', function() {
         })
     })
 
-    describe('reserveFnOf(保留時間取值器)', () => {
+    describe('stageReserveFnOf(保留時間取值器;抓取套件,經抓取埠)', () => {
         it('G2 opt 明給者優先(含 0);未給或 null 取 ctx.deps.reserveMs;皆未給為 0', () => {
-            assert.equal(reserveFnOf({ reserveMs: 900_000 }, 'stageX')({ deps: { reserveMs: 1 } }), 900_000)
-            assert.equal(reserveFnOf({ reserveMs: 0 }, 'stageX')({ deps: { reserveMs: 1 } }), 0, '明給 0 優先於依賴')
+            assert.equal(stageReserveFnOf({ reserveMs: 900_000 }, 'stageX')({ deps: { reserveMs: 1 } }), 900_000)
+            assert.equal(stageReserveFnOf({ reserveMs: 0 }, 'stageX')({ deps: { reserveMs: 1 } }), 0, '明給 0 優先於依賴')
             for (const opt of [{}, { reserveMs: null }, { reserveMs: undefined }, undefined, null]) {
-                assert.equal(reserveFnOf(opt, 'stageX')({ deps: { reserveMs: 600_000 } }), 600_000, JSON.stringify(opt))
-                assert.equal(reserveFnOf(opt, 'stageX')({ deps: {} }), 0)
-                assert.equal(reserveFnOf(opt, 'stageX')({}), 0, '無 deps')
-                assert.equal(reserveFnOf(opt, 'stageX')(undefined), 0, '無 ctx')
+                assert.equal(stageReserveFnOf(opt, 'stageX')({ deps: { reserveMs: 600_000 } }), 600_000, JSON.stringify(opt))
+                assert.equal(stageReserveFnOf(opt, 'stageX')({ deps: {} }), 0)
+                assert.equal(stageReserveFnOf(opt, 'stageX')({}), 0, '無 deps')
+                assert.equal(stageReserveFnOf(opt, 'stageX')(undefined), 0, '無 ctx')
             }
         })
 
@@ -78,18 +77,18 @@ describe('unit-summarize-reserve-gate', function() {
             }
             const c1 = { deps: {} }
             const c2 = { deps: { reserveMs: fn } }
-            assert.equal(reserveFnOf({ reserveMs: fn }, 'stageX')(c1), 7)
-            assert.equal(reserveFnOf({}, 'stageX')(c2), 7)
+            assert.equal(stageReserveFnOf({ reserveMs: fn }, 'stageX')(c1), 7)
+            assert.equal(stageReserveFnOf({}, 'stageX')(c2), 7)
             assert.deepEqual(seen, [c1, c2])
         })
 
         it('G2 不合法:opt 建構即拋(訊息帶函數名);deps 與函數回傳於呼叫時拋', () => {
             for (const bad of [-1, Number.NaN, Infinity, true, {}, []]) {
-                assert.throws(() => reserveFnOf({ reserveMs: bad }, 'stageX'), /invalid stageX 之 opt\.reserveMs: must be a non-negative number \(milliseconds\)/, String(bad))
-                assert.throws(() => reserveFnOf({}, 'stageX')({ deps: { reserveMs: bad } }), /invalid stageX 之 deps\.reserveMs: must be a non-negative number \(milliseconds\)/, String(bad))
+                assert.throws(() => stageReserveFnOf({ reserveMs: bad }, 'stageX'), /invalid stageX 之 opt\.reserveMs: must be a non-negative number \(milliseconds\)/, String(bad))
+                assert.throws(() => stageReserveFnOf({}, 'stageX')({ deps: { reserveMs: bad } }), /invalid stageX 之 deps\.reserveMs: must be a non-negative number \(milliseconds\)/, String(bad))
             }
-            assert.throws(() => reserveFnOf({ reserveMs: () => -5 }, 'stageX')({ deps: {} }), /invalid stageX 之 opt\.reserveMs function result: must be a non-negative number \(milliseconds\)/)
-            assert.throws(() => reserveFnOf({}, 'stageX')({ deps: { reserveMs: () => Number.NaN } }), /invalid stageX 之 deps\.reserveMs function result: must be a non-negative number \(milliseconds\)/)
+            assert.throws(() => stageReserveFnOf({ reserveMs: () => -5 }, 'stageX')({ deps: {} }), /invalid stageX 之 opt\.reserveMs function result: must be a non-negative number \(milliseconds\)/)
+            assert.throws(() => stageReserveFnOf({}, 'stageX')({ deps: { reserveMs: () => Number.NaN } }), /invalid stageX 之 deps\.reserveMs function result: must be a non-negative number \(milliseconds\)/)
         })
     })
 

@@ -28,7 +28,7 @@ import isobj from 'wsemi/src/isobj.mjs'
 import isarr from 'wsemi/src/isarr.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import getErrorMessage from 'wsemi/src/getErrorMessage.mjs'
-import { stdReport, stageFields, rejectChainOpts, reserveOf, reserveMsOf, oneline, createPromptFpCache, reservedAiCallOf } from '../core/capturePackage.mjs'
+import { stdReport, stageFields, rejectChainOpts, reserveOf, stageReserveFnOf, oneline, createPromptFpCache, reservedAiCallOf } from '../core/capturePackage.mjs'
 import { runAiBatchStage } from '../core/stages/aiBatchStage.mjs'
 import { NOTE_FILE_CHANGED, readNoteFile, replaceNoteFile } from '../stores/noteFile.mjs'
 import { NOTE_WRITE_STAGE, noteProducedOf, withProducedFront } from '../stores/noteProduced.mjs'
@@ -146,8 +146,8 @@ export function stageRetag(opt = {}) {
     }
     // 機制性子階段、無動作鏈:tap／chain 給了即拋(不靜默無效)
     rejectChainOpts('retag', opt)
-    // 保留時間:opt 明給者優先;未給者每輪取 ctx.deps.reserveMs(組裝者之依賴);取值規則取抓取套件之 reserveMsOf(各段同一份)
-    const reserveFn = opt.reserveMs === undefined || opt.reserveMs === null ? null : reserveMsOf(opt.reserveMs, 'stageRetag 之 opt.reserveMs')
+    // 保留時間:opt 明給者優先;未給者每輪取 ctx.deps.reserveMs(組裝者之依賴);取值規則取抓取套件之 stageReserveFnOf(各段同一份)
+    const reserveFn = stageReserveFnOf(opt, 'stageRetag')
 
     return {
         ...stageFields(opt, { name: 'retag' }),
@@ -315,7 +315,7 @@ export function stageRetag(opt = {}) {
             }
 
             // ── 時間守門(抓取套件之 reserveOf:扣掉保留後須剩 5 分才開工;每次呼叫以「剩餘−保留」封頂,不吃進後段之時間)──
-            const sub = reserveOf(ctx, (reserveFn || reserveMsOf(ctx.deps.reserveMs, 'stageRetag 之 deps.reserveMs'))(ctx))
+            const sub = reserveOf(ctx, reserveFn(ctx))
             const timeOk = () => sub.canStart(MIN_START_MS)
             const pendingJobs = () => state.jobs.length
             if (pendingJobs() > 0 && !timeOk()) {

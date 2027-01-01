@@ -1,4 +1,4 @@
-# 現況（w-knowledge-summarize）— 2026-12-31
+# 現況（w-knowledge-summarize）— 2027-01-02
 
 > 只記現況，不寫過程（過程在 `../exp/`）。接續工作先讀本檔；完成一項功能或結束一輪工作即更新。
 > **路徑基準**：原始碼在 `src/`，下文與分檔所列檔案路徑除已標 `src/` 或 `test/` 者外皆相對 `src/`。
@@ -6,9 +6,9 @@
 
 ## 身分與位置
 
-- npm `w-knowledge-summarize`（`package.json` 版本 1.0.x）；主入口 `src/WKnowledgeSummarize.mjs`（只有具名匯出 275 個，無 default，鐵則 15；2026-12-31 增 `rewriteMdText`、`syncPendingOf`、`syncPatchOf`、`summarizeFeaturesOnOf`、`poolOrderOf`，刪 `NOTE_ARRAY_FIELDS`、`NOTE_PRODUCED_FIELDS`；2026-12-26 增 `mdFrontProblemOf`；`core/stages/stageReserve` 只剩 `reserveFnOf` 1 個〔2026-11-11 刪 `summarizeCallMsOf`、`reserveGateOf`，改取抓取套件之同一份〕，2026-11-08 起含產出鏈與選件之 9 個：`stores/noteProduced` 6、`stores/notePatch` 增 2〔2026-12-31 已刪〕、`ops/notesByProvenance` 1）、總組裝 `createKnowledgeSummarize`、執行期件 `createSummarizeRuntime`、物件 `summarizeObject.mjs`。
-- **佈局**（2026-11-01 比照自有套件重整）：`src/`（根層 5 檔＋`bench/ core/ domain/ ops/ stages/ standards/ stores/`）、`test/`（44 個 `*.test.mjs`＋`tools/` 15 檔＋`golden/`，皆隨 npm 包發布）、`toolg/`（`addVersion`／`modifyReadme`／`cleanFolder`／`gDocsExams`／`gDistRollup`）、`g.mjs`（離線範例）、`.editorconfig` 等根目錄範本檔；`dist/`、`docs/` 為發布流程產製物。`main` 指 `dist/w-knowledge-summarize.umd.js`，不設 `exports` 與 `files`；**不提供 `.npmignore`**（2026-11-02 起；使用者 2026-11-01 裁示：npm 包＝git 版控內容，依 `.gitignore`；本套件無外部執行檔、`test/`〔約 1.2MB〕與 `docs/`〔約 4.1MB〕皆 <10MB），`sgud/`、`test/`、`docs/` 皆隨包，`CLAUDE*.md`、`tmp`、`test/_tmp` 由 `.gitignore` 排除（下游以 `w-knowledge-summarize/src/…`、`w-knowledge-summarize/test/tools/…` 深層路徑取用）。
-- 依賴：`dependencies`＝`w-knowledge-capture` ^1.0.111（只經 `src/core/capturePackage.mjs`，指定詞 `w-knowledge-capture/src/WKnowledgeCapture.mjs`；測試橋接取其 `test/tools/`；產出鏈共用件 `makeProduced`／`appendProduced`／`pkgIdOf`／`createPromptFpCache` 自 1.0.12 起；扣保留之 `reservedAiCallOf`、`captureCallMsOf`（多席）、`stageReserveGateOf` 自 1.0.18 起；時刻判準 `msOfTimeTZ`／`msOfTimeTZParam` 自 1.0.72 起；不切開字元之截斷 `cutAtChar`）、`wsemi` ^1.9.133（切章 `mdGetSections`、參數表 `mdTable`、壓單行 `strOneline`；須 Node.js 24 以上）；`devDependencies`＝`w-data-pipeline` ^1.0.98、`w-dispatch-ai` ^1.0.180、`w-orm-lmdb` ^1.0.131（皆只測試取用）、`w-package-tools` ^1.1.49（`toolg/` 用，並帶入 mocha、jsdoc）。
+- npm `w-knowledge-summarize`（`package.json` 版本 1.0.x）；主入口 `src/WKnowledgeSummarize.mjs`（只有具名匯出 277 個，無 default，鐵則 15；2027-01-02 增 `votesByIndexOf`、`verdictFieldsOf`、`VERDICT_MIN_REASON`，刪 `reserveFnOf`；2026-12-31 增 `rewriteMdText`、`syncPendingOf`、`syncPatchOf`、`summarizeFeaturesOnOf`、`poolOrderOf`，刪 `NOTE_ARRAY_FIELDS`、`NOTE_PRODUCED_FIELDS`；2026-12-26 增 `mdFrontProblemOf`；2026-11-08 起含產出鏈與選件之 9 個：`stores/noteProduced` 6、`stores/notePatch` 增 2〔2026-12-31 已刪〕、`ops/notesByProvenance` 1）、總組裝 `createKnowledgeSummarize`、執行期件 `createSummarizeRuntime`、物件 `summarizeObject.mjs`。
+- **佈局**（2026-11-01 比照自有套件重整）：`src/`（根層 5 檔＋`bench/ core/ domain/ ops/ stages/ standards/ stores/`）、`test/`（48 個 `*.test.mjs`＋`tools/` 16 檔＋`golden/`，皆隨 npm 包發布）、`toolg/`（`addVersion`／`modifyReadme`／`cleanFolder`／`gDocsExams`／`gDistRollup`）、`g.mjs`（離線範例）、`.editorconfig` 等根目錄範本檔；`dist/`、`docs/` 為發布流程產製物。`main` 指 `dist/w-knowledge-summarize.umd.js`，不設 `exports` 與 `files`；**不提供 `.npmignore`**（2026-11-02 起；使用者 2026-11-01 裁示：npm 包＝git 版控內容，依 `.gitignore`；本套件無外部執行檔、`test/`〔約 1.2MB〕與 `docs/`〔約 4.1MB〕皆 <10MB），`sgud/`、`test/`、`docs/` 皆隨包，`CLAUDE*.md`、`tmp`、`test/_tmp` 由 `.gitignore` 排除（下游以 `w-knowledge-summarize/src/…`、`w-knowledge-summarize/test/tools/…` 深層路徑取用）。
+- 依賴：`dependencies`＝`w-knowledge-capture` ^1.0.112（只經 `src/core/capturePackage.mjs`，指定詞 `w-knowledge-capture/src/WKnowledgeCapture.mjs`；測試橋接取其 `test/tools/`；產出鏈共用件 `makeProduced`／`appendProduced`／`pkgIdOf`／`createPromptFpCache` 自 1.0.12 起；扣保留之 `reservedAiCallOf`、`captureCallMsOf`（多席）、`stageReserveGateOf` 自 1.0.18 起；時刻判準 `msOfTimeTZ`／`msOfTimeTZParam` 自 1.0.72 起；不切開字元之截斷 `cutAtChar`）、`wsemi` ^1.9.133（切章 `mdGetSections`、參數表 `mdTable`、壓單行 `strOneline`；須 Node.js 24 以上）；`devDependencies`＝`w-data-pipeline` ^1.0.98、`w-dispatch-ai` ^1.0.180、`w-orm-lmdb` ^1.0.131（皆只測試取用）、`w-package-tools` ^1.1.49（`toolg/` 用，並帶入 mocha、jsdoc）。
 - 被誰用：下游套件各經其 `core/summarizePackage.mjs` 取用本套件（深層路徑 `w-knowledge-summarize/src/…`）；使用端經其轉接檔取用。
 - 發布由使用者／主控處理；發布前確認與套件化重整已完成（見〈最近驗證〉）。
 
@@ -25,6 +25,7 @@
 
 | 日期 | 項 | 結果 |
 |---|---|---|
+| 2027-01-02（ks2101） | 時刻先後改依時刻、處置時刻之檢核與保留時間改取抓取套件之同一份、停用摘要子階段時之摘要句、預篩開關以有效值判、每輪只列出一次筆記集合（SUM-24；新增 `stores/roundNotes`）、判定小組一席回覆之讀法收為公開之一份（新增 `core/standards/panelVotes`）、測試字樣改中立詞後全套 | **1258 ✓、0 ✗、5 pending**（pending＝`api-summarize-bench-ai` 五角色）；機械變異 514 項判殺 499 項，存活 15 項皆已處置；自訂 27 項判殺 26 項、等價 1 項；摘要之提示詞 408 份改前改後逐字相同；`dist/`、`docs/` 未重產 |
 | 2026-12-31（ks1887） | 外審發現之修正（詞彙單一、功能檢核計入選項、數字紮根、改寫 md 逐字保留、尚未同步者之保護、回退先讀帳）與改接 w-knowledge-capture 1.0.111 後全套 | **1168 ✓、0 ✗、5 pending**（pending＝`api-summarize-bench-ai` 五角色）；改前碼對現行測試 61 ✗；逐項改回 43 項皆轉紅；機械變異 1,364 項，存活 183 項皆已處置（補案 142、等價 41）；輸出樹 66 檔與改前對拍，3 檔不同皆為刻意修正，AI 呼叫 9 次逐次相同（替身）；改動之列 eslint 0；`dist/`、`docs/` 未重產 |
 | 2026-12-27 | 配合 wsemi 1.9.128：章名去頭尾之全形空白改由本套件做（SUM-18；1.0.99 之標題行尾帶全形空白者讀不到該章，下一版起修正）；測試補設定型別 `ptimer` 之樣本，記帳失敗之注入改於開檔處（附寫已改用 `fsAppendLine`） | 整套 **1094 ✓、0 ✗、5 pending**（22:09 完成） |
 | 2026-12-26 | 中斷後可重跑（SUM-23）、改寫 md 前核對全文與新建不覆寫（SUM-22）、屬性區塊之終止列與陣列判準（SUM-21）、功能開關與設定逐節判定（GEN-26 ⑦⑧）、處置帳開 `seq`；新增 `stores/noteFile`、`stores/noteUnits`、`stores/openRun`、`unit-summarize-note-file`、`unit-summarize-interrupt`、`unit-summarize-interrupt-retag`、`test/tools/faultKit`、`test/tools/faultScenes`）後全套 | **1093 ✓、0 ✗、5 pending**（pending＝`api-summarize-bench-ai` 五角色；以尚未發布之 wsemi 1.9.128 再跑同數）；注入掃描（存量套用、回退、同步、重標；第 k 次磁碟或集合動作拋錯與行程中止、其間改檔與否）改前 1504 格 418 不符，改後 1784 格 0 不符；逐點改回 77 項，74 項轉紅，其餘 3 項為同一設定節另有他處判定之等價變異；有效輸入 239 案與改前對拍：處置帳之 `seq` 與 `rollbackOfSeq` 21 案、記錄之鍵序 1 案、日誌與報告契約之新增項 1 案為預期差異，其餘 0 處不同，AI 呼叫 318 次逐次相同（替身）；改動之檔 eslint 0；`dist/`、`docs/` 未重產 |
@@ -69,7 +70,7 @@
 | 語言設定 `lang` | 落地 | GEN-20；`unit-summarize-locale` |
 | 解讀時刻字串之入口須帶時差（`YYYY-MM-DDTHH:mm:ss[.sss]` 加 `Z` 或 `±hh:mm`；`applyNoteStockFix` 之 `opt.at`／時鐘、`readNoteStockLedger` 之 `since`、`notesByProvenance` 之 `since`／`until`、`syncNotes` 之時鐘、待判登錄之 `nowIso`、自訂 `cfg.clock`；不合即拋、先於任何寫入） | 落地（2026-12-04；配合抓取套件 1.0.72） | 鐵則 14；`unit-summarize-stockfix`〈時刻參數須帶時差〉、`unit-summarize-holds`、`-sync`、`-provenance`、`-assembly`、`-time-zone` |
 | 字數類 opt（`summarizeCharsPerDoc`、`triageCharsPerDoc`、`longDocChars`）與逐篇 `budgets[i]` 之判定（`iseint` count、下限 1 → `Number`；非預期改用預設，含 `Infinity`）；wsemi 第 3 輪嚴格版 `strTruncate` 替身下不拋錯 | 落地（2026-11-02；wsemi 第 3 輪尚未改，本套件先行） | GEN-25（規則帳本鐵則 11）；`unit-summarize-charcount` |
-| 忠實性覆核回覆之項編號先判型別再轉數字（`seatFaithVotesOf` 收整數與整數字串；評分之缺票原因同此） | 落地（2026-12-24） | STD-16；`unit-summarize-standards`、`unit-summarize-bench` |
+| 忠實性覆核回覆之項編號先判型別再轉數字（2026-12-24）；一席回覆之讀法收成公開之一份 `core/standards/panelVotes`：編號只收整數之數字、理由只收字串、同編號矛盾作廢（2027-01-02），忠實性覆核、預篩確認與評分同此 | 落地 | STD-16（鐵則 26）；`unit-summarize-panel-votes`、`unit-summarize-standards`、`unit-summarize-bench` |
 | 寫入筆記 md 之外來值壓單行、去值首之圍欄與一句話重點之 `#`；參數表由 wsemi 之 `mdTable` 產出 | 落地（2026-12-25；既有 md 不改寫；記錄之概念、限制與樣本期間同值） | SUM-16、SUM-17；`unit-summarize-domain`、`unit-core`、`unit-summarize-retag`、`unit-summarize-stores` |
 | 切章與讀清單之單一實作（`core/md/sections`，內部檔）：程式碼區塊內之 `#` 與清單列不算；內容章到下一個二級標題，來源章與投影章止於一級標題；處置帳以 `split` 記切法、升版前之列以舊切法回退；SS2 升第 2 版 | 落地（2026-12-25） | SUM-18、STD-04、STD-25；`unit-core`、`unit-summarize-{standards,sync,ops,stockfix,retag}` |
 | SS3、SS4 之存量處置、還原閘與同步不改程式寫入之來源章：讀不到來源章或下游投影章者本文不動、列修不了入待判；來源章被一級標題切斷者，其後之來源欄位行不改 | 落地（2026-12-25） | SUM-18、STD-22；`unit-summarize-{ops,standards,stockfix}`、`unit-core` |
@@ -80,7 +81,9 @@
 | 數字紮根（SS4 第 2 版）：帶量級、百分比、基點者不得只憑尾數；網址與編號止於中文；慣用語不當數字；材料另收小數逗號、空白千分位、科學記號；超過安全整數逐字比 | 落地（2026-12-31） | STD-02；`unit-summarize-numbers`、`unit-core` |
 | 生效之詞彙只有一份，功能檢核與容量警告計入 `cfg.stageOpts`；`createSummarizeObject` 之 `run` 轉交中止訊號 | 落地（2026-12-31） | GEN-28（鐵則 23）；`unit-summarize-assembly`、`unit-settings`、`unit-summarize-object` |
 | 使用者編修之保護：尚未同步者留給同步（存量處置、還原閘）；改寫 md 時屬性區塊未改之列逐字保留；回退先讀處置帳（`skipped`）；預演列出讀不到之 md（`unread`）；人工匯入中斷後重跑即入庫 | 落地（2026-12-31） | STD-22、STD-25、SUM-21、SUM-22（鐵則 24）；`unit-summarize-{stockfix,md-front,ops,note-file}` |
-| 取件順序之末位鍵為 id（預篩、預篩確認、摘要） | 落地（2026-12-31） | SUM-03；`unit-summarize-stages` |
+| 取件順序之末位鍵為 id（預篩、預篩確認、摘要；2026-12-31）；收錄與預篩時刻以所指之時刻比較，末位鍵由抓取套件之 `byRetryTierFifo` 帶入（2027-01-02） | 落地 | SUM-03、SUM-25（鐵則 25）；`unit-summarize-stages`、`unit-summarize-time-order` |
+| 摘要每輪只列出一次筆記集合，其後依本段之寫入增補；提示詞與每批重讀者逐字相同 | 落地（2027-01-02） | SUM-24；`unit-summarize-round-notes`、`unit-summarize-round-notes-list` |
+| 預篩之開關以有效值判（`stageOpts.triage.enabled` 給了布林者，摘要是否只取已放行者從之）；摘要子階段停用時物件之摘要句為通用摘要 | 落地（2027-01-02） | GEN-28；`unit-summarize-object` |
 | 屬性區塊讀不到之筆記 md：檔首 BOM 於讀檔時去除；仍讀不到、沒有標題、或本文起首另有一段屬性區塊者，同步、存量處置、重標、還原閘皆不寫 md、不改記錄並列明；終止列須為整列之 `---`，`concepts`、`caveats` 有列而讀不成陣列者同樣視為讀不到；存量預演列為修不了 | 落地（2026-12-26） | SUM-21（鐵則 17）；`unit-summarize-md-front`、`unit-summarize-stockfix`、`unit-summarize-log-contract` |
 | 改寫筆記 md 前重讀並比對全文，已被他人改過者不寫並列 `mdChanged`；摘要落地時同名之檔沒有記錄指向者改名保留（`<原檔名>.orphan-<時刻>`），有他篇記錄指向者拋錯不寫 | 落地（2026-12-26） | SUM-22（鐵則 20）；`unit-summarize-note-file` |
 | 存量處置之套用與回退、同步、重標中斷後再執行一次即完成；處置帳開 `seq`，續作列記 `resumed`、未生效者記 `voided` | 落地（2026-12-26） | SUM-23（鐵則 21）；`unit-summarize-interrupt`、`unit-summarize-interrupt-retag`、`unit-summarize-stockfix` |
@@ -100,11 +103,14 @@
 - **沒有關閉之程式碼區塊（SUM-18，2026-12-25）**：會與其後之圍欄配成一對，其間之章與清單項讀不到。修前寫入之筆記含多行程式碼要點者，該要點之結尾圍欄與其後任一圍欄（含使用者自加者）配對，屬此類：同步、SS2、SS4、重標之讀取結果會變（讀不到之項不計）；來源章或下游之投影章在其間者，SS3、SS4 不動本文、列修不了（另有讀得到之同名章者辨認不出）；投影章在其間者，下游重算時可能多寫出一個同名之章。本套件不改寫既有 md，由使用者修正。新寫之筆記不再產生此形（值一律單行）。單獨之 CR 視為換行，既有筆記含此者切章可能改變。
 - **保留時間之已知特性（SUM-14，未動）**：每輪開工判斷只用該段主席位之一次呼叫估計，不預扣同批後續修補／覆核席之時間；開工後若覆核席不夠，該批主呼叫已耗而整批不套用（與整輪逾期同，下輪重做）。若實務上此情形常見，可改為開啟修補／覆核時以主席位＋覆核席估計之和為每輪門檻（待使用者視觀察裁示）。`dist/`、`docs/` 為發布流程產製物，本次未重建（`require(dist)` 之具名匯出待發布流程重建後與主入口對齊）。
 - **產出鏈之已知限制與待裁示（SUM-15，2026-11-08）**：①修補與覆核之成交條目不入 `produced`（新建之 `provider` 為主呼叫之成交條目；修補回覆採用之欄位可能出自另一成交條目，單一 `produced` 無處容納；若須記，規格需定「摘要之多步形狀」）；②（已裁定，2026-11-08）stage 登記 `ingest`（人工匯入）與 `retag`（重標之 AI 重判）；機械改名維持 `standards-fix`；預篩、修補、覆核非筆記寫入點、規格不列；③使用者之編修經同步入口照實回記錄而本套件未改寫者不記產出鏈（已裁定採納）；④`ops/noteRestoreGate` 只回傳修正後之 md 與 recordPatch、由呼叫端落地，其回傳不含產出鏈（已裁定不動）；⑤自訂 `domain`（含自訂提示詞）之 `promptFp` 仍為內建角色＋現行詞彙之指紋（已裁定採納）；dist（UMD）下內建題組不隨包、`promptFp` 省略（抓取套件之限制）；⑥選件介面為 `notesByProvenance(deps, cond)`（`deps.stores.notes`；null 條件選該欄為 null 者、`history:true` 回符合之最近一筆、條件不合即拋；已裁定採納並寫入規格 §6）。
-- **扣保留之 AI 呼叫（SUM-14，2026-11-11）之餘項（設計未列，未動）**：①`core/stages/stageReserve.reserveFnOf` 與抓取套件之 `stageReserveFnOf` 語意相同（皆包抓取套件之 `reserveMsOf`），是否同刪改用之待裁示；②README §16「不做 AI 狀態落檔：…冷卻…皆在行程內」於抓取套件 1.0.18（連敗改由遞補層持久計數）後是否仍成立，屬抓取套件之語意，待其文件確認後再改；③`dist/`、`docs/` 為發布流程產製物，本次未重建（`require(dist)` 之具名匯出待重建後與主入口對齊）。
+- **扣保留之 AI 呼叫（SUM-14，2026-11-11）之餘項（設計未列，未動）**：①README §16「不做 AI 狀態落檔：…冷卻…皆在行程內」於抓取套件 1.0.18（連敗改由遞補層持久計數）後是否仍成立，屬抓取套件之語意，待其文件確認後再改；②`dist/`、`docs/` 為發布流程產製物，本次未重建（`require(dist)` 之具名匯出待重建後與主入口對齊）。
 - **GEN-19／22 之守門缺口**：橋接 `test/tools/captureForTest.mjs` 之死轉出、與抓取套件 `test/tools` 同名之共用件手寫副本，本套件尚無自動守門案（規則帳本以人工盤點指令代之）；`test/tools/captureForTest.mjs` 檔頭註解已不再提及本 repo 無之 `unit-core-copies`（2026-11-02）。
-- **測試中的領域字樣（餘項）**：各測試檔之樣本已改為中立字樣（2026-12-31，20 檔）。以抓取套件之 `domainTermsIn` 逐檔掃仍命中者皆為刻意保留：`-domain`、`-package`、`-bench`、`-registry` 為領域中立守門之自檢；`-assembly` 2 處為程式錯誤訊息之用語（主鍵策略）；`test/tools/quantRule.mjs` 之字樣由下游套件之測試斷言，須與下游同步才能改。
+- **測試中的領域字樣（餘項）**：各測試檔之樣本已改為中立字樣（2026-12-31，20 檔）。以抓取套件之 `domainTermsIn` 逐檔掃仍命中者皆為刻意保留：`-domain`、`-package`、`-bench`、`-registry` 為領域中立守門之自檢；`-assembly` 2 處為程式錯誤訊息之用語（主鍵策略）。`test/tools/quantRule.mjs` 已改中立詞（2027-01-02；與 `neutralRule.mjs` 同一份），提煉套件之測試斷言其舊字樣者須另改。
 - **同一行程只有一組概念折疊**：建立第二個實例即換掉第一個之概念改名（模組級單例，README §16）；同一行程須並存兩份不同之概念改名者目前做不到。
 - **數字紮根之已知限制（STD-02）**：材料同時有「30 家」與「12%」者，「30%」仍判有依據（字樣不要求相鄰）；以中文數字寫出之數字不受檢。
+- **摘要每輪列出一次筆記集合之已知限制（SUM-24，2027-01-02）**：他處於同一輪內為某文件新增筆記而尚未回鏈、或把既有筆記改屬該文件者，該輪摘要到該文件時會另建一篇（下一輪才認得）；要認得須每篇查一次全部筆記。
+- **判定小組之編號形狀不入呼叫檢核（STD-16，2027-01-02）**：忠實性覆核之呼叫檢核只看有無 `checks` 陣列；某席之編號固定為字串者整席缺票，不遞補他家。
+- **自備之摘要子階段**：`detail` 只給 `processed` 而缺其餘計數者，摘要句之其餘各數仍印 `undefined`（完全不給者已改用通用摘要）。
 - **素材問題樣式之第 3 式（`MATERIAL_PROBLEM_PATTERNS_DEFAULT`）沒有樣本**，測試只涵蓋其餘各式。
 
 ## 瀏覽器之啟動改經 w-playwright(2026-11-13)

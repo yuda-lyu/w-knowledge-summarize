@@ -18,8 +18,8 @@ import { lexSource } from './tools/captureForTest.mjs'
 const PKG = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 
 // 不是公開模組:抓取埠(轉出抓取套件之件)、切章與寫入值單行化之內部檔(公開之讀寫函數在 core/md/md 與 core/md/noteContent)、選項之嚴格讀取小件、
-//   筆記 md 之改寫、筆記單位之分解與組回、作業標記檔(同步、存量處置、重標共用之內部件)
-const NOT_PUBLIC = new Set(['core/capturePackage.mjs', 'core/md/sections.mjs', 'core/strictOpts.mjs', 'stores/noteFile.mjs', 'stores/noteUnits.mjs', 'stores/openRun.mjs'])
+//   筆記 md 之改寫、筆記單位之分解與組回、作業標記檔(同步、存量處置、重標共用之內部件)、摘要段每輪之筆記列表
+const NOT_PUBLIC = new Set(['core/capturePackage.mjs', 'core/md/sections.mjs', 'core/strictOpts.mjs', 'stores/noteFile.mjs', 'stores/noteUnits.mjs', 'stores/openRun.mjs', 'stores/roundNotes.mjs'])
 
 // 入口中與抓取套件之件同一實體之名:摘要之詞彙表模組轉出抓取套件之知識庫稱呼函數(詞彙之 kbLabel 鍵屬兩套件共用)
 const CAPTURE_NAMES_ALLOWED = ['kbLabelOf']

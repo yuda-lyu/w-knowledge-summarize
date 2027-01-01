@@ -10,14 +10,10 @@ import isarr from 'wsemi/src/isarr.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
 import merge from 'lodash-es/merge.js'
+import { sameValue } from '../core/capturePackage.mjs'
 
-/**
- * 物件鍵序無關之序列化(回驗用:深合併把新鍵附於既有鍵之後,鍵序與寫入時不同但內容相同;陣列依序)
- *
- * @param {*} v 輸入值
- * @returns {String} 回傳序列化字串
- */
-const canon = (v) => JSON.stringify(v ?? null, (k, x) => (isobj(x) && !isarr(x) ? Object.fromEntries(Object.keys(x).sort().map((kk) => [kk, x[kk]])) : x))
+// 回驗之比對(抓取套件之 sameValue):物件鍵序無關(深合併把新鍵附於既有鍵之後)、陣列依序;undefined 與 null 視為相同
+const sameStored = (a, b) => sameValue(a ?? null, b ?? null)
 
 /**
  * 深合併(物件逐鍵、陣列依索引;非物件值以新值取代)之結果是否恰等於新值:舊值之鍵或索引不在新值者會殘留,即不等
@@ -86,7 +82,7 @@ export async function patchNoteRecord(store, cur, patch, opt = {}) {
     const back = await store.get(cur.id)
     const keys = isarr(opt.verify) ? [...new Set([...opt.verify, ...residue])] : Object.keys(patch)
     for (const k of keys) {
-        if (canon(back?.[k]) !== canon(patch[k])) throw new Error(`筆記 ${cur.id} 之${label}寫入後回驗不符（${k}）`)
+        if (!sameStored(back?.[k], patch[k])) throw new Error(`筆記 ${cur.id} 之${label}寫入後回驗不符（${k}）`)
     }
     const left = unset.filter((k) => back?.[k] !== undefined)
     if (left.length) throw new Error(`筆記 ${cur.id} 之${label}寫入後回驗不符（${left.join('、')} 未刪除）`)

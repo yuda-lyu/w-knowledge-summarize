@@ -17,14 +17,14 @@ const outcome = async (fn) => {
         return await fn()
     }
     catch (e) {
-        return `throw:${e.name}:${String(e.message).split(/: YYYY|（/)[0]}`
+        return `throw:${e.name}:${String(e.message).replaceAll(`${dir}/`, '').split(/: YYYY|（/)[0]}`
     }
 }
 // 處置帳:帶時差之列(含 Z)與手改之不帶時差舊列
 const ledger = `${dir}/stock-fix.jsonl`
 fs.writeFileSync(ledger, `${[['a', '2026-11-01T00:30:00+08:00'], ['b', '2026-10-31T17:00:00Z'], ['c-no-offset', '2026-11-01T00:00:00']]
     .map(([id, at]) => JSON.stringify({ at, object: 'note', id, stds: ['SS3'] })).join('\n')}\n`, 'utf8')
-const idsSince = (since) => outcome(() => readNoteStockLedger(ledger, { since }).map((r) => r.id))
+const idsSince = (since, more) => outcome(() => readNoteStockLedger(ledger, { since, ...more }).map((r) => r.id))
 const P = (at) => ({ v: 1, stamp: null, stage: 'summarize', seat: null, provider: null, pkg: 'w-x@1.0.0', at })
 // 已存之 at:帶時差者(含午夜前後、美東夏令跨日點),與手改之不帶時差舊值
 const rows = [
@@ -56,6 +56,7 @@ const out = {
             return 'resolved'
         }),
         ledgerSince: await idsSince('2026-10-31T16:45:00Z'),
+        ledgerSinceAllowBad: await idsSince('2026-10-31T16:45:00Z', { allowBad: true }),
         ledgerSinceNoOffset: await idsSince('2026-11-01T00:00:00'),
         syncNoOffset: await outcome(async () => {
             await syncNotes({ stores: { notes: memStore([]) }, dirs: { state: `${dir}/state` }, clock: { iso8: () => '2026-11-01T00:01:00' } })

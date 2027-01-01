@@ -525,7 +525,7 @@ describe('unit-summarize-stockfix', function() {
             writeMd(e.file('n1'), { ...md.front, user_key: '使用者之鍵' }, body.replace(`## 一句話重點\n\n${summary}`, '## 一句話重點\n\n使用者重寫之重點'))
             const rows = readNoteStockLedger(e.ledger).filter((x) => x.object === 'note')
             const applied = await e.notes.get('n1')
-            const rb = await rollbackNoteStockFix(e.deps, rows, { at: 'T9' })
+            const rb = await rollbackNoteStockFix(e.deps, rows, { at: '2026-10-08T09:00:00+08:00' })
             assert.deepEqual([rb.errors, rb.conflicts], [[], [{ id: 'n1', object: 'note', units: ['section:一句話重點#0'] }]])
             const back = readMd(e.file('n1'))
             assert.deepEqual([back.front.title, back.front.user_key], ['动量要素之风险', '使用者之鍵'], '處置改過之 front 還原、使用者之鍵不動')
@@ -536,9 +536,9 @@ describe('unit-summarize-stockfix', function() {
             assert.deepEqual([n1.title, n1.summary, n1.syncHash], [applied.title, applied.summary, applied.syncHash], '使用者之改寫尚未同步:同步欄位不寫,留給筆記同步(報內容變更)')
             assert.notEqual(n1.syncHash, syncHashOf(syncFieldsOf(back)))
             assert.equal(readNoteStockLedger(e.ledger).filter((x) => x.object === 'note').length, 1, '有衝突之列仍列於帳')
-            const again = await rollbackNoteStockFix(e.deps, rows, { at: 'T10' })
+            const again = await rollbackNoteStockFix(e.deps, rows, { at: '2026-10-08T10:00:00+08:00' })
             assert.deepEqual([again.errors, again.conflicts.map((c) => c.units)], [[], [['section:一句話重點#0']]], '冪等:已回之單位為已完成,衝突照報')
-            const ac = await rollbackNoteStockFix(e.deps, readNoteStockLedger(e.ledger).filter((x) => x.object === 'note'), { at: 'T11', acceptCurrent: true })
+            const ac = await rollbackNoteStockFix(e.deps, readNoteStockLedger(e.ledger).filter((x) => x.object === 'note'), { at: '2026-10-08T11:00:00+08:00', acceptCurrent: true })
             assert.deepEqual([ac.accepted, ac.conflicts, readNoteStockLedger(e.ledger).filter((x) => x.object === 'note')], [1, [], []], '接受現值:取代列使之不再列')
             assert.ok(readMd(e.file('n1')).body.includes('使用者重寫之重點'))
         })
@@ -983,6 +983,35 @@ describe('unit-summarize-stockfix', function() {
             }
         })
 
+        it('預演與回退之 opt.at、及未給時之 deps.clock.iso8(),同判準:不合者入口即拋(先於讀任何集合與處置帳),資料不改寫;帶時差者照用', async () => {
+            const bads = ['2026-10-05T04:00:00', '2026-10-05', '2026-10-05 04:00:00+08:00', 'T0', 1791165600000, new Date(AT)]
+            const e = env()
+            const r = await applyNoteStockFix(e.deps, await planOf(e), { at: AT })
+            assert.deepEqual(r.errors, [])
+            const rows = readNoteStockLedger(e.ledger)
+            const [before, ledger] = [await snapOf(e), fs.readFileSync(e.ledger, 'utf8')]
+            // 讀取即失敗之集合與不可讀之帳路徑:入口之檢核先於它們
+            const unread = async () => assert.fail('不應讀集合')
+            const notes = { select: unread, get: unread, patch: unread }
+            const closed = { ...e.deps, stores: { ...e.deps.stores, notes } }
+            const at = /^Error: invalid opt\.at: must be a time string with timezone/
+            const clk = /^Error: invalid deps\.clock\.iso8\(\): must be a time string with timezone/
+            for (const bad of bads) {
+                await assert.rejects(() => planNoteStockFix(closed, { at: bad }), at, `預演 ${String(bad)}`)
+                await assert.rejects(() => rollbackNoteStockFix(closed, rows, { at: bad }), at, `回退 ${String(bad)}`)
+                const clock = { iso8: () => bad }
+                await assert.rejects(() => planNoteStockFix({ ...closed, clock }), clk, `預演之時鐘 ${String(bad)}`)
+                await assert.rejects(() => rollbackNoteStockFix({ ...closed, clock }, rows), clk, `回退之時鐘 ${String(bad)}`)
+            }
+            assert.deepEqual([await snapOf(e), fs.readFileSync(e.ledger, 'utf8')], [before, ledger])
+            const [ok1, ok2] = ['2026-10-06T04:00:00.123Z', '2026-10-06T05:00:00+08:00']
+            assert.equal((await planNoteStockFix({ ...e.deps, clock: { iso8: () => 'T0' } }, { at: ok1 })).at, ok1, '給了 opt.at 者不取時鐘')
+            const rb = await rollbackNoteStockFix(e.deps, rows, { at: ok2 })
+            assert.deepEqual([rb.errors, rb.restored > 0], [[], true])
+            const back = fs.readFileSync(e.ledger, 'utf8').trim().split('\n').map((x) => JSON.parse(x)).filter((x) => x.rollbackOf)
+            assert.ok(back.length > 0 && back.every((x) => x.at === ok2), '回退列之 at')
+        })
+
         it('opt.at 未給(undefined、null、空字串)取 deps.clock;帶時差(±hh:mm、毫秒、Z)者照用——帳列之 at 與待判期限依之', async () => {
             const DAY = 86400000
             for (const unset of [undefined, null, '']) {
@@ -1038,7 +1067,7 @@ describe('unit-summarize-stockfix', function() {
             assert.equal(fs.existsSync(e.ledger), false)
         })
 
-        it('處置帳之 since 須帶時差(省略偏移、只給日期、代號即拋,帳檔不存在亦然);帶時差者以時刻比較(時區表示可不同);未給不篩', () => {
+        it('處置帳之 since 須帶時差(省略偏移、只給日期、代號即拋,帳檔不存在亦然);帶時差者以時刻比較(時區表示可不同);未給不篩;帳內有無從判定先後之列者給 since 即拋,allowBad 者略過之', () => {
             const dir = `${TMP}/since${++seq}`
             fs.mkdirSync(dir, { recursive: true })
             const f = `${dir}/stock-fix.jsonl`
@@ -1049,10 +1078,12 @@ describe('unit-summarize-stockfix', function() {
             assert.deepEqual(idsSince('2026-10-04T18:00:00Z'), ['b', 'c'])
             assert.deepEqual(idsSince('2026-10-05T02:45:00+08:00'), ['c'])
             for (const unset of [undefined, null, '']) assert.deepEqual(idsSince(unset), ['a', 'b', 'c'], String(unset))
-            // 已存之列 at 不帶時差(手改之舊值)者依字面比較(抓取套件之處置;不依主機時區解讀)
+            // 已存之列 at 不帶時差(手改之舊值)者無從判定先後(不依字面、亦不依主機時區猜):給 since 即拋並指名該列;明給 allowBad 者略過該列;未給 since 者照列
             fs.appendFileSync(f, `${JSON.stringify(row('2026-10-05T00:00:00', 'legacy'))}\n`, 'utf8')
-            assert.deepEqual(idsSince('2026-10-04T18:00:00Z'), ['b', 'c', 'legacy'])
-            assert.deepEqual(idsSince('2026-10-05T01:00:00Z'), [])
+            for (const since of ['2026-10-04T18:00:00Z', '2026-10-05T01:00:00Z']) assert.throws(() => idsSince(since), /有 1 列之時刻無法解析（note:legacy）.*allowBad/, since)
+            const idsAllowBad = (since) => readNoteStockLedger(f, { since, allowBad: true }).map((x) => x.id)
+            assert.deepEqual([idsAllowBad('2026-10-04T18:00:00Z'), idsAllowBad('2026-10-05T01:00:00Z')], [['b', 'c'], []])
+            assert.deepEqual([idsSince(undefined), idsAllowBad(undefined)], [['a', 'b', 'c', 'legacy'], ['a', 'b', 'c', 'legacy']])
             for (const bad of ['2026-10-05T02:00:00', '2026-10-05', '2026/10/05 02:00:00', 't2', 5]) {
                 assert.throws(() => readNoteStockLedger(f, { since: bad }), /invalid opt\.since: must be a time string with timezone/, String(bad))
                 assert.throws(() => readNoteStockLedger(`${dir}/none.jsonl`, { since: bad }), /invalid opt\.since:/, String(bad))

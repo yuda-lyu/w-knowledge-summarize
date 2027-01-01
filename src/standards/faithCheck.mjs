@@ -5,6 +5,7 @@
 //   一次交判定小組(兩席並行、第三席補),材料＝該篇送給摘要 AI 之材料(原文標題＋送出之內文;與 SS4 同一材料)。
 // 【裁決】faithful｜unfaithful(理由 ≥10 字,須指出筆記哪一欄與原文何處不符)｜unsure;不合格之票＝缺票。判定小組以裁決值成立(兩類)。
 //   數字之紮根由 SS4(確定性)管,本標準管語意:無據之結論、否定與方向、條件遺失而寫成普遍、證據等級誇大。
+//   回覆之讀法(編號只收整數數字、同編號矛盾作廢、裁決值與理由只收字串)為各判定小組同一份(core/standards/panelVotes)。
 // 【呼叫】由呼叫端注入 call(seatKey, seat, prompt)=>Promise<{ ok, data, providerId, skipped }>(摘要段用 ai.callJson);
 //   任一席 skipped(預算／額度)→ 整個覆核中止(stopped;呼叫端本批不套用、不記 tries)。
 // 【骨架在 core/standards/panelRun】兩席並行、第二席項序打亂、第三席只送未成立之項、逐項裁定皆由 runPanelPage 執行(各 AI 標準同一份);
@@ -12,12 +13,11 @@
 
 import isarr from 'wsemi/src/isarr.mjs'
 import isobj from 'wsemi/src/isobj.mjs'
-import iseint from 'wsemi/src/iseint.mjs'
 import isfun from 'wsemi/src/isfun.mjs'
-import strOneline from 'wsemi/src/strOneline.mjs'
 import { textValueOf } from '../core/capturePackage.mjs'
 import { PANEL_UNSURE } from '../core/standards/panel.mjs'
 import { runPanelPage } from '../core/standards/panelRun.mjs'
+import { VERDICT_MIN_REASON, verdictFieldsOf, votesByIndexOf } from '../core/standards/panelVotes.mjs'
 import { NOTE_SECTION_TITLES, NOTE_QUALITY_LABELS } from '../core/md/noteContent.mjs'
 
 /** 標準識別 */
@@ -27,7 +27,6 @@ export const FAITH_VERDICTS = Object.freeze(['faithful', 'unfaithful', PANEL_UNS
 /** 待判之物件種類(oid＝文件 id) */
 export const SS14_OBJECT = 'doc'
 
-const MIN_REASON = 10
 // 文字值(字串去頭尾空白、數字轉字串、其餘為空;抓取套件之 textValueOf)之清單版
 const strs = (v) => (isarr(v) ? v.map((x) => (isobj(x) ? '' : textValueOf(x))).filter(Boolean) : (textValueOf(v) ? [textValueOf(v)] : []))
 const sameFaith = (a, b) => isobj(a) && isobj(b) && a.verdict === b.verdict
@@ -72,7 +71,7 @@ export function faithNoteText(it) {
 }
 
 /**
- * 單票驗證
+ * 單票驗證(裁決值與理由之讀法為 verdictFieldsOf:非字串者視為沒有)
  *
  * @param {*} raw 輸入 { verdict, reason }
  * @returns {Object|String|null} 回傳 { verdict, reason }、PANEL_UNSURE、或 null(不合格＝缺票)
@@ -87,19 +86,17 @@ export function faithNoteText(it) {
  * // => unsure
  */
 export function checkFaithVerdictOf(raw) {
-    if (!isobj(raw)) return null
-    const v = textValueOf(raw.verdict).toLowerCase()
-    const reason = strOneline(String(raw.reason ?? ''))
-    if (v === PANEL_UNSURE) return PANEL_UNSURE
-    if (v === 'faithful') return { verdict: v, reason }
-    if (v === 'unfaithful') return reason.length >= MIN_REASON ? { verdict: v, reason } : null
+    const { verdict, reason } = verdictFieldsOf(raw) ?? {}
+    if (verdict === PANEL_UNSURE) return PANEL_UNSURE
+    if (verdict === 'faithful') return { verdict, reason }
+    if (verdict === 'unfaithful') return reason.length >= VERDICT_MIN_REASON ? { verdict, reason } : null
     return null
 }
 
 /**
  * 一席之回覆({ checks:[{ index, verdict, reason }] })→ 逐項票;同編號矛盾者作廢為缺票
  *
- * @param {*} data 輸入回覆(項之 index 收整數與整數字串;布林、陣列、小數、十六進位字串等之項不採)
+ * @param {*} data 輸入回覆(讀法為 votesByIndexOf:項之 index 只收整數之數字)
  * @param {Set} [indices] 輸入本席所見之項編號(未給不限)
  * @returns {Map} 回傳 Map(項編號 → 票|PANEL_UNSURE|null)
  * @example
@@ -108,18 +105,7 @@ export function checkFaithVerdictOf(raw) {
  * // => [ [ 1, { verdict: 'faithful', reason: '' } ], [ 2, null ] ]
  */
 export function seatFaithVotesOf(data, indices) {
-    const out = new Map()
-    const bad = new Set()
-    for (const it of isarr(data?.checks) ? data.checks : []) {
-        if (!iseint(it?.index)) continue
-        const i = Number(it.index)
-        if (indices instanceof Set && !indices.has(i)) continue
-        const v = checkFaithVerdictOf(it)
-        if (!out.has(i)) out.set(i, v)
-        else if (!(out.get(i) === v || sameFaith(out.get(i), v))) bad.add(i)
-    }
-    for (const i of bad) out.set(i, null)
-    return out
+    return votesByIndexOf(data?.checks, { voteOf: checkFaithVerdictOf, seen: indices instanceof Set ? indices : undefined, same: sameFaith })
 }
 
 /**

@@ -6,11 +6,11 @@
 //   預篩判無關(triage)與摘要判非知識(not-knowledge)為本套件對內容之判定(抓取套件計為已判定)。
 // 【預篩判定】文件之 triage 欄:未設＝待預篩;relevant＝放行(摘要只取此類);irrelevant＝攔下;reject-pending＝攔下待第二席確認。
 //   預篩段寫、摘要段讀,兩段取同一常數。
-// 【取件之序】待預篩、待摘要之池皆依 poolOrderOf 排序後取前 N 篇:試滿次數、來源層級、收錄時刻皆同者以 id 為末位鍵——集合之列出順序不保證,
-//   沒有末位鍵者同一批文件每輪取到之篇可不同。
+// 【取件之序】待預篩、待摘要之池皆依 poolOrderOf 排序後取前 N 篇;規則為抓取套件之 byRetryTierFifo(與補全文段同一份):試過次數 → 來源層級 → 收錄時刻
+//   (以時刻比較,未給或無法解析者排同層之最後)→ id(集合之列出順序不保證,沒有末位鍵者同一批文件每輪取到之篇可不同)。
 
 import isarr from 'wsemi/src/isarr.mjs'
-import { SKIP_KIND_MATERIAL, DOC_STATUS, byRetryTierFifo, cmp } from '../core/capturePackage.mjs'
+import { SKIP_KIND_MATERIAL, DOC_STATUS, byRetryTierFifo } from '../core/capturePackage.mjs'
 
 /**
  * 本套件讀寫之文件狀態(值取抓取套件之 DOC_STATUS):pending 待預篩／待摘要(raw)、failed 摘要試滿仍做不出合格筆記之終態、noted 已成筆記、skip 已判定無筆記
@@ -41,18 +41,22 @@ export const TRIAGE_STATE = Object.freeze({ relevant: 'relevant', irrelevant: 'i
 export const TRIAGE_SKIP_PREFIX = '預篩：'
 
 /**
- * 取件之序(檔頭【取件之序】):抓取套件之 byRetryTierFifo(試過次數升冪 → 來源層級 → 收錄時刻)加 id 末位鍵
+ * 取件之序(檔頭【取件之序】;抓取套件之 byRetryTierFifo):試過次數升冪 → 來源層級 → 收錄時刻 → id
  *
  * @param {String} triesField 輸入試過次數之欄位名
  * @returns {Function} 回傳比較函數 (a, b) => 數字
  * @example
- * const rows = [{ id: 'b', collectedAt: 'T2' }, { id: 'c', summarizeTries: 1, collectedAt: 'T1' }, { id: 'a', collectedAt: 'T2' }]
+ * const rows = [
+ *     { id: 'b', collectedAt: '2026-09-01T01:00:00Z' },
+ *     { id: 'c', summarizeTries: 1, collectedAt: '2026-08-01T00:00:00Z' },
+ *     { id: 'd', collectedAt: '2026-09-01T08:30:00+08:00' },
+ *     { id: 'a', collectedAt: '2026-09-01T01:00:00Z' },
+ * ]
  * console.log(rows.sort(poolOrderOf('summarizeTries')).map((x) => x.id))
- * // => [ 'a', 'b', 'c' ]
+ * // => [ 'd', 'a', 'b', 'c' ]
  */
 export function poolOrderOf(triesField) {
-    const order = byRetryTierFifo(triesField)
-    return (a, b) => order(a, b) || cmp(String(a.id), String(b.id))
+    return byRetryTierFifo(triesField)
 }
 
 /**

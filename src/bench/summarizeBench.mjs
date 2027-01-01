@@ -522,7 +522,7 @@ function faithCaseProblems(c) {
  * @returns {String} 回傳原因
  */
 function faithMissingOf(checks, index) {
-    const raws = checks.filter((x) => iseint(x?.index) && Number(x.index) === index) // 編號之收受同 seatFaithVotesOf
+    const raws = checks.filter((x) => x?.index === index) // 編號之收受同 seatFaithVotesOf(只收整數之數字)
     if (raws.some((x) => checkFaithVerdictOf(x) !== null)) return `同編號 ${index} 之裁決互相矛盾（同正式規則作廢為缺票）`
     const r = raws[0]
     if (!isobj(r)) return `index ${index} 之裁決非物件（缺票）`

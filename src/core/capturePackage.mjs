@@ -11,10 +11,10 @@
 //   不列於本埠);本套件之 core/ 只放抓取套件沒有之模組(與其 core/ 不得有同相對路徑之檔)。
 
 export {
-    // ── ① 核心件:管線秩序、時間預算(含扣保留之守門閘、一次 AI 呼叫之估計、扣保留之 AI 呼叫之唯一包裝)、判定形狀、正體(非本篇文字之片段、證據規則之比對前折疊)、
+    // ── ① 核心件:管線秩序、時間預算(含子階段之保留時間取值、扣保留之守門閘、一次 AI 呼叫之估計、扣保留之 AI 呼叫之唯一包裝)、判定形狀、正體(非本篇文字之片段、證據規則之比對前折疊)、
     //   語言設定(字形政策、輸出語言稱呼)、文字與概念鍵、入庫文字之截斷(不切開字元)、小工具(含碼元序比較、值之字串化、命令列之直接執行判定)──
     defineMw, applyTaps, rejectChainOpts, makeMsg, count, runChainOverMsgs, stdReport,
-    reserveOf, reserveMsOf, stageReserveGateOf, captureCallMsOf, reservedAiCallOf,
+    reserveOf, stageReserveFnOf, stageReserveGateOf, captureCallMsOf, reservedAiCallOf,
     STATUS, result, fromProblems,
     withoutForeignSpans, toTw,
     DEFAULT_LANG, SCRIPT_NA_DETAIL, resolveLocale, scriptOf, scriptApplies,
@@ -23,6 +23,8 @@ export {
     toPatterns,
     // 帶時差之時刻字串(時刻參數之判準:YYYY-MM-DDTHH:mm:ss[.sss] 加 Z 或 ±hh:mm;給了而不合即拋、先於任何寫入)
     msOfTimeTZ, msOfTimeTZParam,
+    // 依時刻欄之先後(時區表示可不同:一律以時刻比較,不比字面)
+    timeOrderOf,
     // ── ② 路徑、執行期生效值(與交之 cfg 鍵)──
     normalizeWorkDir, resolveRuntime, runtimeCfgOf,
     // ── ③ 設定合併規則、席位表、詞彙(抓取共用之鍵;詞彙表解析之共用件——頭之政策、子集、guide 之合併、改名鏈)、折疊之套用／身分／網路判斷之共用判準 ──
